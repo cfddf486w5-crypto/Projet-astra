@@ -31,6 +31,9 @@ const RES_AB = {
   thalassa: { ICE: 1, GAS: 0.6, ORE: 0.3 },
   glacia: { ICE: 1, ORE: 0.3, MET: 0.2 },
   eolys: { ICE: 0.6, ORE: 0.5, MET: 0.4 },
+  nevee: { ICE: 1, GAS: 0.3, ORE: 0.2 },
+  nyx: { ICE: 0.8, ORE: 0.6, MET: 0.5, GAS: 0.2 },
+  erebe: { ICE: 0.5, ORE: 0.7, MET: 0.6 },
 };
 
 /* ---------------- Pièces ---------------- */

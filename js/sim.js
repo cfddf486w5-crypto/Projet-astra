@@ -931,6 +931,8 @@ function checkMissions(v) {
   if (v.body === 'rubra' || v.body === 'keron') completeMission('rubra');
   if (v.body === 'jovis' || v.body === 'glacia' || v.body === 'thalassa') completeMission('jovis');
   if (v.body === 'cendre') completeMission('cendre'); if (v.body === 'eolys') completeMission('eolys');
+  if (v.body === 'nevee') completeMission('nevee'); if (v.body === 'nyx' || v.body === 'erebe') completeMission('nyx');
+  if (v.landed && v.flew && v.body === 'nevee') completeMission('neveeLand'); if (v.landed && v.flew && (v.body === 'nyx' || v.body === 'erebe')) completeMission('nyxLand');
   if (v.landed && v.flew && v.body === 'minara') completeMission('minara'); if (v.landed && v.flew && v.body === 'thalassa') completeMission('thalassa');
   if (v.landed && v.flew) {
     if (v.body === 'selene' && crew) { v.flags.mLand = 1; completeMission('mLand'); }

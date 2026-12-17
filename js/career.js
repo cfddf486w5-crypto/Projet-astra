@@ -44,7 +44,8 @@ function cBodies() {
   const m = G.missions, L = ['terra'];
   if (m.orbit) L.push('selene', 'minara');
   if (m.soi || m.mOrbit) L.push('vespera', 'rubra', 'keron', 'cendre');
-  if (m.rubra || m.vespera) L.push('jovis', 'thalassa', 'glacia', 'eolys');
+  if (m.rubra || m.vespera) L.push('jovis', 'thalassa', 'glacia', 'nevee', 'eolys');
+  if (m.jovis || m.eolys) L.push('nyx', 'erebe');
   return L;
 }
 const landable = id => { const b = BODIES[id]; return b.type !== 'star' && b.type !== 'gas'; };

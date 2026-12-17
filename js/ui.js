@@ -254,7 +254,7 @@ function buildPalette() {
   const cats = $('#hCats'); cats.innerHTML = '';
   for (const [k, l] of CATS) { if (k !== 'all' && !Object.keys(PARTS).some(id => PARTS[id].cat === k && !PARTS[id].hidden && partUnlocked(id))) { if (HU.cat === k) HU.cat = 'all'; continue; } const b = document.createElement('button'); b.textContent = l; if (HU.cat === k) b.className = 'on'; b.onclick = () => { HU.cat = k; buildPalette(); }; cats.appendChild(b); }
   const eb = document.createElement('button'); eb.className = 'engb'; eb.textContent = '⚠ Ingénieur'; eb.onclick = () => showEngineer(); cats.appendChild(eb);
-  const dv = document.createElement('button'); dv.className = 'dvb'; const DVL = ['terra', 'vac', 'selene', 'minara', 'rubra', 'vespera', 'thalassa', 'cendre', 'keron', 'glacia', 'eolys'];
+  const dv = document.createElement('button'); dv.className = 'dvb'; const DVL = ['terra', 'vac', 'selene', 'minara', 'rubra', 'vespera', 'thalassa', 'cendre', 'keron', 'glacia', 'nevee', 'eolys', 'nyx', 'erebe'];
   dv.textContent = 'Δv : ' + (HU.dvBody === 'vac' ? 'vide' : BODIES[HU.dvBody || 'terra'].name); dv.onclick = () => { HU.dvBody = DVL[(DVL.indexOf(HU.dvBody || 'terra') + 1) % DVL.length]; buildPalette(); hangarRefresh(); }; cats.appendChild(dv);
   const sy = document.createElement('button'); sy.className = 'sym'; sy.textContent = 'Symétrie ×' + HU.sym; sy.onclick = () => { const o = [1, 2, 3, 4, 6]; HU.sym = o[(o.indexOf(HU.sym) + 1) % o.length]; buildPalette(); }; cats.appendChild(sy);
   const pal = $('#hPal'); pal.innerHTML = '';
@@ -646,6 +646,7 @@ function navInfo(v, T, mode) {
     if (UIP.navFull) h += cell('Période', esc ? '—' : fmtT(at.P)) + cell('Excentricité', el2.e.toFixed(3)) + cell('Sens', el2.dir > 0 ? '⟲ direct' : '⟳ rétrograde') + cell('SOI', isFinite(soi) ? fmtD(soi - Math.hypot(v.x, v.y)) + ' restants' : '—');
     if (T) h += cell('🎯 ' + esc_(T.v.name), fmtD(T.d));
   }
+  if (typeof navExtra === 'function') h += navExtra(v, T, mode, cell);
   if (v.node && v.node.rem && mode !== 'surf') { const dv = Math.hypot(v.node.rem[0], v.node.rem[1]); h += cell('Nœud Δv', fmtV(dv)) + cell('Nœud dans', fmtT(Math.max(0, v.node.t - U().t))); }
   if (el.innerHTML !== h) el.innerHTML = h; el.className = 'hud ctl-ship m-' + mode + (UIP.navFull ? ' full' : '');
 }

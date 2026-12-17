@@ -43,6 +43,9 @@ const GFX = { ready: false };
     if (id === 'eolys') return mix3([140, 145, 160], [238, 240, 246], clamp((h / hm) * 0.5 + n * 0.6, 0, 1));
     if (id === 'thalassa') { if (h < 0) return mix3([12, 55, 100], [40, 130, 170], clamp(1 + h / 900, 0, 1)); if (h < 15) return [200, 185, 140]; return mix3([70, 120, 70], [140, 120, 95], clamp(h / 1500 + n * 0.3, 0, 1)); }
     if (id === 'glacia') { const c = mix3([150, 185, 215], [244, 250, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); return c; }
+    if (id === 'nevee') { let c = mix3([200, 214, 226], [252, 253, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); const st = Math.sin(lat * 9 + h * 0.004); if (st > 0.86) c = mix3(c, [120, 150, 175], (st - 0.86) * 5); return c; }
+    if (id === 'nyx') { let c = mix3([110, 62, 50], [214, 170, 150], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (h > hm * 0.7) c = mix3(c, [238, 232, 226], clamp((h / hm - 0.7) * 4, 0, 1)); return c; }
+    if (id === 'erebe') { let c = mix3([92, 90, 88], [176, 172, 166], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (Math.abs(lat) > 1.2) c = mix3(c, [60, 52, 50], clamp((Math.abs(lat) - 1.2) * 6, 0, 1)); return c; }
     return [128, 128, 128];
   }
   GFX.surfColor = surfColor;
@@ -789,7 +792,7 @@ const GFX = { ready: false };
   function makeRocks() {
     const g = new T.IcosahedronGeometry(1, 0), m = new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
     const r = new T.InstancedMesh(g, m, ROCKN); r.instanceMatrix.setUsage(T.DynamicDrawUsage); r.setColorAt(0, new T.Color(1, 1, 1)); r.count = 0; r.castShadow = true; r.receiveShadow = true; r.frustumCulled = false; F_ROCKS = r; return r; }
-  let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.22, thalassa: 0.2 };
+  let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, nevee: 0.5, nyx: 0.9, erebe: 1, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.22, thalassa: 0.2 };
   const _m4 = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _v = new T.Vector3(), _s = new T.Vector3(), _c = new T.Color();
   function rebuildRocks(b, thC) {
     const R = F_ROCKS, lp = F.lastPatch, dens = ROCKD[b.id] || 0; R.count = 0; F.rockAt = { body: b.id, th: thC };
@@ -919,6 +922,7 @@ const GFX = { ready: false };
     // complexe de lancement
     const padX = 0 - act.x, padY = BODIES.terra.R + PAD_H - act.y;
     F.pad.visible = act.body === 'terra' && Math.hypot(padX, padY) < 60000; if (F.pad.visible) { F.pad.position.set(padX, padY, 0); F.pad.userData.lamp.visible = Math.floor(F.t * 1.5) % 2 === 0; }
+    if (GFX.extra) try { GFX.extra(F, act, b, t, dt); } catch (e) { console.error(e); }
     // vaisseaux chargés
     const seen = new Set(), L = loadedSet(act); let totalThr = 0;
     for (const v of U().vessels) {
@@ -940,9 +944,10 @@ const GFX = { ready: false };
     F.chute.visible = false;
     for (const [id, e] of F.vmeshes) { const v = vById(id), o = e.obj; if (!v || v.kind !== 'ship' || !o.visible || !o.userData.chutes) continue; chuteAnim(o, v); }
     // plasma de rentrée
-    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1; F.plasma.visible = true; F.plasma.material.uniforms.uA.value = clamp(RT.flux * 14, 0, 1);
-      F.plasma.position.set(act.vx / sp * gm.H * 0.3, act.vy / sp * gm.H * 0.3, 0); F.plasma.scale.set(gm.wmax * 1.3, gm.wmax * 1.3, gm.wmax * 1.3); }
-    else F.plasma.visible = false;
+    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1, k = clamp(RT.flux * 14, 0, 1); F.plasma.visible = true; F.plasma.material.uniforms.uA.value = k * (0.85 + 0.15 * Math.sin(F.t * 31));
+      F.plasma.position.set(act.vx / sp * gm.H * 0.25, act.vy / sp * gm.H * 0.25, 0); const L = gm.wmax * 1.3 + gm.H * (0.35 + k * 1.1); F.plasma.scale.set(gm.wmax * (1.2 + k * 0.35), L, gm.wmax * (1.2 + k * 0.35)); F.plasma.rotation.set(0, 0, Math.atan2(act.vy, act.vx) - Math.PI / 2);
+      if (GFX.plasmaTrail) GFX.plasmaTrail(F, act, gm, k); }
+    else { F.plasma.visible = false; if (GFX.plasmaTrail) GFX.plasmaTrail(F, null); }
     // lumière de la flamme
     F.plume.intensity = totalThr > 0 && RT.warp <= PHYS_MAX ? 3 + totalThr * 2 : 0; if (act.kind === 'ship') { const gm = geom(act.parts); F.plume.position.set(-Math.cos(act.a) * (gm.comB + 3), -Math.sin(act.a) * (gm.comB + 3), 0); }
     // particules

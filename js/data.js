@@ -56,8 +56,14 @@ const BODIES = {
     sci: { sol: 12, proche: 9, loin: 8 }, xp: 5, biomes: ['Banquises', 'Fissures', 'Dômes de glace'], desc: 'Lune glacée de Jovis. Le monde le plus lointain du programme.' },
   eolys: { id: 'eolys', name: 'Éolys', type: 'planet', parent: 'helios', orbitR: 90e9, phase0: 2.2, R: 210000, mu: 7.4e10, atmo: 0, hmax: 2400, col: [215, 215, 225], seed: 29, spaceHigh: 100000,
     sci: { sol: 15, proche: 12, loin: 10 }, xp: 6, biomes: ['Glaces bleues', 'Crevasses', 'Dômes'], desc: 'Planète naine glacée aux confins du système. Le voyage dure des années.' },
+  nevee: { id: 'nevee', name: 'Névée', type: 'moon', parent: 'jovis', orbitR: 4.6e7, phase0: 2.6, R: 160000, mu: 1.536e10, atmo: 0, hmax: 1200, col: [226, 236, 242], seed: 31, spaceHigh: 50000,
+    sci: { sol: 13, proche: 10, loin: 9 }, xp: 6, biomes: ['Plaines de neige', 'Rifts tigrés', 'Champs de geysers'], desc: 'Petite lune de Jovis couverte de neige fraîche. Des geysers d\'eau jaillissent de ses rifts : un océan caché dort sous la glace.' },
+  nyx: { id: 'nyx', name: 'Nyx', type: 'planet', parent: 'helios', orbitR: 135e9, phase0: 4.4, R: 150000, mu: 9e9, atmo: 0, hmax: 1800, col: [176, 128, 120], seed: 37, spaceHigh: 60000,
+    sci: { sol: 18, proche: 14, loin: 12 }, xp: 7, biomes: ['Plaines de tholins', 'Montagnes de glace', 'Cœur gelé'], desc: 'Planète naine lointaine, rougie par les tholins, au milieu de la ceinture de Kuiper. Le monde le plus reculé du système.' },
+  erebe: { id: 'erebe', name: 'Érèbe', type: 'moon', parent: 'nyx', orbitR: 3e6, phase0: 1.2, R: 70000, mu: 1.47e9, atmo: 0, hmax: 1000, col: [160, 156, 150], seed: 41, spaceHigh: 25000,
+    sci: { sol: 18, proche: 14, loin: 12 }, xp: 7, biomes: ['Bassins gris', 'Crêtes', 'Pôles sombres'], desc: 'Grande lune grise de Nyx. Ses pôles restent dans une nuit éternelle.' },
 };
-const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'jovis', 'thalassa', 'glacia', 'eolys'];
+const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'nyx', 'erebe'];
 for (const id in BODIES) { const b = BODIES[id]; b.children = []; b.rho0 = b.rho0 || 0; b.H = b.H || 1; }
 for (const id in BODIES) {
   const b = BODIES[id];
@@ -81,6 +87,9 @@ const TERR = {
   cendre: [[1500, 2, 2], [700, 7, .3], [300, 19, 1.4], [100, 53, .9]], cendreBase: 1500,
   thalassa: [[1400, 3, 1.1], [600, 9, .4], [250, 31, 2.3], [80, 83, .6]], thalassaBase: -300,
   eolys: [[900, 2, 1.7], [400, 11, .2], [150, 37, 1.9]], eolysBase: 900,
+  nevee: [[450, 3, .8], [260, 13, 2.2], [110, 43, .5], [40, 127, 1.3]], neveeBase: 450,
+  nyx: [[800, 2, 2.4], [420, 9, .9], [160, 29, 1.6], [60, 89, .3]], nyxBase: 800,
+  erebe: [[420, 2, .6], [220, 7, 1.8], [90, 23, 2.7]], erebeBase: 400,
 };
 /* Relief fin (v13) : collines, crêtes et petits cratères à l'échelle du vaisseau.
    Fonctions périodiques en θ (fréquences entières) pour rester continues autour de l'astre. */
