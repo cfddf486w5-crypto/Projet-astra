@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Programme Astra</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Astra">
+<meta name="theme-color" content="#060912">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="boot"><div class="boot-in"><div class="eyebrow">PROGRAMME ASTRA</div><div class="boot-bar"><i id="bootBar"></i></div><div class="muted" id="bootTxt">Génération des planètes…</div></div></div>
+
+<!-- ================= CENTRE SPATIAL ================= -->
+<section id="scr-center" class="screen hidden">
+  <header class="hub-top">
+    <div class="brand"><div class="eyebrow">AGENCE SPATIALE ASTRA</div><h1>Centre spatial</h1></div>
+    <div class="chips">
+      <div class="chip"><span class="label">Fonds</span><b id="cFunds">—</b></div>
+      <div class="chip"><span class="label">Science</span><b id="cSci">—</b></div>
+      <div class="chip"><span class="label">Réputation</span><b id="cRep">—</b></div>
+      <div class="chip"><span class="label">Date</span><b id="cDate">—</b></div>
+    </div>
+  </header>
+  <div class="hub-body">
+    <div id="hubResume"></div>
+    <div class="hub-grid">
+      <button class="fac primary" data-go="hangar"><span class="ic" data-ic="hangar"></span><span class="t">Hangar d'assemblage</span><span class="d">Construire et lancer</span></button>
+      <button class="fac" data-go="track"><span class="ic" data-ic="radar"></span><span class="t">Station de suivi</span><span class="d" id="facTrack">Vaisseaux en vol</span></button>
+      <button class="fac" data-go="rd"><span class="ic" data-ic="atom"></span><span class="t">Recherche &amp; Développement</span><span class="d" id="facRd">Arbre technologique</span></button>
+      <button class="fac" data-go="crew"><span class="ic" data-ic="crew"></span><span class="t">Centre des astronautes</span><span class="d" id="facCrew">Équipage</span></button>
+      <button class="fac" data-go="missions"><span class="ic" data-ic="flag"></span><span class="t">Contrôle de mission</span><span class="d" id="facMis">Objectifs</span></button>
+      <button class="fac" data-go="archives"><span class="ic" data-ic="book"></span><span class="t">Archives scientifiques</span><span class="d" id="facArch">Découvertes</span></button>
+      <button class="fac" data-go="help"><span class="ic" data-ic="help"></span><span class="t">Manuel de vol</span><span class="d">Apprendre à voler</span></button>
+      <button class="fac" data-go="facilities"><span class="ic" data-ic="build"></span><span class="t">Installations</span><span class="d" id="facFac">Améliorer le centre spatial</span></button>
+      <button class="fac" data-go="options"><span class="ic" data-ic="gear"></span><span class="t">Options</span><span class="d">Mode, graphismes, sauvegarde</span></button>
+    </div>
+    <div class="hub-log"><div class="label">Journal de l'agence</div><div id="hubLog"></div></div>
+  </div>
+</section>
+
+<!-- ================= PANNEAUX (R&D, équipage, missions...) ================= -->
+<section id="scr-panel" class="screen hidden">
+  <header class="pbar"><button id="pBack" aria-label="Retour">←</button><h2 id="pTitle">—</h2><div id="pRight"></div></header>
+  <div id="pBody"></div>
+</section>
+
+<!-- ================= HANGAR ================= -->
+<section id="scr-hangar" class="screen hidden">
+  <header class="topbar">
+    <button id="hBack" aria-label="Retour">←</button>
+    <input id="hName" value="Sauteur I" aria-label="Nom de la fusée" maxlength="28">
+    <button id="hNew" aria-label="Nouvelle fusée">✚</button>
+    <button id="hLoad" aria-label="Charger">📂</button>
+    <button id="hSave" aria-label="Enregistrer">💾</button>
+    <button id="hUndo" aria-label="Annuler">↶</button>
+    <button id="hLaunch" class="btn-accent">LANCER</button>
+  </header>
+  <div id="hStats"></div>
+  <div id="hStages"></div>
+  <div id="hHint" class="hint">Glisse une pièce de la palette vers la fusée · glisse une pièce de la fusée vers la palette pour la retirer</div>
+  <div id="hBottom">
+    <div id="hSel"></div>
+    <div id="hCats"></div>
+    <div id="hPal"></div>
+  </div>
+  <div id="ghost" class="hidden"><img alt=""><span></span></div>
+</section>
+
+<!-- ================= VOL ================= -->
+<section id="scr-flight" class="screen hidden">
+  <div id="hudTop" class="hud">
+    <button id="bMenu" aria-label="Menu">☰</button>
+    <div id="hudClock"><div class="b" id="hudBody">Terra</div><div class="mono" id="hudTime">—</div></div>
+    <div class="warpbox"><button id="bWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="hudWarp">1×</span><button id="bWarpUp" aria-label="Accélérer le temps">▶▶</button></div>
+    <button id="bMap" aria-label="Carte">🗺</button>
+  </div>
+  <div id="hudTele" class="hud">
+    <div class="tl"><div class="k" id="tAk">Altitude</div><div class="v" id="tAlt">—</div></div>
+    <div class="tl"><div class="k">Vitesse</div><div class="v" id="tVel">—</div></div>
+    <div class="tl"><div class="k">V. verticale</div><div class="v" id="tVv">—</div></div>
+    <div class="tl"><div class="k">Apoapside</div><div class="v" id="tAp">—</div></div>
+    <div class="tl"><div class="k">Périapside</div><div class="v" id="tPe">—</div></div>
+    <div class="tl"><div class="k" id="tTk">Temps → Ap</div><div class="v" id="tTa">—</div></div>
+    <div class="tl orb"><div class="k" id="tOk">Ap · Pe</div><div class="v" id="tOrb">—</div></div>
+  </div>
+  <div id="hudStatus" class="hud"></div>
+  <div id="hudStages" class="hud"></div>
+  <div id="heatWrap" class="hud hidden"><div class="label" style="color:var(--warn)">⚠ Échauffement</div><div class="fuelbar"><i id="heatBar"></i></div></div>
+  <div id="sideBtns" class="hud">
+    <button id="bAp" aria-label="Pilote automatique">🧭</button><button id="bZin" aria-label="Zoom avant">＋</button><button id="bZout" aria-label="Zoom arrière">－</button>
+    <button id="bSci" aria-label="Science">🔬</button><button id="bSys" aria-label="Systèmes">⚡</button>
+    <button id="bVes" aria-label="Changer de vaisseau">⇄</button><button id="bEva" aria-label="Sortie extravéhiculaire">🧑‍🚀</button>
+    <button id="bCam" aria-label="Recentrer la caméra">📷</button><button id="bRcs" class="hidden" aria-label="Propulseurs RCS">RCS</button>
+  </div>
+  <div id="throttle" class="hud ctl-ship" aria-label="Manette des gaz"><div id="thrFill"></div><div id="thrTxt">100%</div></div>
+  <div id="thrBtns" class="hud ctl-ship"><button id="bThrMax">MAX</button><button id="bThrCut">0</button></div>
+  <div id="sasRow" class="hud ctl-ship">
+    <button data-sas="stab">SAS</button><button data-sas="pro">PRO</button><button data-sas="retro">RÉTRO</button>
+    <button data-sas="up">HAUT</button><button data-sas="node">NŒUD</button><button data-sas="off">OFF</button>
+    <button data-sas="tgt" class="tgb">CIBLE</button><button data-sas="atgt" class="tgb">ANTI-C</button><button data-sas="rvr" class="tgb">−V REL</button>
+  </div>
+  <div id="rotCtl" class="hud ctl-ship"><button id="bRotL" aria-label="Pivoter à gauche">⟲</button><button id="bRotR" aria-label="Pivoter à droite">⟳</button></div>
+  <canvas id="dial" class="hud ctl-ship" width="300" height="300" aria-label="Navball : touche pour changer de mode"></canvas>
+  <div id="navInfo" class="hud ctl-ship" aria-label="Détails de navigation"></div>
+  <button id="bStage" class="hud btn-accent ctl-ship">ÉTAGE</button>
+  <div id="evaCtl" class="hud hidden">
+    <div class="pad"><button data-ev="up">▲</button><button data-ev="left">◀</button><button data-ev="right">▶</button><button data-ev="down">▼</button></div>
+    <div class="acts" id="evaActs"></div>
+  </div>
+  <button id="bRecover" class="hud btn-accent hidden">⛑ Récupérer</button>
+  <div id="rcsPad" class="hud hidden"><span class="lb">RCS</span><button data-rc="fwd" aria-label="Avancer">▲</button><button data-rc="left" aria-label="Gauche">◀</button><button data-rc="right" aria-label="Droite">▶</button><button data-rc="back" aria-label="Reculer">▼</button></div>
+  <div id="mapTools" class="hud hidden"><button id="bNode">＋ Nœud</button><button id="bTarget">🎯 Cible</button><button id="bFocus">◎ Moi</button></div>
+  <div id="nodeEd" class="hud hidden"></div>
+</section>
+
+<!-- ================= STATION DE SUIVI ================= -->
+<section id="scr-track" class="screen hidden">
+  <div class="hud trk-top"><button id="tBack" aria-label="Retour">←</button><div class="trk-title"><div class="b">Station de suivi</div><div class="mono" id="trkTime">—</div></div>
+    <div class="warpbox"><button id="tWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="trkWarp">1×</span><button id="tWarpUp" aria-label="Accélérer le temps">▶▶</button></div><button id="tNet" aria-label="Réseau Netcom">📡</button><button id="tCam" aria-label="Caméra">🎥</button></div>
+  <div id="trkList" class="hud"></div>
+</section>
+
+<div id="camPad" class="hidden" aria-label="Caméra">
+  <button data-cam="rotl" class="rt" aria-label="Pivoter à gauche">⟲</button><button data-cam="rotr" class="rt" aria-label="Pivoter à droite">⟳</button>
+  <button data-cam="up" aria-label="Monter">▲</button><button data-cam="left" aria-label="Gauche">◀</button><button data-cam="reset" aria-label="Recentrer">◎</button><button data-cam="right" aria-label="Droite">▶</button><button data-cam="down" aria-label="Descendre">▼</button>
+  <button data-cam="fwd" class="z" aria-label="Avancer">Avancer</button><button data-cam="back" class="z" aria-label="Reculer">Reculer</button>
+</div>
+<div id="mapLabels" class="hidden"></div>
+<div id="sheet" class="hidden"><div class="sheet-in"><div class="sheet-h"><b id="sheetT">—</b><button id="sheetX" aria-label="Fermer">✕</button></div><div id="sheetB"></div></div></div>
+<div id="modal" class="hidden"><div id="modalBox"><div id="modalBody"></div><div id="modalBtns"></div></div></div>
+<div id="toasts"></div>
+
+<script src="js/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/data2.js"></script>
+<script src="js/data3.js"></script>
+<script src="js/data4.js"></script>
+<script src="js/data5.js"></script>
+<script src="js/orbit.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/career.js"></script>
+<script src="js/asteroids.js"></script>
+<script src="js/industry.js"></script>
+<script src="js/autopilot.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/cloud.js"></script>
+</body>
+</html>

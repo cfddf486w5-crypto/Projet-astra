@@ -1,0 +1,277 @@
+'use strict';
+/* =====================================================================
+   Pilote automatique : planifie un itinéraire (corps → corps) puis
+   exécute chaque étape avec de vrais nœuds de manœuvre.
+   ===================================================================== */
+const AP_LABEL = { ascent: 'Montée', circ: 'Mise en orbite', xfer: 'Transfert', capture: 'Capture en orbite', escape: 'Départ', interp: 'Transfert interplanétaire',
+  setAlt: 'Ajustement d\'orbite', deorbit: 'Désorbitation', descent: 'Descente propulsée', reentry: 'Rentrée atmosphérique', rdv: 'Rendez-vous', approach: 'Approche finale' };
+function lowAlt(b) { return b.atmo ? b.atmo + 15000 : b.hmax + 15000; }
+function apEl(v) { return orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu); }
+function inStableOrbit(v) { if (v.landed) return false; const b = BODIES[v.body], el = apEl(v); return el.closed && el.ra < b.soi && el.rp > b.R + (b.atmo || b.hmax + 500); }
+function apPoint(v, a) { v.sas = 'ap'; v.apA = angN(a); }
+function apThrust(v) { const st = stageStats(v.parts, RT.pf || 0)[0]; return { F: st && st.fuel > 1e-4 ? st.thrust : 0, m: geom(v.parts).M }; }
+function useChutes(v, b) { return nChutes(v) > 0 && b.atmo && b.rho0 >= 0.5; }
+function ancestors(id) { const L = []; let c = BODIES[id]; while (c) { L.push(c.id); c = c.parent ? BODIES[c.parent] : null; } return L; }
+function apWarpTo(tT) { const rem = tT - U().t; if (rem <= 1) { if (RT.warp) setWarp(0, true); return true; } let i = WARPS.length - 1; while (i > 0 && WARPS[i] / 60 * 6 > rem) i--; if (RT.warp !== i) setWarp(i, true); return false; }
+function apAutoStage(v) {
+  if (v.throttle <= 0 || (RT.engOn[v.id] || []).length) { v._apNo = 0; return; }
+  v._apNo = (v._apNo || 0) + 1; if (v._apNo < 10) return; const p = stagePlan(v)[0]; if (p && p.t !== 'chute') { doStage(v); v._apNo = 0; }
+}
+function apFail(v, msg) { v.ap = null; v.throttle = 0; if (v.sas === 'ap') { v.sas = 'stab'; v.sasT = v.a; } RT.rcsOn = false; RT.rcs = [0, 0]; setWarp(0, true); note('🧭 Pilote auto arrêté : ' + msg, true); }
+function apDone(v) {
+  const g = v.ap.goal; let extra = '';
+  if (g.near) { const d = Math.abs(angDiff(Math.atan2(v.y, v.x), g.near.th)) * BODIES[v.body].R; extra = ' · à ' + fmtD(d) + ' de ' + g.near.name; }
+  v.ap = null; v.throttle = 0; if (v.sas === 'ap') { v.sas = 'stab'; v.sasT = v.a; } RT.rcsOn = false; RT.rcs = [0, 0]; setWarp(0, true);
+  note('🧭 Arrivé : ' + g.label + extra, true); logEvent(v.name + ' — pilote auto : ' + g.label + extra); save();
+}
+/* ---------------- Planification ---------------- */
+function apBuild(v, goal) {
+  const S = [], dest = goal.body, A1 = ancestors(v.body), A2 = ancestors(dest), common = A1.find(id => A2.includes(id)); let cur = v.body;
+  if (v.landed || !inStableOrbit(v)) S.push({ k: 'ascent' }, { k: 'circ' });
+  while (cur !== common) {
+    const par = BODIES[cur].parent;
+    if (par === common && dest !== common) { const next = A2[A2.indexOf(common) - 1]; S.push({ k: 'interp', to: next }, { k: 'capture' }); cur = next; break; }
+    const reent = par === dest && goal.type === 'land' && !goal.near && useChutes(v, BODIES[par]);
+    S.push({ k: 'escape', to: par, reentry: reent }); if (reent) { S.push({ k: 'reentry' }); return S; } S.push({ k: 'capture' }); cur = par;
+  }
+  while (cur !== dest) { const next = A2[A2.indexOf(cur) - 1]; S.push({ k: 'xfer', to: next }, { k: 'capture' }); cur = next; }
+  if (goal.type === 'orbit' && goal.alt) S.push({ k: 'setAlt', alt: goal.alt });
+  if (goal.type === 'land') { const b = BODIES[dest]; if (useChutes(v, b) && !goal.near) S.push({ k: 'deorbit', atmo: true }, { k: 'reentry' }); else S.push({ k: 'deorbit', near: goal.near }, { k: 'descent' }); }
+  if (goal.type === 'rdv') S.push({ k: 'rdv', vid: goal.vid }, { k: 'approach', vid: goal.vid });
+  return S;
+}
+/* Estimation grossière du Δv d'un itinéraire. */
+function apEstimate(v, steps) {
+  let cur = v.body, dv = 0; const vc = (b, h) => Math.sqrt(b.mu / (b.R + h));
+  for (const s of steps) { const b = BODIES[cur];
+    if (s.k === 'ascent') dv += vc(b, lowAlt(b)) * (b.atmo ? 1.45 : 1.15);
+    else if (s.k === 'xfer') { const c = BODIES[s.to], r0 = b.R + lowAlt(b), a = (r0 + c.orbitR) / 2, d1 = Math.sqrt(b.mu * (2 / r0 - 1 / a)) - Math.sqrt(b.mu / r0), va = Math.sqrt(b.mu * (2 / c.orbitR - 1 / a)), vi = Math.abs(c.omega * c.orbitR - va), rp = c.R + lowAlt(c);
+      dv += d1 + Math.sqrt(vi * vi + 2 * c.mu / rp) - Math.sqrt(c.mu / rp); cur = s.to; }
+    else if (s.k === 'escape') { const P = BODIES[s.to], r0 = b.R + lowAlt(b), rp = P.R + (s.reentry ? P.atmo * 0.45 : lowAlt(P)), a = (b.orbitR + rp) / 2, va = Math.sqrt(P.mu * (2 / b.orbitR - 1 / a)), vi = Math.abs(b.omega * b.orbitR - va);
+      dv += Math.sqrt(vi * vi + 2 * b.mu / r0) - Math.sqrt(b.mu / r0); if (!s.reentry) { const vpe = Math.sqrt(P.mu * (2 / rp - 1 / a)); dv += vpe - Math.sqrt(P.mu / rp); } cur = s.to; }
+    else if (s.k === 'interp') { const P = b, Q = BODIES[s.to], H = BODIES.helios, a = (P.orbitR + Q.orbitR) / 2, vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / a)), vi = Math.abs(vp - P.omega * P.orbitR), r0 = P.R + lowAlt(P);
+      const vq = Math.sqrt(H.mu * (2 / Q.orbitR - 1 / a)), vi2 = Math.abs(vq - Q.omega * Q.orbitR), rq = Q.R + lowAlt(Q);
+      dv += Math.sqrt(vi * vi + 2 * P.mu / r0) - Math.sqrt(P.mu / r0) + Math.sqrt(vi2 * vi2 + 2 * Q.mu / rq) - Math.sqrt(Q.mu / rq) + 150; cur = s.to; }
+    else if (s.k === 'descent') dv += vc(b, lowAlt(b)) * 1.12;
+    else if (s.k === 'deorbit') dv += s.atmo ? 120 : 40;
+    else if (s.k === 'rdv') dv += 400;
+    else if (s.k === 'setAlt') dv += 300; }
+  return dv;
+}
+function apStart(v, goal) {
+  if (!v || v.kind !== 'ship') return 'Le pilote auto ne fonctionne que sur un vaisseau.';
+  if (!controllable(v)) return 'Aucun contrôle : équipage, ou sonde avec électricité et liaison radio.';
+  if (goal.type === 'land' && BODIES[goal.body].type === 'gas') return 'Impossible de se poser sur une géante gazeuse.';
+  const steps = apBuild(v, goal); if (!steps.length) return 'Déjà arrivé.';
+  v.ap = { goal, steps, t0: U().t }; v.node = null; if (v.landed) v.throttle = 1; RT.rot = 0; return null;
+}
+/* ---------------- Exécution d'un nœud ---------------- */
+function apExec(v) {
+  const n = v.node; if (!n) { v.throttle = 0; return true; }
+  let { F, m } = apThrust(v);
+  if (F <= 0) { const p = stagePlan(v)[0]; if (p && p.t !== 'chute') { v.throttle = 1; doStage(v); return false; } apFail(v, 'plus de carburant pour la manœuvre.'); return false; }
+  const rem = Math.hypot(n.rem[0], n.rem[1]), acc = F / m, burn = rem / acc, tS = n.t - burn / 2, now = U().t, ta = Math.atan2(n.rem[1], n.rem[0]); apPoint(v, ta);
+  if (now < tS - 30) { v.throttle = 0; apWarpTo(tS - 30); return false; }
+  if (RT.warp) setWarp(0, true);
+  const err = Math.abs(angDiff(ta, v.a));
+  v.throttle = now >= tS && err < 0.1 ? clamp(rem / acc / 1.5, 0.02, 1) : 0; apAutoStage(v);
+  return false;
+}
+/* ---------------- Étapes ---------------- */
+const STEP = {
+  ascent(v, st) {
+    const b = BODIES[v.body], r = Math.hypot(v.x, v.y), alt = r - b.R, agl = aglOf(v), up = Math.atan2(v.y, v.x), el = apEl(v), H = lowAlt(b);
+    if (!v.ignited) { v.throttle = 1; doStage(v); }
+    const p = b.atmo ? Math.min(85, 90 * Math.sqrt(Math.max(0, alt - 800 - PAD_H) / (b.atmo * 0.85))) : (agl < 150 ? 0 : Math.min(85, 25 + 60 * agl / (H * 0.5)));
+    if (st.ins || (el.closed && el.ra - b.R >= H * 0.97)) { // insertion en orbite en boucle fermée
+      st.ins = true; const vv = (v.x * v.vx + v.y * v.vy) / r, safe = b.R + (b.atmo || b.hmax + 500) + 4000;
+      if (el.closed && el.rp > safe) { v.throttle = 0; return true; }
+      const { F, m } = apThrust(v), acc = Math.max(0.1, F / m), need = el.closed ? Math.sqrt(b.mu / el.ra) - Math.sqrt(b.mu * (2 / el.ra - 1 / el.a)) : 500, tb = need / acc, at = el.closed ? apsisTimes(el, b.mu).tAp : 0;
+      const hor = up + Math.PI / 2, pitchUp = clamp((H - (el.ra - b.R)) / H * 2.5, alt < H * 0.8 ? 0 : -0.12, 0.6) + clamp(-vv / 120, 0, 0.6);
+      apPoint(v, hor + pitchUp);
+      if (vv > 0 && at > tb / 2 + 20 && el.ra - b.R >= H * 0.97 && (!b.atmo || alt > b.atmo * 0.85)) { v.throttle = 0; if (!b.atmo || alt > b.atmo) apWarpTo(U().t + at - tb / 2 - 15); else if (RT.warp < PHYS_MAX) setWarp(PHYS_MAX, true); return false; }
+      if (RT.warp) setWarp(0, true); v.throttle = Math.abs(angDiff(hor + pitchUp, v.a)) < 0.25 ? 1 : 0.2; apAutoStage(v); return false; }
+    apPoint(v, up + p * Math.PI / 180); v.throttle = 1; if (RT.warp) setWarp(0, true); apAutoStage(v); return false;
+  },
+  circ(v, st) {
+    if (!st.made && inStableOrbit(v)) return true;
+    if (st.made && !v.node) { if (inStableOrbit(v) || (st.tries || 0) >= 3) return true; st.made = false; st.tries = (st.tries || 0) + 1; }
+    if (!st.made) { const b = BODIES[v.body], el = apEl(v), t = U().t, s0 = stateAt(v, t), vv = (s0[0] * s0[2] + s0[1] * s0[3]) / Math.hypot(s0[0], s0[1]);
+      const at = el.closed ? apsisTimes(el, b.mu) : null;
+      if (!el.closed || vv < -5 || at.tAp > el.period * 0.6 || el.rp < b.R + (b.atmo || 0) * 0.5) { // apoapside dépassée : circulariser tout de suite
+        const s1 = kepler(...s0, 15, b.mu), r = Math.hypot(s1[0], s1[1]), vc = Math.sqrt(b.mu / r), ux = s1[0] / r, uy = s1[1] / r, tx = -uy, ty = ux, sgn = (s1[2] * tx + s1[3] * ty) >= 0 ? 1 : -1;
+        const dvx = tx * vc * sgn - s1[2], dvy = ty * vc * sgn - s1[3], pr = proRad(s1); setNode(v, t + 15, dvx * pr.px + dvy * pr.py, dvx * pr.rx + dvy * pr.ry); }
+      else { const q = kepler(...s0, at.tAp, b.mu), rA = Math.hypot(q[0], q[1]); setNode(v, t + Math.max(at.tAp, 20), Math.sqrt(b.mu / rA) - Math.hypot(q[2], q[3]), 0); }
+      st.made = true; }
+    apExec(v); return false;
+  },
+  xfer(v, st) {
+    const b = BODIES[v.body], c = BODIES[st.to], t = U().t;
+    if (st.coast) { if (v.body === st.to) { setWarp(0, true); return true; } if (!st.mid && v.body === b.id && st.tEnc && t > st.tN + (st.tEnc - st.tN) * 0.5) { st.mid = true; midCourse(v, st.to, lowAlt(c) * 1.3); if (v.node) { st.coast = false; st.made = true; return false; } } apWarpTo(t + 1e9); return false; }
+    if (!st.made) { const s = stateAt(v, t), el = apEl(v), r0 = el.a, n0 = Math.sqrt(b.mu / (r0 * r0 * r0)), aT = (r0 + c.orbitR) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / b.mu), need = Math.PI - c.omega * tH;
+      const cr = bodyRel(c, t), phi0 = angN(Math.atan2(cr.y, cr.x) - Math.atan2(s[1], s[0])), rate = c.omega - n0, per = TAU / Math.abs(rate);
+      let dt0 = ((angN(need - phi0) / rate) % per + per) % per; if (dt0 < 120) dt0 += per;
+      const dv0 = Math.sqrt(b.mu * (2 / r0 - 1 / aT)) - Math.sqrt(b.mu / r0), peT = lowAlt(c) * 1.3; let best = null;
+      for (let i = -4; i <= 4; i++) for (let j = -6; j <= 6; j++) { const tn = t + dt0 + i * el.period / 90, dv = dv0 * (1 + j * 0.005), s1 = kepler(...s, tn - t, b.mu), pr = proRad(s1), s2 = [s1[0], s1[1], s1[2] + pr.px * dv, s1[3] + pr.py * dv];
+        const sg = predictChain(s2, b.id, tn, { maxSeg: 2, target: c.id }), enc = sg[1] && sg[1].body === c.id, sc = enc ? Math.abs(sg[1].el.rp - c.R - peT) + (sg[1].impact ? 1e7 : 0) : 1e9 + (sg[0].closest ? sg[0].closest.d : 1e12);
+        if (!best || sc < best.sc) best = { sc, tn, dv, tEnc: enc ? sg[1].t0 : tn + tH }; }
+      setNode(v, best.tn, best.dv, 0); st.made = true; st.tN = best.tn; st.tEnc = best.tEnc; }
+    if (apExec(v)) { st.coast = true; } return false;
+  },
+  capture(v, st) {
+    const b = BODIES[v.body], el = apEl(v), t = U().t, peT = lowAlt(b);
+    if (v.node) { apExec(v); return false; }
+    if (st.made) { if (inStableOrbit(v) || (st.tries || 0) >= 2) return true; st.tries = (st.tries || 0) + 1; st.made = false; st.fix = false; }
+    if (!st.fix && el.rp - b.R < (b.atmo ? b.atmo + 5000 : b.hmax + 4000)) { st.fix = true; const s1 = kepler(...stateAt(v, t), 60, b.mu), pr = proRad(s1);
+      for (let rad = 10; rad <= 800; rad += 10) { const s2 = [s1[0], s1[1], s1[2] + pr.rx * rad, s1[3] + pr.ry * rad], e2 = orbitElems(...s2, b.mu); if (e2.rp - b.R >= peT * 0.85) { setNode(v, t + 60, 0, rad); return false; } } }
+    if (el.closed && el.ra < b.soi && Math.abs(el.ra - el.rp) / el.a < 0.15 && el.rp - b.R > (b.atmo || b.hmax + 500)) return true;
+    const at = apsisTimes(el, b.mu); let tp = at.tPe; if (!(tp > 30)) tp = 30; const q = kepler(...stateAt(v, t), tp, b.mu), rp = Math.hypot(q[0], q[1]);
+    setNode(v, t + tp, Math.sqrt(b.mu / rp) - Math.hypot(q[2], q[3]), 0); st.made = true; return false;
+  },
+  escape(v, st) {
+    const b = BODIES[v.body], P = BODIES[st.to], t = U().t;
+    if (st.coast) { if (v.body === st.to) { setWarp(0, true); return true; } apWarpTo(t + 1e9); return false; }
+    if (!st.made) { const el = apEl(v), s = stateAt(v, t), r0 = Math.hypot(s[0], s[1]), v0 = Math.hypot(s[2], s[3]), base = Math.sqrt(2 * b.mu / r0) - v0, peT = st.reentry ? P.atmo * 0.42 : lowAlt(P); let best = null;
+      for (let i = 0; i < 40; i++) { const tn = t + 60 + el.period * i / 40, s1 = kepler(...s, tn - t, b.mu), pr = proRad(s1);
+        for (let j = 0; j < 14; j++) { const dv = base + 15 + j * 50, s2 = [s1[0], s1[1], s1[2] + pr.px * dv, s1[3] + pr.py * dv], sg = predictChain(s2, b.id, tn, { maxSeg: 2 });
+          if (sg[1] && sg[1].body === st.to) { const sc = Math.abs(sg[1].el.rp - P.R - peT) + dv * 30; if (!best || sc < best.sc) best = { sc, tn, dv }; } } }
+      if (!best) { apFail(v, 'aucune trajectoire de retour trouvée.'); return false; }
+      setNode(v, best.tn, best.dv, 0); st.made = true; }
+    if (apExec(v)) st.coast = true; return false;
+  },
+  interp(v, st) {
+    const P = BODIES[v.body], Q = BODIES[st.to], H = BODIES.helios, t = U().t;
+    if (st.coast) {
+      if (v.body === st.to) { setWarp(0, true); return true; }
+      if (v.body === 'helios' && (st.mid || 0) < 3 && t > (st.tExit || (st.tExit = t)) + (3 + 20 * (st.mid || 0)) * DAY) { st.mid = (st.mid || 0) + 1; midCourse(v, st.to, lowAlt(Q) * 1.5); if (v.node) { st.coast = false; st.made = true; return false; } }
+      apWarpTo(t + 1e9); return false; }
+    if (v.node) { if (apExec(v)) st.coast = true; return false; }
+    if (st.made) { st.coast = true; return false; }
+    const aT = (P.orbitR + Q.orbitR) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / H.mu), need = Math.PI - Q.omega * tH, rate = Q.omega - P.omega, syn = TAU / Math.abs(rate);
+    if (!st.tw) { const pa = bodyAbs(P, t), qa = bodyAbs(Q, t), phi0 = angN(Math.atan2(qa.y, qa.x) - Math.atan2(pa.y, pa.x)); let dt0 = ((angN(need - phi0) / rate) % syn + syn) % syn; st.tw = t + dt0; }
+    const el = apEl(v);
+    if (t < st.tw - 2 * el.period) { v.throttle = 0; apWarpTo(st.tw - 2 * el.period); v.ap.wait = st.tw; return false; }
+    // éjection
+    const s = stateAt(v, t), r0 = el.a, v0 = Math.sqrt(P.mu / r0), vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / aT)), vinf = vp - P.omega * P.orbitR, e = 1 + r0 * vinf * vinf / P.mu, nuInf = Math.acos(-1 / e);
+    const pv = bodyAbs(P, st.tw), asym = Math.atan2(pv.vy, pv.vx) + (vinf < 0 ? Math.PI : 0), thP = asym - nuInf, n0 = Math.sqrt(P.mu / r0 ** 3), th0 = Math.atan2(s[1], s[0]);
+    let tb = t + ((angN(thP - th0) / n0) % el.period + el.period) % el.period; while (tb < st.tw - el.period / 2) tb += el.period; while (tb > st.tw + el.period / 2) tb -= el.period; if (tb < t + 60) tb += el.period;
+    const dv0 = Math.sqrt(vinf * vinf + 2 * P.mu / r0) - v0, peT = lowAlt(Q) * 1.5; let best = null;
+    for (let i = -18; i <= 18; i++) for (let j = -8; j <= 8; j++) { const tn = tb + i * el.period / 36, dv = dv0 * (1 + j * 0.018); if (tn < t + 60) continue; const s1 = kepler(...s, tn - t, P.mu), pr = proRad(s1), s2 = [s1[0], s1[1], s1[2] + pr.px * dv, s1[3] + pr.py * dv];
+      const sg = predictChain(s2, P.id, tn, { maxSeg: 3, target: Q.id }), q = sg.find(x => x.body === Q.id), hs = sg.find(x => x.body === 'helios');
+      const sc = q ? Math.abs(q.el.rp - Q.R - peT) : 1e9 + (hs && hs.closest ? hs.closest.d : 1e13); if (!best || sc < best.sc) best = { sc, tn, dv }; }
+    setNode(v, best.tn, best.dv, 0); st.made = true; return false;
+  },
+  setAlt(v, st) {
+    const b = BODIES[v.body], el = apEl(v), t = U().t, rt = b.R + st.alt;
+    if (v.node) { apExec(v); return false; }
+    if (Math.abs(el.rp - rt) / rt < 0.04 && Math.abs(el.ra - rt) / rt < 0.04) return true;
+    if (!st.p1) { const s1 = kepler(...stateAt(v, t), 30, b.mu), r = Math.hypot(s1[0], s1[1]), a = (r + rt) / 2; setNode(v, t + 30, Math.sqrt(b.mu * (2 / r - 1 / a)) - Math.hypot(s1[2], s1[3]), 0); st.p1 = true; return false; }
+    if (!st.p2) { const at = apsisTimes(el, b.mu), useAp = Math.abs(el.ra - rt) < Math.abs(el.rp - rt), tt = Math.max(30, useAp ? at.tAp : at.tPe), q = kepler(...stateAt(v, t), tt, b.mu), r = Math.hypot(q[0], q[1]);
+      setNode(v, t + tt, Math.sqrt(b.mu / r) - Math.hypot(q[2], q[3]), 0); st.p2 = true; return false; }
+    return true;
+  },
+  deorbit(v, st) {
+    const b = BODIES[v.body], t = U().t;
+    if (v.node) { apExec(v); return false; }
+    if (st.made) return true;
+    const s = stateAt(v, t), el = apEl(v), tgtPe = st.atmo ? b.R + b.atmo * 0.3 : b.R * 0.96;
+    let tn = t + 40, pro = 0;
+    const calc = (tt) => { const s1 = kepler(...s, tt - t, b.mu), r = Math.hypot(s1[0], s1[1]), a = (r + tgtPe) / 2; return { s1, pro: Math.sqrt(b.mu * (2 / r - 1 / a)) - Math.hypot(s1[2], s1[3]) }; };
+    if (st.near && st.near.body === v.body) { let best = null;
+      for (let i = 0; i < 90; i++) { const tt = t + 40 + el.period * i / 90, c = calc(tt), pr = proRad(c.s1), s2 = [c.s1[0], c.s1[1], c.s1[2] + pr.px * c.pro, c.s1[3] + pr.py * c.pro], e2 = orbitElems(...s2, b.mu);
+        const rImp = b.R + (TERR[b.id + 'Base'] || 0), cosv = clamp((e2.p / rImp - 1) / e2.e, -1, 1), nuI = -Math.acos(cosv), thI = e2.argp + e2.dir * nuI, lead = e2.dir * 0.012;
+        const d = Math.abs(angDiff(thI - lead, st.near.th)); if (!best || d < best.d) best = { d, tt, pro: c.pro }; }
+      tn = best.tt; pro = best.pro; } else pro = calc(tn).pro;
+    setNode(v, tn, pro, 0); st.made = true; return false;
+  },
+  descent(v, st) {
+    const b = BODIES[v.body], r = Math.hypot(v.x, v.y), up = Math.atan2(v.y, v.x), agl = aglOf(v), sp = Math.hypot(v.vx, v.vy), vv = (v.x * v.vx + v.y * v.vy) / r, g = b.mu / (r * r);
+    if (v.landed) { v.throttle = 0; return true; }
+    let { F, m } = apThrust(v);
+    if (F <= 0) { const p = stagePlan(v)[0]; if (p && p.t !== 'chute') { v.throttle = 1; doStage(v); return false; } if (useChutes(v, b) && v.chute === 'stowed') doStage(v); return false; }
+    const acc = F / m, stopD = sp * sp / (2 * Math.max(0.3, acc * 0.85 - g));
+    let thr = 0;
+    if (sp > 6) { apPoint(v, Math.atan2(-v.vy, -v.vx)); if (agl < stopD * 1.15 + 60 && Math.abs(angDiff(Math.atan2(-v.vy, -v.vx), v.a)) < 0.3) thr = 1; }
+    if (agl < 180 && sp <= 9) { apPoint(v, up); const want = -Math.max(1.2, Math.min(6, agl / 18)); thr = clamp((g + (want - vv) * 1.5) / acc, 0, 1); }
+    v.throttle = thr;
+    if (thr === 0 && agl > stopD * 2 + 3000) apWarpTo(U().t + (agl - stopD * 1.5) / Math.max(-vv, 5) * 0.5); else if (RT.warp > 1) setWarp(thr ? 0 : 1, true);
+    return false;
+  },
+  reentry(v, st) {
+    const b = BODIES[v.body], alt = Math.hypot(v.x, v.y) - b.R;
+    if (v.landed) { v.throttle = 0; return true; }
+    v.throttle = 0; if (Math.hypot(v.vx, v.vy) > 2) apPoint(v, Math.atan2(-v.vy, -v.vx));
+    if (alt > b.atmo * 1.05) { apWarpTo(U().t + 1e9); return false; }
+    if (RT.warp > PHYS_MAX) setWarp(PHYS_MAX, true);
+    const pl = stagePlan(v), hasCh = pl.some(p => p.t === 'chute');
+    if (!st.sep) { if (pl.length && pl[0].t !== 'chute' && hasCh) { if (!st.lt || U().t - st.lt > 1.5) { doStage(v); st.lt = U().t; } } else st.sep = true; }
+    if (st.sep && v.chute === 'stowed' && hasCh && alt < b.atmo * 0.45) doStage(v);
+    if (alt < 3000 && RT.warp) setWarp(0, true);
+    return false;
+  },
+  rdv(v, st) {
+    const T = vById(st.vid), b = BODIES[v.body], t = U().t; if (!T || T.dead) { apFail(v, 'cible disparue.'); return false; }
+    if (T.body !== v.body) { apFail(v, 'la cible n\'est plus autour du même astre.'); return false; }
+    if (v.node) { apExec(v); return false; }
+    if (st.made) {
+      if (!st.mid && st.tN && t > st.tN + (st.tCA - st.tN) * 0.4 && st.tCA - t > 600) { st.mid = true; const s1 = kepler(...stateAt(v, t), 120, b.mu), q1 = kepler(...stateAt(T, t), 120, b.mu), pr = proRad(s1), span = (st.tCA - t - 120) * 1.5; let best = null;
+        for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) { const p = i * 6, r = j * 6, s2 = [s1[0], s1[1], s1[2] + pr.px * p + pr.rx * r, s1[3] + pr.py * p + pr.ry * r];
+          for (let k = 1; k <= 120; k++) { const tt = span * k / 120, a2 = kepler(...s2, tt, b.mu), c2 = kepler(...q1, tt, b.mu), d = Math.hypot(a2[0] - c2[0], a2[1] - c2[1]) + Math.hypot(p, r) * 20; if (!best || d < best.d) best = { d, p, r, tCA: t + 120 + tt }; } }
+        if (best && (best.p || best.r)) { setNode(v, t + 120, best.p, best.r); st.tCA = best.tCA; return false; } }
+      if (t < st.tCA - 90) { v.throttle = 0; apWarpTo(st.tCA - 90); return false; } return true; }
+    const s = stateAt(v, t), q = stateAt(T, t), el = apEl(v), elT = orbitElems(...q, b.mu), r0 = el.a, rt = elT.a, n0 = Math.sqrt(b.mu / r0 ** 3), nT = Math.sqrt(b.mu / rt ** 3);
+    if (Math.abs(r0 - rt) / rt < 0.1) { const alt = rt * 0.85 - b.R > lowAlt(b) ? rt * 0.85 - b.R : rt * 1.2 - b.R; v.ap.steps.splice(0, 0, { k: 'setAlt', alt }); return false; }
+    const aT = (r0 + rt) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / b.mu), need = Math.PI - nT * tH, phi0 = angN(Math.atan2(q[1], q[0]) - Math.atan2(s[1], s[0])), rate = nT - n0, per = TAU / Math.abs(rate);
+    let dt0 = ((angN(need - phi0) / rate) % per + per) % per; if (dt0 < 120) dt0 += per;
+    const dv0 = Math.sqrt(b.mu * (2 / r0 - 1 / aT)) - Math.sqrt(b.mu / r0); let best = null;
+    for (let i = -4; i <= 4; i++) for (let j = -6; j <= 6; j++) { const tn = t + dt0 + i * el.period / 120, dv = dv0 * (1 + j * 0.006), s1 = kepler(...s, tn - t, b.mu), pr = proRad(s1), s2 = [s1[0], s1[1], s1[2] + pr.px * dv, s1[3] + pr.py * dv], q1 = kepler(...q, tn - t, b.mu);
+      for (let k = 1; k <= 160; k++) { const tt = tH * 1.6 * k / 160, a = kepler(...s2, tt, b.mu), c = kepler(...q1, tt, b.mu), d = Math.hypot(a[0] - c[0], a[1] - c[1]); if (!best || d < best.d) best = { d, tn, dv, tCA: tn + tt }; } }
+    setNode(v, best.tn, best.dv, 0); st.made = true; st.tCA = best.tCA; st.tN = best.tn; return false;
+  },
+  approach(v, st) {
+    const T = vById(st.vid), t = U().t; if (!T || T.dead) { if (astPart(v) || !st.grab) return true; apFail(v, 'cible disparue.'); return false; }
+    if (st.grab && astPart(v)) { RT.rcsOn = false; return true; }
+    const q = stateAt(T, t), dx = q[0] - v.x, dy = q[1] - v.y, d = Math.hypot(dx, dy), rvx = v.vx - q[2], rvy = v.vy - q[3], rv = Math.hypot(rvx, rvy);
+    let { F, m } = apThrust(v); const ast = isAst(T), claw = clawEnds(v).includes('top');
+    const ports = !ast && portEnds(v).includes('top') && rcsPower(v) > 0 && portList(T).length;
+    // phase finale : amarrage ou grappin
+    if (d < 120 && rv < 1.5 && (ports || (ast && claw))) {
+      if (RT.warp) setWarp(0, true);
+      if (ast && claw) { st.grab = true; const dir = Math.atan2(dy, dx); apPoint(v, dir); const R = T.parts[0].ast.R, gap = d - R - geom(v.parts).comT; const want = gap > 3 ? Math.min(2, gap / 15) : 0.5, dvx = Math.cos(dir) * want - rvx, dvy = Math.sin(dir) * want - rvy, dd = Math.hypot(dvx, dvy);
+        if (rcsPower(v) > 0) { RT.rcsOn = true; const fx = Math.cos(v.a), fy = Math.sin(v.a), f = dvx * fx + dvy * fy, sd = dvx * -fy + dvy * fx; RT.rcs = [Math.abs(sd) > 0.05 ? Math.sign(sd) : 0, Math.abs(f) > 0.05 ? Math.sign(f) : 0]; v.throttle = 0; }
+        else { v.throttle = dd > 0.2 && Math.abs(angDiff(Math.atan2(dvy, dvx), v.a)) < 0.2 ? clamp(dd / (F / m), 0, 0.3) : 0; }
+        return false; }
+      const myP = portInfo(v, 'top'), tp = portList(Object.assign({}, T, { x: q[0], y: q[1] })).filter(p => p.kind === 'end' || p.kind === 'side').sort((a, b) => Math.hypot(a.x - myP.x, a.y - myP.y) - Math.hypot(b.x - myP.x, b.y - myP.y))[0];
+      if (tp) { st.dock = true; apPoint(v, Math.atan2(-tp.fy, -tp.fx)); RT.rcsOn = true;
+        const err = Math.abs(angDiff(Math.atan2(-tp.fy, -tp.fx), v.a)), lat = (myP.x - tp.x) * -tp.fy + (myP.y - tp.y) * tp.fx, along = (myP.x - tp.x) * tp.fx + (myP.y - tp.y) * tp.fy;
+        const sAlong = Math.abs(lat) < 0.6 && err < 0.06 ? Math.max(0, along) : Math.max(along, 6), gx = tp.x + tp.fx * (Math.abs(lat) < 0.6 && err < 0.06 ? 0 : 6) - myP.x, gy = tp.y + tp.fy * (Math.abs(lat) < 0.6 && err < 0.06 ? 0 : 6) - myP.y;
+        const gd = Math.hypot(gx, gy), want = Math.min(0.8, gd * 0.12), wx = gd > 0.05 ? gx / gd * want : 0, wy = gd > 0.05 ? gy / gd * want : 0, ex = wx - rvx, ey = wy - rvy, fx = Math.cos(v.a), fy = Math.sin(v.a), f = ex * fx + ey * fy, sd = ex * -fy + ey * fx;
+        RT.rcs = err < 0.25 ? [Math.abs(sd) > 0.04 ? Math.sign(sd) : 0, Math.abs(f) > 0.04 ? Math.sign(f) : 0] : [0, 0]; v.throttle = 0; return false; }
+    }
+    if (d < 150 && rv < 0.6 && !(ports || (ast && claw))) { v.throttle = 0; return true; }
+    if (F <= 0) { const p = stagePlan(v)[0]; if (p && p.t !== 'chute') { v.throttle = 1; doStage(v); return false; } apFail(v, 'plus de carburant.'); return false; }
+    const vdes = d > 140 ? clamp(d / 25, 1, 60) : (ports || (ast && claw)) ? 1.2 : 0, ux = dx / (d || 1), uy = dy / (d || 1), ex = ux * vdes - rvx, ey = uy * vdes - rvy, e = Math.hypot(ex, ey);
+    if (e > 0.5) { const ta = Math.atan2(ey, ex); apPoint(v, ta); v.throttle = Math.abs(angDiff(ta, v.a)) < 0.12 ? clamp(e / (F / m) / 1.2, 0.03, 1) : 0; } else v.throttle = 0;
+    if (v.throttle === 0 && d > 3000) { if (RT.warp !== PHYS_MAX) setWarp(PHYS_MAX, true); } else if (RT.warp) setWarp(0, true);
+    return false;
+  },
+};
+/* Correction en cours de route : cherche un petit Δv qui donne la bonne périapside. */
+function midCourse(v, to, peT) {
+  const b = BODIES[v.body], Q = BODIES[to], t = U().t, tn = t + 120, s1 = kepler(...stateAt(v, t), 120, b.mu), pr = proRad(s1);
+  const score = (sg) => { const q = sg.find(x => x.body === to); return q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e9 + ((sg.find(x => x.closest) || {}).closest || { d: 1e13 }).d; };
+  const evalP = (p, r) => { const s2 = [s1[0], s1[1], s1[2] + pr.px * p + pr.rx * r, s1[3] + pr.py * p + pr.ry * r]; return score(predictChain(s2, b.id, tn, { maxSeg: 3, target: to })) + Math.hypot(p, r) * 300; };
+  const base = evalP(0, 0); let best = { sc: base, p: 0, r: 0 };
+  for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) { const p = i * 40, r = j * 40, sc = evalP(p, r); if (sc < best.sc) best = { sc, p, r }; }
+  const c = { p: best.p, r: best.r }; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) { const p = c.p + i * 6, r = c.r + j * 6, sc = evalP(p, r); if (sc < best.sc) best = { sc, p, r }; }
+  const has = best.sc - Math.hypot(best.p, best.r) * 300 < 1e9, hadB = base < 1e9;
+  if ((best.p || best.r) && (has || best.sc < base - 3e6) && (!hadB || best.sc < base * 0.7)) setNode(v, tn, best.p, best.r);
+}
+function apStep(v) {
+  const ap = v.ap; if (!ap || v.dead) return; if (!controllable(v)) { apFail(v, 'aucun contrôle (équipage, sonde, électricité ou liaison).'); return; }
+  const st = ap.steps[0]; if (!st) { apDone(v); return; } RT.rot = 0;
+  let done = false; try { done = STEP[st.k](v, st); } catch (e) { console.error(e); apFail(v, 'erreur de calcul.'); return; }
+  if (done && v.ap) { ap.steps.shift(); v.node = null; if (!ap.steps.length) apDone(v); }
+}
+function apLabel(v) { const ap = v.ap; if (!ap) return ''; const st = ap.steps[0]; if (!st) return ''; let l = AP_LABEL[st.k];
+  if (st.to) l += ' → ' + BODIES[st.to].name; if (st.k === 'interp' && ap.wait && U().t < ap.wait) l = 'Attente de la fenêtre de tir (' + fmtT(ap.wait - U().t) + ')'; return l; }

@@ -1,0 +1,1144 @@
+'use strict';
+/* =====================================================================
+   Rendu 3D (Three.js r128). Origine flottante : tout est placé
+   relativement au vaisseau actif pour garder la précision du GPU.
+   ===================================================================== */
+const GFX = { ready: false };
+(function () {
+  const T = THREE;
+  let R; // renderer
+  const LOG_V = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LOG_F = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
+
+  /* ---------------- Bruit ---------------- */
+  function hash3(x, y, z, s) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 1440662683) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967295; }
+  function vnoise(x, y, z, s) {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    const a = hash3(xi, yi, zi, s), b = hash3(xi + 1, yi, zi, s), c = hash3(xi, yi + 1, zi, s), d = hash3(xi + 1, yi + 1, zi, s);
+    const e = hash3(xi, yi, zi + 1, s), f = hash3(xi + 1, yi, zi + 1, s), g = hash3(xi, yi + 1, zi + 1, s), h = hash3(xi + 1, yi + 1, zi + 1, s);
+    return lerp(lerp(lerp(a, b, u), lerp(c, d, u), v), lerp(lerp(e, f, u), lerp(g, h, u), v), w);
+  }
+  function fbm(x, y, z, s, o) { let a = 0.5, f = 1, t = 0; for (let i = 0; i < o; i++) { t += a * vnoise(x * f, y * f, z * f, s + i * 17); f *= 2.03; a *= 0.5; } return t / (1 - Math.pow(0.5, o)); }
+  GFX.fbm = fbm;
+
+  /* ---------------- Couleurs de surface (partagées texture / terrain proche) ---------------- */
+  const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  function surfColor(b, h, n, lat) {
+    const id = b.id, hm = Math.max(1, b.hmax);
+    if (id === 'terra') {
+      if (h < 0) return mix3([18, 58, 120], [40, 110, 170], clamp(1 + h / 900, 0, 1));
+      let c; if (h < 12) c = [194, 178, 128];
+      else if (h < 500) c = mix3([66, 122, 52], [92, 140, 60], n);
+      else if (h < 1000) c = mix3([92, 120, 58], [122, 104, 72], (h - 500) / 500);
+      else c = mix3([122, 104, 72], [150, 140, 130], clamp((h - 1000) / 600, 0, 1));
+      if (Math.abs(lat) > 1.15 || h > 1500) c = mix3(c, [236, 242, 248], clamp((Math.abs(lat) - 1.15) * 6 + (h > 1500 ? 1 : 0), 0, 1));
+      return c;
+    }
+    if (id === 'selene') return mix3([88, 88, 92], [182, 182, 188], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
+    if (id === 'keron') return mix3([80, 66, 56], [150, 128, 110], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
+    if (id === 'rubra') { let c = mix3([120, 46, 26], [212, 112, 62], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (Math.abs(lat) > 1.25) c = mix3(c, [240, 230, 225], clamp((Math.abs(lat) - 1.25) * 8, 0, 1)); return c; }
+    if (id === 'vespera') return mix3([70, 36, 96], [176, 128, 214], clamp((h / hm) * 0.5 + n * 0.6, 0, 1));
+    if (id === 'minara') return mix3([110, 185, 165], [225, 246, 238], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
+    if (id === 'cendre') return mix3([55, 40, 34], [165, 130, 105], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
+    if (id === 'eolys') return mix3([140, 145, 160], [238, 240, 246], clamp((h / hm) * 0.5 + n * 0.6, 0, 1));
+    if (id === 'thalassa') { if (h < 0) return mix3([12, 55, 100], [40, 130, 170], clamp(1 + h / 900, 0, 1)); if (h < 15) return [200, 185, 140]; return mix3([70, 120, 70], [140, 120, 95], clamp(h / 1500 + n * 0.3, 0, 1)); }
+    if (id === 'glacia') { const c = mix3([150, 185, 215], [244, 250, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); return c; }
+    return [128, 128, 128];
+  }
+  GFX.surfColor = surfColor;
+  function texSize(b) { const q = G.quality === 'high'; return b.id === 'terra' ? (q ? [1024, 512] : [512, 256]) : (q ? [512, 256] : [256, 128]); }
+  const texCache = {};
+  function planetTexture(b) {
+    if (texCache[b.id]) return texCache[b.id];
+    const [W, H] = texSize(b), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
+    const s = b.seed || 1; let craters = [];
+    if (!b.atmo || b.id === 'rubra') for (let i = 0; i < 70; i++) { const a = hash3(i, 1, 2, s) * TAU, z = hash3(i, 3, 4, s) * 2 - 1, rr = Math.sqrt(1 - z * z); craters.push([rr * Math.cos(a), rr * Math.sin(a), z, 0.02 + Math.pow(hash3(i, 5, 6, s), 3) * 0.16]); }
+    for (let j = 0; j < H; j++) {
+      const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
+      for (let i = 0; i < W; i++) {
+        const th = TAU * (i + 0.5) / W + Math.PI, px = cl * Math.cos(th), py = cl * Math.sin(th), pz = sl, k = (j * W + i) * 4;
+        let col;
+        if (b.type === 'star') { const n = fbm(px * 6, py * 6, pz * 6, s, 4); col = mix3([255, 150, 40], [255, 240, 190], n); }
+        else if (b.type === 'gas') {
+          const n = fbm(px * 3, py * 3, pz * 3, s, 4), band = Math.sin(lat * 18 + n * 3.5) * 0.5 + 0.5;
+          col = mix3([150, 110, 70], [236, 214, 176], band); const spot = Math.hypot(lat + 0.35, angDiff(th, 2.2) * 0.5); if (spot < 0.12) col = mix3(col, [200, 90, 60], 1 - spot / 0.12);
+        } else {
+          const n = fbm(px * 2.2, py * 2.2, pz * 2.2, s, 5), w = Math.exp(-((lat / 0.08) ** 2));
+          let h = w * terrainRaw(b, th) + (1 - w) * ((n - 0.5) * 2 * Math.max(1, b.hmax) * 1.6 + (b.sea ? -250 : b.hmax * 0.3));
+          for (const [cx, cy, cz, cr] of craters) { const d = Math.acos(clamp(px * cx + py * cy + pz * cz, -1, 1)); if (d < cr * 1.25) { const q = d / cr; h += q < 1 ? -b.hmax * 0.5 * (1 - q * q) : b.hmax * 0.4 * (1.25 - q) * 4; } }
+          col = surfColor(b, h, fbm(px * 9, py * 9, pz * 9, s + 5, 3), lat);
+          if (b.id === 'glacia') { const cr = Math.abs(fbm(px * 4, py * 4, pz * 4, s + 9, 4) - 0.5); if (cr < 0.02) col = mix3(col, [120, 90, 70], 0.6); }
+        }
+        D[k] = col[0]; D[k + 1] = col[1]; D[k + 2] = col[2]; D[k + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; texCache[b.id] = t; return t;
+  }
+  function cloudTexture() {
+    if (texCache.clouds) return texCache.clouds; const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
+    for (let j = 0; j < H; j++) { const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
+      for (let i = 0; i < W; i++) { const th = TAU * (i + 0.5) / W, px = cl * Math.cos(th), py = cl * Math.sin(th), n = fbm(px * 3 + 9, py * 3, sl * 5, 77, 5), a = clamp((n - 0.52) * 3.2, 0, 1), k = (j * W + i) * 4; D[k] = D[k + 1] = D[k + 2] = 255; D[k + 3] = a * 235; } }
+    c.putImageData(img, 0, 0); const t = new T.CanvasTexture(cv); texCache.clouds = t; return t;
+  }
+  function glowTexture(inner, outer) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, inner); g.addColorStop(0.25, inner.replace(/[\d.]+\)$/, '0.5)')); g.addColorStop(1, outer); c.fillStyle = g; c.fillRect(0, 0, 128, 128); return new T.CanvasTexture(cv); }
+  GFX.planetTexture = planetTexture;
+
+  /* ---------------- Matériaux ---------------- */
+  const M = {};
+  function mat(name) {
+    if (M[name]) return M[name]; const S = (o) => new T.MeshStandardMaterial(o);
+    const defs = {
+      white: { color: 0xe8ecf2, metalness: 0.1, roughness: 0.42 }, silver: { color: 0xc4cad4, metalness: 0.35, roughness: 0.32 },
+      dark: { color: 0x3a3f48, metalness: 0.3, roughness: 0.42 }, black: { color: 0x1d2025, metalness: 0.2, roughness: 0.6 },
+      orange: { color: 0xff8a3d, metalness: 0.15, roughness: 0.5 }, navy: { color: 0x1f2f55, metalness: 0.3, roughness: 0.5 },
+      gold: { color: 0xe6b54a, metalness: 0.45, roughness: 0.3 }, glass: { color: 0x14284d, metalness: 0.3, roughness: 0.08 },
+      red: { color: 0xc8443a, metalness: 0.1, roughness: 0.6 }, yellow: { color: 0xf2c230, metalness: 0.2, roughness: 0.5 },
+      foam: { color: 0xd2772f, metalness: 0.0, roughness: 0.92 }, frost: { color: 0x9fd8ff, metalness: 0.1, roughness: 0.2, emissive: 0x1a5a8a, transparent: true, opacity: 0.85 },
+      comp: { color: 0x2b2e33, metalness: 0.25, roughness: 0.55 }, sailF: { color: 0xe9edf2, metalness: 0.85, roughness: 0.18, side: T.DoubleSide },
+      hazard: { color: 0xffffff, metalness: 0.2, roughness: 0.55 }, heat: { color: 0x4a3322, metalness: 0.05, roughness: 0.95 }, cell: { color: 0x22409a, metalness: 0.3, roughness: 0.22, emissive: 0x060c26 },
+      copper: { color: 0xd08548, metalness: 0.4, roughness: 0.35 }, green: { color: 0x67c96a, metalness: 0.1, roughness: 0.6 },
+      greenGlass: { color: 0x9fe6b0, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.45 },
+      mylar: { color: 0xd9a640, metalness: 0.7, roughness: 0.28 }, tile: { color: 0x2a2c30, metalness: 0, roughness: 0.9 }, glow: { color: 0x7fd4ff, metalness: 0, roughness: 0.4, emissive: 0x3aa8ff },
+      concrete: { color: 0x8e9299, metalness: 0.0, roughness: 0.92 }, concreteDark: { color: 0x5c6068, metalness: 0, roughness: 0.95 },
+      building: { color: 0xd7dbe2, metalness: 0.1, roughness: 0.7 }, steelRed: { color: 0xc04a32, metalness: 0.3, roughness: 0.5 },
+      tree: { color: 0x2f6a35, roughness: 0.9 }, suit: { color: 0xf2f4f7, metalness: 0.05, roughness: 0.7 }, visor: { color: 0xe0ae45, metalness: 0.5, roughness: 0.1 },
+      nuke: { color: 0x58d68d, metalness: 0.3, roughness: 0.4, emissive: 0x0b3a1c },
+    };
+    const o = defs[name]; if (PANEL_MATS[name]) { const tx = panelTex(); o.map = tx.map; o.bumpMap = tx.bump; o.bumpScale = PANEL_MATS[name]; o.roughnessMap = tx.rough; }
+    if (name === 'hazard') { o.map = hazardTex(); }
+    if (name === 'foam') { const f = foamTex(); o.map = f; o.bumpMap = f; o.bumpScale = 0.02; }
+    M[name] = S(o); return M[name];
+  }
+  /* Fini des pièces : panneaux, soudures et rivets (texture partagée, aussi en relief). */
+  const PANEL_MATS = { white: 0.012, silver: 0.01, dark: 0.008, gold: 0.006, navy: 0.006 };
+  let _panel = null;
+  function panelTex() {
+    if (_panel) return _panel; const N = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
+    const cm = mk(), cb = mk(), cr = mk(), a = cm.getContext('2d'), b = cb.getContext('2d'), r = cr.getContext('2d');
+    a.fillStyle = '#fff'; a.fillRect(0, 0, N, N); b.fillStyle = '#808080'; b.fillRect(0, 0, N, N); r.fillStyle = '#9a9a9a'; r.fillRect(0, 0, N, N);
+    // grain léger
+    for (let i = 0; i < 2600; i++) { const x = Math.random() * N, y = Math.random() * N, v = 236 + Math.random() * 19 | 0; a.fillStyle = `rgb(${v},${v},${v})`; a.fillRect(x, y, 2, 2); r.fillStyle = `rgb(${120 + Math.random() * 80 | 0},0,0)`; r.fillStyle = '#' + (140 + Math.random() * 70 | 0).toString(16).repeat(3); r.fillRect(x, y, 3, 3); }
+    // panneaux : 8 colonnes, 2 rangées
+    const cols = 8, rows = 2;
+    for (let i = 0; i <= cols; i++) { const x = i * N / cols; a.fillStyle = 'rgba(120,128,140,0.55)'; a.fillRect(x - 1, 0, 2, N); b.fillStyle = '#585858'; b.fillRect(x - 1.5, 0, 3, N); r.fillStyle = '#c8c8c8'; r.fillRect(x - 1, 0, 2, N); }
+    for (let j = 0; j <= rows; j++) { const y = j * N / rows; a.fillStyle = 'rgba(110,118,130,0.6)'; a.fillRect(0, y - 2, N, 4); b.fillStyle = '#505050'; b.fillRect(0, y - 3, N, 6); b.fillStyle = '#a8a8a8'; b.fillRect(0, y + 3, N, 2); }
+    // rivets le long des soudures
+    for (let i = 0; i <= cols; i++) for (let y = 6; y < N; y += 14) { const x = i * N / cols; for (const dx of [-6, 6]) { a.fillStyle = 'rgba(150,156,166,0.8)'; a.beginPath(); a.arc(x + dx, y, 1.6, 0, 7); a.fill(); b.fillStyle = '#c0c0c0'; b.beginPath(); b.arc(x + dx, y, 2, 0, 7); b.fill(); } }
+    for (let j = 0; j <= rows; j++) for (let x = 5; x < N; x += 12) { const y = j * N / rows; for (const dy of [-8, 8]) { b.fillStyle = '#c4c4c4'; b.beginPath(); b.arc(x, y + dy, 1.8, 0, 7); b.fill(); a.fillStyle = 'rgba(150,156,166,0.75)'; a.beginPath(); a.arc(x, y + dy, 1.4, 0, 7); a.fill(); } }
+    // trappes de service
+    for (let k = 0; k < 3; k++) { const x = (k * 3 + 1.2) * N / cols, y = (k % 2 ? 0.66 : 0.18) * N, w = 34, h = 22; a.strokeStyle = 'rgba(110,118,130,0.7)'; a.lineWidth = 2; a.strokeRect(x, y, w, h); b.strokeStyle = '#5a5a5a'; b.lineWidth = 2.5; b.strokeRect(x, y, w, h); }
+    const T3 = c => { const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; };
+    const map = T3(cm); map.encoding = T.sRGBEncoding; _panel = { map, bump: T3(cb), rough: T3(cr) }; return _panel; }
+  function foamTex() { const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'); x.fillStyle = '#e8e8e8'; x.fillRect(0, 0, N, N);
+    for (let i = 0; i < 5000; i++) { const v = 190 + Math.random() * 65 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(Math.random() * N, Math.random() * N, 1 + Math.random() * 2.5, 0, 7); x.fill(); }
+    for (let j = 1; j < 4; j++) { x.fillStyle = 'rgba(120,120,120,0.5)'; x.fillRect(0, j * N / 4 - 1, N, 2); }
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 2); return t; }
+  function hazardTex() { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#f2c230'; x.fillRect(0, 0, 256, 32);
+    x.fillStyle = '#23262c'; for (let i = -2; i < 18; i++) { x.beginPath(); x.moveTo(i * 16, 32); x.lineTo(i * 16 + 8, 32); x.lineTo(i * 16 + 24, 0); x.lineTo(i * 16 + 16, 0); x.fill(); }
+    const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.repeat.set(3, 1); t.encoding = T.sRGBEncoding; return t; }
+  /* Décalque « ASTRA » avec drapeau, posé sur la courbure d'un réservoir. */
+  let _decal = null;
+  function decalTex() { if (_decal) return _decal; const c = document.createElement('canvas'); c.width = 128; c.height = 512; const x = c.getContext('2d');
+    x.fillStyle = '#ff8a3d'; x.fillRect(48, 20, 32, 70); x.fillStyle = '#fff'; x.fillRect(48, 44, 32, 22); x.fillStyle = '#1f2f55'; x.beginPath(); x.arc(64, 55, 8, 0, 7); x.fill();
+    x.save(); x.translate(64, 300); x.rotate(-Math.PI / 2); x.fillStyle = '#1f2f55'; x.font = 'bold 54px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ASTRA', 0, 0); x.restore();
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; _decal = t; return t; }
+  function decal(r, h, y, ang) { const m = new T.MeshStandardMaterial({ map: decalTex(), transparent: true, roughness: 0.45, metalness: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const arc = Math.min(1.0, 0.9 * h / r * 0.25); const o = new T.Mesh(new T.CylinderGeometry(r * 1.004, r * 1.004, h, 12, 1, true, ang - arc / 2, arc), m); o.position.y = y; return o; }
+  /* Couronne de boulons */
+  function boltRing(r, y, n, sz) { const g = new T.Group(), geo = new T.CylinderGeometry(sz, sz, sz * 1.2, 6); geo.rotateZ(Math.PI / 2); const m = mat('silver');
+    for (let i = 0; i < n; i++) { const a = i / n * TAU, o = new T.Mesh(geo, m); o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.rotation.y = -a; g.add(o); } return g; }
+  const SUITS = [0xff8a3d, 0x57c7ff, 0x7dd87d, 0xd889ff, 0xffd34d, 0xff6b8a];
+
+  /* ---------------- Géométries de pièces ---------------- */
+  const SEG = 28;
+  const V2 = (x, y) => new T.Vector2(x, y);
+  function lathe(pts, seg) { return new T.LatheGeometry(pts.map(p => V2(Math.max(0.0001, p[0]), p[1])), seg || SEG); }
+  function cyl(rt, rb, h, m, y, seg, open) { const o = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || SEG, 1, !!open), mat(m)); o.position.y = y || 0; return o; }
+  function box(w, h, d, m, x, y, z) { const o = new T.Mesh(new T.BoxGeometry(w, h, d), mat(m)); o.position.set(x || 0, y || 0, z || 0); return o; }
+  function sph(r, m, x, y, z) { const o = new T.Mesh(new T.SphereGeometry(r, 18, 12), mat(m)); o.position.set(x || 0, y || 0, z || 0); return o; }
+  /* Pièce de pile : origine au centre, axe +Y vers le nez. */
+  function bayPose(B) { for (const D of B.doors) { D.hg.rotation.x = -B.t * 1.55; } }
+  function bayAnim(o) { o.traverse(q => { const B = q.userData.bay; if (!B || !B.inst || B.inst.open === undefined) return; const tg = B.inst.open ? 1 : 0; if (Math.abs(B.t - tg) < 1e-3) return; B.t += clamp(tg - B.t, -0.03, 0.03); bayPose(B); }); }
+  function buildStackPart(d, inst) {
+    const g = new T.Group(), r = d.w / 2, h = d.h, hh = h / 2;
+    switch (d.shape) {
+      case 'capsule': {
+        g.add(new T.Mesh(lathe([[0, -hh], [r * 0.98, -hh], [r, -hh + h * 0.08], [r * 0.42, hh - h * 0.04], [r * 0.36, hh], [0, hh]]), mat('white')));
+        g.add(cyl(r * 1.0, r * 1.0, h * 0.08, 'dark', -hh + h * 0.04));
+        const band = cyl(r * 0.52, r * 0.55, h * 0.06, 'orange', hh - h * 0.2); g.add(band);
+        const nw = Math.min(3, d.crew || 1);
+        for (let i = 0; i < nw; i++) { const a = -Math.PI / 2 + (i - (nw - 1) / 2) * 0.55, rr = r * 0.66; const w = new T.Mesh(new T.CircleGeometry(r * 0.13, 20), mat('glass')); w.position.set(Math.cos(a) * rr * 1.01, h * 0.02, Math.sin(a) * rr * 1.01); w.lookAt(Math.cos(a) * 5, h * 0.02 + 1.4, Math.sin(a) * 5); g.add(w); }
+        const hatch = new T.Mesh(new T.CircleGeometry(r * 0.2, 20), mat('silver')); hatch.position.set(0, h * 0.0, r * 0.7); hatch.lookAt(0, 1.2, 5); g.add(hatch);
+        break; }
+      case 'probe': { const b = cyl(r, r, h * 0.7, 'gold', -h * 0.15, 8); g.add(b); g.add(cyl(r * 0.7, r * 0.9, h * 0.3, 'dark', hh - h * 0.15, 8));
+        g.add(cyl(0.02, 0.02, h * 0.8, 'silver', hh + h * 0.2, 6)); g.add(sph(0.05, 'white', 0, hh + h * 0.6, 0)); break; }
+      case 'chute': { const cap = new T.Mesh(new T.SphereGeometry(r, 20, 10, 0, TAU, 0, Math.PI / 2), mat('red')); g.add(cap); cap.position.y = -hh; cap.scale.y = h / r * 1.6; g.add(cyl(r, r, h * 0.2, 'white', -hh + h * 0.1));
+        const can = cyl(r * 0.55, r * 0.7, h * 0.5, 'white', -hh + h * 0.45); can.visible = false; g.add(can); g.userData.chuteCap = cap; g.userData.chuteCan = can; break; }
+      case 'shield': g.add(new T.Mesh(lathe([[0, -hh - h * 0.4], [r * 0.7, -hh - h * 0.25], [r, -hh + h * 0.2], [r, hh], [0, hh]]), mat('heat'))); break;
+      case 'hall': { // propulseur à effet Hall : canal annulaire lumineux, pôles magnétiques
+        g.add(cyl(r * 0.92, r, h * 0.55, 'dark', hh - h * 0.275)); g.add(cyl(r * 1.0, r * 1.0, h * 0.06, 'silver', hh - h * 0.03)); g.add(boltRing(r * 0.95, hh - h * 0.12, 12, Math.min(0.02, r * 0.04)));
+        const face = cyl(r * 0.95, r * 0.95, h * 0.12, 'silver', -hh + h * 0.36); g.add(face); g.add(cyl(r * 0.36, r * 0.36, h * 0.16, 'dark', -hh + h * 0.33));
+        const ring = new T.Mesh(new T.TorusGeometry(r * 0.65, r * 0.12, 8, 32), new T.MeshBasicMaterial({ color: 0x7fb4ff })); ring.rotation.x = Math.PI / 2; ring.position.y = -hh + h * 0.29; g.add(ring);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, c2 = cyl(r * 0.08, r * 0.08, h * 0.4, 'copper', -hh + h * 0.55, 10); c2.position.set(Math.cos(a) * r * 0.82, -hh + h * 0.55, Math.sin(a) * r * 0.82); g.add(c2); }
+        const cat = cyl(r * 0.06, r * 0.06, h * 0.3, 'silver', 0, 8); cat.position.set(r * 1.05, -hh + h * 0.4, 0); g.add(cat); g.userData.nozzle = { y: -hh + h * 0.28, r: r * 0.75 }; break; }
+      case 'ionGrid': { // moteur ionique à grilles : chambre, grille bombée, neutraliseur
+        g.add(cyl(r * 0.9, r * 0.98, h * 0.6, 'gold', hh - h * 0.3)); g.add(cyl(r, r, h * 0.05, 'silver', hh - h * 0.025)); g.add(cyl(r * 1.0, r * 0.95, h * 0.12, 'dark', -hh + h * 0.34));
+        const grid = new T.Mesh(new T.SphereGeometry(r * 0.92, 28, 8, 0, TAU, 0, 0.45), mat('silver').clone()); grid.material.wireframe = true; grid.rotation.x = Math.PI; grid.position.y = -hh + h * 0.36; g.add(grid);
+        const glow = new T.Mesh(new T.CircleGeometry(r * 0.85, 28), new T.MeshBasicMaterial({ color: 0x5aa9ff })); glow.rotation.x = Math.PI / 2; glow.position.y = -hh + h * 0.3; g.add(glow);
+        for (let i = 0; i < 2; i++) { const a = i * Math.PI, nz = cyl(r * 0.05, r * 0.07, h * 0.22, 'silver', -hh + h * 0.2, 8); nz.position.set(Math.cos(a) * r * 1.02, -hh + h * 0.25, Math.sin(a) * r * 1.02); g.add(nz); }
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; const rb = box(0.05, h * 0.5, 0.05, 'silver', Math.cos(a) * r * 0.97, hh - h * 0.3, Math.sin(a) * r * 0.97); g.add(rb); }
+        g.userData.nozzle = { y: -hh + h * 0.28, r: r * 0.85 }; break; }
+      case 'mpd': { // magnétoplasmadynamique : bobines, anode évasée, cathode centrale
+        g.add(cyl(r * 0.7, r * 0.8, h * 0.35, 'dark', hh - h * 0.175)); for (let i = 0; i < 3; i++) g.add(new T.Mesh(new T.TorusGeometry(r * (0.78 + i * 0.07), r * 0.07, 10, 32), mat('copper'))), g.children[g.children.length - 1].rotation.x = Math.PI / 2, g.children[g.children.length - 1].position.y = hh - h * (0.42 + i * 0.12);
+        const an = new T.Mesh(lathe([[r * 0.45, hh - h * 0.35], [r * 0.6, -hh + h * 0.3], [r * 0.98, -hh]], 32), mat('silver').clone()); an.material.side = T.DoubleSide; g.add(an);
+        const cath = new T.Mesh(new T.ConeGeometry(r * 0.12, h * 0.6, 12), mat('dark')); cath.rotation.x = Math.PI; cath.position.y = -hh + h * 0.45; g.add(cath);
+        const gl2 = new T.Mesh(new T.CircleGeometry(r * 0.55, 24), new T.MeshBasicMaterial({ color: 0xb48cff })); gl2.rotation.x = Math.PI / 2; gl2.position.y = -hh + h * 0.22; g.add(gl2);
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4, bus = box(0.08, h * 0.5, 0.12, 'yellow', Math.cos(a) * r * 0.82, hh - h * 0.3, Math.sin(a) * r * 0.82); bus.rotation.y = -a; g.add(bus); }
+        g.userData.nozzle = { y: -hh + h * 0.15, r: r * 0.7 }; break; }
+      case 'sail': { // voile solaire : boîtier, 4 mâts et voile carrée (dépliée seulement dans le vide)
+        g.add(cyl(r * 0.9, r, h * 0.8, 'dark', 0, 8)); g.add(cyl(r * 1.0, r * 1.0, h * 0.1, 'gold', hh - h * 0.05, 8)); g.add(cyl(r * 1.0, r * 1.0, h * 0.1, 'gold', -hh + h * 0.05, 8));
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; g.add(box(0.05, h * 0.6, r * 0.5, 'silver', Math.cos(a) * r * 0.95, 0, Math.sin(a) * r * 0.95)); g.children[g.children.length - 1].rotation.y = -a; }
+        const S2 = d.sail || 30, sheet = new T.Group(); sheet.position.y = hh + 0.15;
+        const sg = new T.PlaneGeometry(S2, S2, 8, 8), pa = sg.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i); pa.setZ(i, -0.004 * (S2 * S2 / 4 - x * x - y * y) * 0.08); } sg.computeVertexNormals(); sg.rotateX(-Math.PI / 2); sg.rotateY(Math.PI / 4);
+        sheet.add(new T.Mesh(sg, mat('sailF'))); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, bm = box(S2 * 0.72, 0.06, 0.06, 'silver', Math.cos(a) * S2 * 0.36, 0.02, Math.sin(a) * S2 * 0.36); bm.rotation.y = -a; sheet.add(bm); }
+        sheet.visible = false; sheet.userData.sailSheet = true; g.add(sheet); g.userData.sheet = sheet; break; }
+      case 'xeTank': { // réservoir de xénon : sphères composites dans un treillis
+        const n = r > 1 ? 4 : r > 0.5 ? 3 : 1, rs = n === 1 ? Math.min(r * 0.92, hh * 0.95) : Math.min(r * 0.42, hh * 0.9);
+        for (let i = 0; i < n; i++) { const a = i / n * TAU, x = n === 1 ? 0 : Math.cos(a) * r * 0.48, z = n === 1 ? 0 : Math.sin(a) * r * 0.48; const sp = sph(rs, 'comp', x, 0, z); g.add(sp); g.add(cyl(rs * 1.01, rs * 1.01, rs * 0.12, 'gold', 0)); g.children[g.children.length - 1].position.set(x, 0, z); }
+        g.add(cyl(r, r, h * 0.08, 'silver', hh - h * 0.04)); g.add(cyl(r, r, h * 0.08, 'silver', -hh + h * 0.04));
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.26; g.add(box(0.05, h * 0.86, 0.05, 'silver', Math.cos(a) * r * 0.97, 0, Math.sin(a) * r * 0.97)); }
+        const lab = box(0.18, 0.12, 0.02, 'navy', 0, hh - h * 0.2, r * 0.98); g.add(lab); break; }
+      case 'cryoTank': { // réservoir cryogénique : mousse isolante orange, anneaux, conduite
+        const rr = Math.min(0.15, h * 0.1); g.add(new T.Mesh(lathe([[0, -hh], [r - rr, -hh], [r, -hh + rr], [r, hh - rr], [r - rr, hh], [0, hh]]), mat('foam')));
+        for (const f of [0.08, 0.5, 0.92]) g.add(cyl(r * 1.008, r * 1.008, Math.max(0.04, h * 0.02), 'white', -hh + f * h));
+        const fl = cyl(Math.min(0.07, r * 0.07), Math.min(0.07, r * 0.07), h * 0.9, 'foam', 0, 8); fl.position.set(r * 1.05, 0, 0); g.add(fl);
+        for (let i = 0; i < 4; i++) { const y = -hh + (i + 0.5) * h / 4; const br = box(0.1, 0.05, 0.08, 'silver', r * 1.0, y, 0); g.add(br); }
+        g.add(decal(r * 1.002, Math.min(h * 0.5, r * 2.4), 0, -Math.PI / 2)); break; }
+      case 'cryoPod': { // module d'hibernation : coque blanche, hublots givrés, caissons visibles
+        g.add(cyl(r, r, h * 0.86, 'white', 0)); g.add(cyl(r * 0.8, r, h * 0.07, 'silver', hh - h * 0.035)); g.add(cyl(r, r * 0.8, h * 0.07, 'silver', -hh + h * 0.035));
+        g.add(cyl(r * 1.01, r * 1.01, h * 0.05, 'navy', h * 0.3)); g.add(cyl(r * 1.01, r * 1.01, h * 0.05, 'navy', -h * 0.3));
+        const nW = Math.max(2, Math.min(8, d.cryo || 2)); for (let i = 0; i < nW; i++) { const a = i / nW * TAU; const w = new T.Mesh(new T.PlaneGeometry(Math.min(0.32, r * 0.5), h * 0.42), mat('frost')); w.position.set(Math.cos(a) * r * 1.012, 0, Math.sin(a) * r * 1.012); w.lookAt(Math.cos(a) * 9, 0, Math.sin(a) * 9); g.add(w);
+          const fr = box(Math.min(0.36, r * 0.55), h * 0.46, 0.02, 'silver', Math.cos(a) * r * 1.005, 0, Math.sin(a) * r * 1.005); fr.lookAt(Math.cos(a) * 9, 0, Math.sin(a) * 9); g.add(fr); }
+        for (let i = 0; i < 3; i++) { const lt = sph(0.03, 'glow', Math.cos(i * 0.4 + 0.2) * r * 1.01, hh - h * 0.12, Math.sin(i * 0.4 + 0.2) * r * 1.01); g.add(lt); } break; }
+      case 'decoupler': { g.add(cyl(r, r, h, 'dark')); g.add(cyl(r * 1.012, r * 1.012, h * 0.32, 'hazard')); g.add(cyl(r * 1.006, r * 1.006, h * 0.08, 'silver', hh - h * 0.06)); g.add(cyl(r * 1.006, r * 1.006, h * 0.08, 'silver', -hh + h * 0.06));
+        g.add(boltRing(r * 1.01, hh - h * 0.2, Math.round(r * 20), Math.min(0.03, h * 0.08))); g.add(boltRing(r * 1.01, -hh + h * 0.2, Math.round(r * 20), Math.min(0.03, h * 0.08)));
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4; const p2 = box(0.08, h * 0.5, 0.05, 'red', Math.cos(a) * r * 1.02, 0, Math.sin(a) * r * 1.02); p2.rotation.y = -a + Math.PI / 2; g.add(p2); } break; }
+      case 'tank': { const rr = Math.min(0.12, h * 0.1);
+        g.add(new T.Mesh(lathe([[0, -hh], [r - rr, -hh], [r, -hh + rr], [r, hh - rr], [r - rr, hh], [0, hh]]), mat('white')));
+        g.add(cyl(r * 1.006, r * 1.006, Math.max(0.06, h * 0.05), 'navy', hh - h * 0.12)); g.add(cyl(r * 1.006, r * 1.006, Math.max(0.06, h * 0.05), 'navy', -hh + h * 0.12));
+        g.add(cyl(r * 1.003, r * 1.003, Math.max(0.02, h * 0.012), 'silver', hh - rr * 0.5)); g.add(cyl(r * 1.003, r * 1.003, Math.max(0.02, h * 0.012), 'silver', -hh + rr * 0.5));
+        // conduite d'alimentation et passe-câbles
+        if (h > 0.8) { const fl = cyl(Math.min(0.05, r * 0.06), Math.min(0.05, r * 0.06), h * 0.76, 'silver', 0, 8); fl.position.set(Math.cos(2.2) * r * 1.03, 0, Math.sin(2.2) * r * 1.03); g.add(fl);
+          const ct = box(Math.min(0.08, r * 0.1), h * 0.8, Math.min(0.05, r * 0.06), 'dark', Math.cos(-0.9) * r * 1.01, 0, Math.sin(-0.9) * r * 1.01); ct.rotation.y = 0.9 + Math.PI / 2; g.add(ct); }
+        if (h > 1.5) g.add(decal(r, Math.min(h * 0.62, r * 2.6), 0, Math.PI / 2));
+        else if (h > 0.7) { const s = box(0.05, h * 0.5, 0.02, 'orange', 0, 0, r * 1.0); g.add(s); }
+        break; }
+      case 'adapter': g.add(cyl((d.wt || 1.25) / 2, r, h, 'silver')); break;
+      case 'nose': g.add(new T.Mesh(lathe([[0, -hh], [r, -hh], [r, -hh + h * 0.15], [r * 0.75, -hh + h * 0.55], [r * 0.3, hh - h * 0.05], [0, hh]]), mat('white'))); g.add(cyl(r * 1.005, r * 1.005, h * 0.06, 'orange', -hh + h * 0.12)); break;
+      case 'engine': {
+        g.add(cyl(r * 0.75, r * 0.75, h * 0.28, d.nuke ? 'nuke' : 'dark', hh - h * 0.14));
+        const tr = d.vac ? r * 0.22 : r * 0.3, pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([tr + (r - tr) * Math.pow(t, d.vac ? 1.6 : 1.25), hh - h * 0.28 - t * h * 0.72]); }
+        const bell = new T.Mesh(lathe(pts.reverse()), mat('silver')); bell.material = mat('dark'); g.add(bell);
+        const inner = new T.Mesh(lathe(pts.map(p => [p[0] * 0.92, p[1]])), mat('copper')); inner.material = inner.material.clone(); inner.material.side = T.BackSide; g.add(inner);
+        // détails : anneaux de la tuyère, tore d'injection, turbopompe, tuyaux, vérins de cardan
+        const yT = hh - h * 0.28; g.add(new T.Mesh(new T.TorusGeometry(tr * 1.25, Math.max(0.015, r * 0.05), 6, 20), mat('copper'))); g.children[g.children.length - 1].rotation.x = Math.PI / 2; g.children[g.children.length - 1].position.y = yT - h * 0.03;
+        for (const f of [0.35, 0.7]) { const rf = tr + (r - tr) * Math.pow(f, d.vac ? 1.6 : 1.25); g.add(cyl(rf * 1.015, rf * 1.015, Math.max(0.015, h * 0.012), 'silver', yT - f * h * 0.72, 24, true)); }
+        g.add(cyl(r * 0.77, r * 0.77, h * 0.025, 'silver', hh - h * 0.02)); g.add(boltRing(r * 0.76, hh - h * 0.05, 10, Math.min(0.025, r * 0.04)));
+        if (!d.nuke) { const tp = cyl(r * 0.16, r * 0.16, h * 0.2, 'silver', yT - h * 0.06, 12); tp.position.x = r * 0.52; g.add(tp); const ex = cyl(r * 0.06, r * 0.08, h * 0.3, 'dark', yT - h * 0.24, 8); ex.position.x = r * 0.5; g.add(ex);
+          for (const a of [0.9, -0.9, 2.6]) { const pp = cyl(r * 0.05, r * 0.05, h * 0.22, 'copper', yT + h * 0.04, 8); pp.position.set(Math.cos(a) * r * 0.42, yT + h * 0.04, Math.sin(a) * r * 0.42); pp.rotation.z = Math.cos(a) * 0.35; pp.rotation.x = -Math.sin(a) * 0.35; g.add(pp); } }
+        else { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.add(box(0.05, h * 0.26, r * 0.25, 'dark', Math.cos(a) * r * 0.78, hh - h * 0.14, Math.sin(a) * r * 0.78)); g.children[g.children.length - 1].rotation.y = -a; } }
+        for (const a of [Math.PI / 4, -Math.PI * 3 / 4]) { const ac = cyl(r * 0.035, r * 0.035, h * 0.3, 'silver', yT - h * 0.1, 6); ac.position.set(Math.cos(a) * r * 0.5, yT - h * 0.1, Math.sin(a) * r * 0.5); ac.rotation.z = Math.cos(a) * 0.4; ac.rotation.x = -Math.sin(a) * 0.4; g.add(ac); }
+        g.userData.nozzle = { y: -hh, r }; break; }
+      case 'srb': { g.add(cyl(r, r, h * 0.9, 'white', h * 0.05)); g.add(cyl(r * 1.005, r * 1.005, h * 0.04, 'red', hh - h * 0.12)); g.add(cyl(r * 1.005, r * 1.005, h * 0.04, 'red', -hh + h * 0.3));
+        g.add(cyl(r * 0.35, r * 0.6, h * 0.1, 'dark', -hh + h * 0.05)); for (const f of [0.25, 0.5, 0.75]) g.add(cyl(r * 1.012, r * 1.012, Math.max(0.03, h * 0.012), 'silver', -hh + h * 0.1 + f * h * 0.8)); g.userData.nozzle = { y: -hh, r: r * 0.6 }; break; }
+      case 'batteryStack': { g.add(cyl(r, r, h, 'dark')); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; g.add(box(0.18, h * 0.7, 0.05, 'yellow', Math.cos(a) * r, 0, Math.sin(a) * r)); g.children[g.children.length - 1].rotation.y = -a; } break; }
+      case 'hab': { g.add(cyl(r, r, h, 'white')); g.add(cyl(r * 1.01, r * 1.01, h * 0.08, 'orange', 0));
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; const w = new T.Mesh(new T.CircleGeometry(Math.min(0.16, h * 0.12), 16), mat('glass')); w.position.set(Math.cos(a) * r * 1.01, h * 0.22, Math.sin(a) * r * 1.01); w.lookAt(Math.cos(a) * 9, h * 0.22, Math.sin(a) * 9); g.add(w); } break; }
+      case 'recycler': { g.add(cyl(r, r, h, 'silver')); for (let i = 0; i < 4; i++) g.add(cyl(r * 1.02, r * 1.02, h * 0.06, 'dark', -hh + h * (0.2 + i * 0.2))); break; }
+      case 'greenhouse': { g.add(cyl(r, r, h * 0.12, 'white', hh - h * 0.06)); g.add(cyl(r, r, h * 0.12, 'white', -hh + h * 0.06)); g.add(cyl(r * 0.97, r * 0.97, h * 0.76, 'greenGlass', 0, SEG, true));
+        for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; g.add(sph(r * 0.22, 'green', Math.cos(a) * r * 0.55, -h * 0.15, Math.sin(a) * r * 0.55)); } break; }
+      case 'aerospike': { g.add(cyl(r * 0.8, r * 0.95, h * 0.35, 'dark', hh - h * 0.175)); const sp = new T.Mesh(new T.ConeGeometry(r * 0.85, h * 0.65, SEG), mat('silver')); sp.rotation.x = Math.PI; sp.position.y = -hh + h * 0.325; g.add(sp);
+        g.add(cyl(r * 0.96, r * 0.96, h * 0.05, 'copper', hh - h * 0.36)); g.userData.nozzle = { y: -hh + h * 0.3, r: r * 0.9 }; break; }
+      case 'ion': { g.add(cyl(r, r, h * 0.6, 'gold', hh - h * 0.3)); const grid = cyl(r * 1.05, r * 1.05, h * 0.12, 'dark', -hh + h * 0.3); g.add(grid);
+        const glow = new T.Mesh(new T.CircleGeometry(r * 0.9, 24), new T.MeshBasicMaterial({ color: 0x5aa9ff })); glow.rotation.x = Math.PI / 2; glow.position.y = -hh + h * 0.23; g.add(glow);
+        g.userData.nozzle = { y: -hh + h * 0.22, r: r * 0.9 }; break; }
+      case 'girder': { const s2 = r * 0.8; for (const [x, z] of [[-s2, -s2], [s2, -s2], [-s2, s2], [s2, s2]]) g.add(box(0.07, h, 0.07, 'silver', x, 0, z));
+        const n = Math.max(2, Math.round(h / 0.5)); for (let i = 0; i < n; i++) { const y = -hh + (i + 0.5) * h / n; for (const rot of [0, Math.PI / 2]) { const bb = box(s2 * 2.3, 0.05, 0.05, 'silver', 0, y, 0); bb.rotation.y = rot; bb.rotation.z = (i % 2 ? 0.6 : -0.6); bb.position.set(rot ? s2 : 0, y, rot ? 0 : s2); g.add(bb); const b2 = bb.clone(); b2.position.set(rot ? -s2 : 0, y, rot ? 0 : -s2); g.add(b2); } }
+        g.add(cyl(r, r, 0.06, 'dark', hh - 0.03)); g.add(cyl(r, r, 0.06, 'dark', -hh + 0.03)); break; }
+      case 'lab': { g.add(cyl(r, r, h * 0.85, 'white', 0)); g.add(cyl(r * 0.7, r, h * 0.075, 'silver', hh - h * 0.0375)); g.add(cyl(r, r * 0.7, h * 0.075, 'silver', -hh + h * 0.0375));
+        g.add(cyl(r * 1.01, r * 1.01, h * 0.1, 'gold', h * 0.18));
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; const w = new T.Mesh(new T.CircleGeometry(0.18, 16), mat('glass')); w.position.set(Math.cos(a) * r * 1.01, -h * 0.12, Math.sin(a) * r * 1.01); w.lookAt(Math.cos(a) * 9, -h * 0.12, Math.sin(a) * 9); g.add(w); } break; }
+      case 'dock': { g.add(cyl(r * 0.9, r, h * 0.5, 'dark', -h * 0.25)); g.add(cyl(r * 0.7, r * 0.9, h * 0.5, 'silver', h * 0.25)); g.add(cyl(r * 0.72, r * 0.72, h * 0.08, 'yellow', hh - 0.02));
+        for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, pe = box(r * 0.25, h * 0.5, 0.05, 'yellow', Math.cos(a) * r * 0.55, hh + h * 0.15, Math.sin(a) * r * 0.55); pe.rotation.y = -a; g.add(pe); } break; }
+      case 'stationCore': { g.add(cyl(r, r, h * 0.8, 'gold', 0, 12)); g.add(cyl(r * 0.85, r, h * 0.1, 'white', hh - h * 0.05)); g.add(cyl(r, r * 0.85, h * 0.1, 'white', -hh + h * 0.05));
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4; const w = new T.Mesh(new T.CircleGeometry(0.2, 16), mat('glass')); w.position.set(Math.cos(a) * r * 1.01, h * 0.1, Math.sin(a) * r * 1.01); w.lookAt(Math.cos(a) * 9, h * 0.1, Math.sin(a) * 9); g.add(w); }
+        const dsh = new T.Mesh(new T.SphereGeometry(0.6, 20, 8, 0, TAU, 0, 0.6), mat('white')); dsh.material = dsh.material.clone(); dsh.material.side = T.DoubleSide; dsh.position.set(r * 0.7, h * 0.1, -r * 0.7); dsh.rotation.z = -1.2; g.add(dsh); break; }
+      case 'stationHab': { g.add(cyl(r, r, h * 0.9, 'white', 0)); g.add(cyl(r * 0.8, r, h * 0.05, 'silver', hh - h * 0.025)); g.add(cyl(r, r * 0.8, h * 0.05, 'silver', -hh + h * 0.025));
+        for (const yy of [-0.3, 0, 0.3]) g.add(cyl(r * 1.01, r * 1.01, h * 0.03, 'navy', yy * h));
+        for (let k = 0; k < 2; k++) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; const w = new T.Mesh(new T.CircleGeometry(0.16, 14), mat('glass')); const yy = (k ? 0.15 : -0.15) * h; w.position.set(Math.cos(a) * r * 1.01, yy, Math.sin(a) * r * 1.01); w.lookAt(Math.cos(a) * 9, yy, Math.sin(a) * 9); g.add(w); } break; }
+      case 'cupola': { g.add(cyl(r, r, h * 0.35, 'white', -hh + h * 0.175)); const dm = new T.Mesh(new T.SphereGeometry(r * 0.9, 24, 12, 0, TAU, 0, Math.PI / 2), mat('glass')); dm.position.y = -hh + h * 0.35; dm.scale.y = (h * 0.65) / (r * 0.9); g.add(dm);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, f = box(0.05, h * 0.6, 0.05, 'silver', Math.cos(a) * r * 0.7, -hh + h * 0.6, Math.sin(a) * r * 0.7); f.rotation.z = Math.cos(a) * 0.5; f.rotation.x = -Math.sin(a) * 0.5; g.add(f); } break; }
+      case 'gravRing': { g.add(cyl(r * 0.8, r * 0.8, h, 'silver', 0)); const rg = new T.Group(); const tor = new T.Mesh(new T.TorusGeometry(6, 0.7, 12, 48), mat('white')); tor.rotation.x = Math.PI / 2; rg.add(tor);
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, sp = box(5.4, 0.25, 0.25, 'silver', Math.cos(a) * 3, 0, Math.sin(a) * 3); sp.rotation.y = -a; rg.add(sp); }
+        for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; const w = new T.Mesh(new T.CircleGeometry(0.18, 12), mat('glass')); w.position.set(Math.cos(a) * 6.72, 0, Math.sin(a) * 6.72); w.lookAt(Math.cos(a) * 20, 0, Math.sin(a) * 20); rg.add(w); }
+        g.add(rg); g.userData.spin = rg; break; }
+      case 'storage': { g.add(cyl(r, r, h, 'silver', 0, 16)); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, bx = box(r * 0.7, h * 0.7, 0.2, i % 2 ? 'orange' : 'white', Math.cos(a) * r * 0.95, 0, Math.sin(a) * r * 0.95); bx.rotation.y = -a + Math.PI / 2; g.add(bx); } break; }
+      case 'baseHab': { g.add(cyl(r, r, h * 0.75, 'white', h * 0.05)); g.add(new T.Mesh(new T.SphereGeometry(r, 24, 10, 0, TAU, 0, Math.PI / 2), mat('white'))); g.children[1].position.y = hh * 0.8; g.children[1].scale.y = 0.35;
+        g.add(cyl(r * 1.01, r * 1.01, h * 0.08, 'orange', -h * 0.15));
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; const w = new T.Mesh(new T.CircleGeometry(0.2, 14), mat('glass')); w.position.set(Math.cos(a) * r * 1.01, h * 0.12, Math.sin(a) * r * 1.01); w.lookAt(Math.cos(a) * 9, h * 0.12, Math.sin(a) * 9); g.add(w); }
+        const door = box(0.9, 1.3, 0.1, 'dark', 0, -h * 0.05, r * 0.98); g.add(door); break; }
+      case 'isru': { g.add(cyl(r, r, h, 'dark', 0)); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; g.add(sph(r * 0.35, 'orange', Math.cos(a) * r * 0.9, h * 0.15, Math.sin(a) * r * 0.9)); }
+        for (let i = 0; i < 4; i++) { const p2 = cyl(0.05, 0.05, h * 0.9, 'copper', 0); p2.position.set(Math.cos(i * 1.6) * r * 1.02, 0, Math.sin(i * 1.6) * r * 1.02); g.add(p2); } break; }
+      case 'asteroid': { const A = (inst && inst.ast) || { R: 3, seed: 1 }, geo = new T.IcosahedronGeometry(A.R, 3), pa = geo.attributes.position, s = A.seed;
+        for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), l = Math.hypot(x, y, z) || 1, n = fbm(x / A.R * 1.6 + s, y / A.R * 1.6, z / A.R * 1.6, s, 4), k = 0.72 + n * 0.55; pa.setXYZ(i, x / l * A.R * k * 1.15, y / l * A.R * k * 0.95, z / l * A.R * k); }
+        geo.computeVertexNormals(); const rock = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x7d7064, roughness: 1, metalness: 0, flatShading: true })); g.add(rock); break; }
+      case 'claw': { g.add(cyl(r * 0.8, r, h * 0.35, 'dark', -hh + h * 0.175)); g.add(cyl(r * 0.5, r * 0.6, h * 0.25, 'silver', -hh + h * 0.45));
+        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, arm = new T.Group(); const b1 = box(0.12, h * 0.55, 0.16, 'yellow', 0, h * 0.27, 0); b1.rotation.z = -0.35; arm.add(b1); const b2 = box(0.1, h * 0.35, 0.14, 'dark', -0.15, h * 0.62, 0); b2.rotation.z = 0.45; arm.add(b2);
+          arm.position.set(Math.cos(a) * r * 0.55, -hh + h * 0.55, Math.sin(a) * r * 0.55); arm.rotation.y = -a; g.add(arm); } break; }
+      case 'sciBay': {
+        g.add(cyl(r, r, h * 0.12, 'white', hh - h * 0.06)); g.add(cyl(r, r, h * 0.12, 'white', -hh + h * 0.06));
+        g.add(cyl(r * 1.006, r * 1.006, h * 0.035, 'orange', hh - h * 0.125)); g.add(cyl(r * 1.006, r * 1.006, h * 0.035, 'orange', -hh + h * 0.125));
+        const ih = h * 0.76, wall = new T.Mesh(new T.CylinderGeometry(r * 0.97, r * 0.97, ih, SEG, 1, true), mat('black').clone()); wall.material.side = T.BackSide; g.add(wall);
+        g.add(cyl(r * 0.3, r * 0.3, ih, 'dark'));
+        const L = !d.bay ? [] : inst && inst.bay ? Object.keys(inst.bay) : (typeof bayContents === 'function' ? bayContents(d.id, inst && inst.cfg) : []), s = r * 0.42 * Math.min(1, 6 / Math.max(6, L.length));
+        L.forEach((e, k) => { const a = k / Math.max(1, L.length) * TAU + 0.4, rr = r * 0.62, x = Math.cos(a) * rr, z = Math.sin(a) * rr, yy = (k % 2 ? 0.18 : -0.18) * ih; let m;
+          if (e === 'temp') { m = new T.Group(); m.add(box(s * 0.3, s * 0.9, s * 0.3, 'dark')); const rod = cyl(s * 0.05, s * 0.05, s * 1.1, 'copper'); rod.position.x = s * 0.22; m.add(rod); }
+          else if (e === 'baro') { m = new T.Group(); m.add(box(s * 0.25, s * 0.5, s * 0.4, 'dark')); m.add(sph(s * 0.3, 'silver', s * 0.3, 0, 0)); }
+          else if (e === 'bio') { m = cyl(s * 0.35, s * 0.35, s * 0.8, 'white'); m.add(new T.Mesh(new T.CircleGeometry(s * 0.15, 14), mat('glass'))); m.children[0].position.z = s * 0.351; }
+          else if (e === 'seis') { m = box(s * 0.55, s * 0.55, s * 0.55, 'gold'); }
+          else if (e === 'grav') { m = new T.Group(); m.add(box(s * 0.3, s * 0.6, s * 0.3, 'dark')); m.add(sph(s * 0.28, 'gold', 0, s * 0.45, 0)); }
+          else if (e === 'tele') { m = cyl(s * 0.3, s * 0.3, s * 1.3, 'white'); m.rotation.z = 0.25; }
+          else { const cols = ['gold', 'silver', 'white', 'navy', 'copper', 'dark']; let hc = 0; for (const ch of e) hc += ch.charCodeAt(0); m = new T.Group(); m.add(box(s * 0.45, s * 0.55, s * 0.4, cols[hc % 6])); m.add(cyl(s * 0.12, s * 0.12, s * 0.3, 'dark', s * 0.4)); }
+          m.position.set(x, yy, z); g.add(m); });
+        const doors = [];
+        for (let k = 0; k < 4; k++) { const dm = mat('white').clone(), gk = new T.Group(); dm.side = T.DoubleSide; gk.rotation.y = k * Math.PI / 2 + Math.PI / 4;
+          const hg = new T.Group(); hg.position.set(0, ih / 2, r); gk.add(hg);
+          const panel = new T.Mesh(new T.CylinderGeometry(r * 1.004, r * 1.004, ih, SEG, 1, true, -Math.PI / 4 + 0.012, Math.PI / 2 - 0.024), dm); panel.position.set(0, -ih / 2, -r); hg.add(panel);
+          const strip = new T.Mesh(new T.CylinderGeometry(r * 1.012, r * 1.012, ih * 0.06, SEG, 1, true, -Math.PI / 4 + 0.08, Math.PI / 2 - 0.16), mat('dark')); strip.position.set(0, -ih * 0.62, -r); hg.add(strip);
+          g.add(gk); doors.push({ hg, r }); }
+        const t0 = inst && inst.open !== undefined ? (inst.open ? 1 : 0) : 1;
+        g.userData.bay = { inst, doors, t: t0 }; bayPose(g.userData.bay); break; }
+      case 'module': { const C = d.col || 'white', Rg = d.ring || 'orange', n = d.rings || 2; g.add(cyl(r, r, h * 0.9, C, 0)); g.add(cyl(r * 0.85, r, h * 0.05, 'silver', hh - h * 0.025)); g.add(cyl(r, r * 0.85, h * 0.05, 'silver', -hh + h * 0.025));
+        for (let i = 0; i < n; i++) g.add(cyl(r * 1.01, r * 1.01, h * 0.05, Rg, -hh + h * (i + 1) / (n + 1))); break; }
+      case 'reactor': { g.add(cyl(r * 0.55, r * 0.55, h * 0.45, 'dark', hh - h * 0.225)); g.add(cyl(r * 0.6, r * 0.6, h * 0.04, 'yellow', hh - h * 0.1));
+        g.add(new T.Mesh(lathe([[r * 0.45, -hh], [r, -hh + h * 0.08], [r * 0.95, -hh + h * 0.5], [r * 0.55, -hh + h * 0.55], [0, -hh + h * 0.55]]), mat('silver')));
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, f = box(0.03, h * 0.45, r * 0.5, 'white', Math.cos(a) * r * 0.75, -hh + h * 0.28, Math.sin(a) * r * 0.75); f.rotation.y = -a; g.add(f); } break; }
+      case 'fusion': { g.add(cyl(r, r, h * 0.2, 'silver', hh - h * 0.1)); g.add(cyl(r, r, h * 0.2, 'silver', -hh + h * 0.1)); g.add(cyl(r * 0.35, r * 0.35, h, 'dark', 0));
+        const tor = new T.Mesh(new T.TorusGeometry(r * 0.65, r * 0.22, 14, 40), mat('glow')); tor.rotation.x = Math.PI / 2; g.add(tor);
+        for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, c = new T.Mesh(new T.TorusGeometry(r * 0.25, 0.05, 6, 16), mat('copper')); c.position.set(Math.cos(a) * r * 0.65, 0, Math.sin(a) * r * 0.65); c.rotation.y = -a; g.add(c); } break; }
+      case 'flywheel': { g.add(cyl(r * 0.7, r * 0.7, h, 'dark', 0)); const t = new T.Mesh(new T.TorusGeometry(r * 0.78, h * 0.18, 10, 32), mat('silver')); t.rotation.x = Math.PI / 2; g.add(t); g.add(cyl(r, r, h * 0.12, 'white', hh - h * 0.06)); g.add(cyl(r, r, h * 0.12, 'white', -hh + h * 0.06)); break; }
+      case 'radRing': { g.add(cyl(r * 0.8, r * 0.8, h, 'silver', 0)); const n = Math.round(12 + r * 8); for (let i = 0; i < n; i++) { const a = i / n * TAU, f = box(r * 0.35, h * 0.92, 0.025, 'white', Math.cos(a) * r * 0.95, 0, Math.sin(a) * r * 0.95); f.rotation.y = -a; g.add(f); } break; }
+      case 'sunshield': { g.add(cyl(r * 0.4, r * 0.4, h, 'dark', 0)); for (let i = 0; i < 5; i++) { const L = new T.Mesh(new T.CylinderGeometry(r * (2.2 - i * 0.12), r * (2.2 - i * 0.12), 0.02, 6), mat(i % 2 ? 'silver' : 'mylar')); L.position.y = -hh + i * h / 5 + 0.03; L.scale.z = 0.55; g.add(L); } break; }
+      case 'inflat': { g.add(new T.Mesh(lathe([[0, -hh - h * 0.3], [r * 0.6, -hh - h * 0.2], [r * 1.25, -hh + h * 0.2], [r * 1.25, -hh + h * 0.45], [r * 0.5, hh], [0, hh]]), mat('heat'))); for (let i = 1; i < 5; i++) { const t = new T.Mesh(new T.TorusGeometry(r * (0.3 + i * 0.22), 0.05, 6, 32), mat('mylar')); t.rotation.x = Math.PI / 2; t.position.y = -hh - h * 0.25 + i * h * 0.12; g.add(t); } break; }
+      case 'cube': { g.add(box(d.w * 0.8, h, d.w * 0.8, 'silver', 0, 0, 0)); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, p2 = box(d.w * 0.66, h * 0.8, 0.01, 'cell', Math.cos(a) * d.w * 0.405, 0, Math.sin(a) * d.w * 0.405); p2.rotation.y = -a + Math.PI / 2; g.add(p2); } for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.04, h * 1.04, 0.04, 'dark', x * d.w * 0.4, 0, z * d.w * 0.4)); break; }
+      case 'bus': { g.add(box(d.w * 0.78, h, d.w * 0.78, 'mylar', 0, 0, 0)); g.add(cyl(r * 0.5, r * 0.6, h * 0.12, 'silver', -hh - h * 0.02)); g.add(cyl(r * 0.6, r * 0.5, h * 0.12, 'silver', hh + h * 0.02));
+        for (let i = 0; i < 2; i++) g.add(box(d.w * 0.79, h * 0.04, d.w * 0.79, 'dark', 0, (i ? 1 : -1) * h * 0.3, 0)); break; }
+      case 'roverBody': { g.add(box(d.w * 0.85, h * 0.45, d.w * 0.6, 'white', 0, h * 0.1, 0)); g.add(box(d.w * 0.86, h * 0.06, d.w * 0.61, 'orange', 0, h * 0.32, 0)); g.add(box(d.w * 0.3, h * 0.25, d.w * 0.3, 'mylar', d.w * 0.2, -h * 0.25, 0));
+        g.add(box(d.w * 0.7, 0.06, 0.08, 'dark', 0, -hh + 0.1, d.w * 0.25)); g.add(box(d.w * 0.7, 0.06, 0.08, 'dark', 0, -hh + 0.1, -d.w * 0.25)); break; }
+      case 'cockpit': { g.add(new T.Mesh(lathe([[0, hh], [r * 0.35, hh - h * 0.05], [r * 0.75, hh - h * 0.35], [r, -hh + h * 0.2], [r, -hh], [0, -hh]]), mat('white')));
+        const bl = new T.Mesh(lathe([[0, hh + 0.001], [r * 0.36, hh - h * 0.05], [r * 0.6, hh - h * 0.25]]), mat('black')); g.add(bl);
+        for (let i = 0; i < 5; i++) { const a = -0.6 + i * 0.3, wdw = box(0.05, h * 0.12, r * 0.22, 'glass', Math.cos(a) * r * 0.8, hh - h * 0.42, Math.sin(a) * r * 0.8); wdw.rotation.y = -a; g.add(wdw); } break; }
+      case 'mirror': { g.add(cyl(r * 0.35, r * 0.4, h * 0.3, 'dark', -hh + h * 0.15)); const hx = r * 0.27;
+        for (let q = -2; q <= 2; q++) for (let k = -2; k <= 2; k++) { const x = q * hx * 1.5, z = (k + (q % 2 ? 0.5 : 0)) * hx * 1.73; if (Math.hypot(x, z) > r * 0.95 || (q === 0 && k === 0)) continue; const sg = new T.Mesh(new T.CylinderGeometry(hx * 0.95, hx * 0.95, 0.06, 6), mat('gold')); sg.position.set(x, -hh + h * 0.35 + Math.hypot(x, z) * 0.12, z); sg.rotation.y = Math.PI / 6; g.add(sg); }
+        for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, st = cyl(0.03, 0.03, h * 0.7, 'silver', 0); st.position.set(Math.cos(a) * r * 0.45, -hh + h * 0.65, Math.sin(a) * r * 0.45); st.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45); g.add(st); }
+        g.add(cyl(r * 0.12, r * 0.12, 0.08, 'gold', hh - h * 0.02)); break; }
+      case 'gw': { g.add(cyl(r * 0.6, r * 0.6, h, 'mylar', 0)); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, arm = box(r * 1.4, 0.08, 0.08, 'silver', Math.cos(a) * r * 1.1, hh * 0.6, Math.sin(a) * r * 1.1); arm.rotation.y = -a; g.add(arm); const tip = sph(0.18, 'gold', Math.cos(a) * r * 1.8, hh * 0.6, Math.sin(a) * r * 1.8); g.add(tip); const beam = box(0.02, 0.02, r * 3.1, 'glow', Math.cos(a + TAU / 6) * r * 0.9, hh * 0.6, Math.sin(a + TAU / 6) * r * 0.9); beam.rotation.y = -(a + TAU / 6) + Math.PI / 2; g.add(beam); } break; }
+      case 'oreTank': { g.add(cyl(r, r, h, 'dark', 0, 16)); for (const yy of [-0.35, 0, 0.35]) g.add(cyl(r * 1.01, r * 1.01, h * 0.06, 'copper', yy * h, 16)); break; }
+      case 'hub': { g.add(box(d.w * 0.92, h * 0.92, d.w * 0.92, 'white', 0, 0, 0)); for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.12, h, 0.12, 'silver', sx * d.w * 0.46, 0, sz * d.w * 0.46));
+        g.add(cyl(r * 0.6, r * 0.6, h * 0.08, 'dark', hh - h * 0.04)); g.add(cyl(r * 0.6, r * 0.6, h * 0.08, 'dark', -hh + h * 0.04));
+        for (const sx of [-1, 1]) { const ring = cyl(r * 0.5, r * 0.55, 0.18, 'dark', 0); ring.rotation.z = Math.PI / 2; ring.position.x = sx * d.w * 0.5; g.add(ring); const yl = cyl(r * 0.52, r * 0.52, 0.06, 'yellow', 0); yl.rotation.z = Math.PI / 2; yl.position.x = sx * (d.w * 0.5 + 0.1); g.add(yl); }
+        for (const sz of [-1, 1]) { const w = new T.Mesh(new T.CircleGeometry(r * 0.22, 18), mat('glass')); w.position.set(0, 0, sz * d.w * 0.465); if (sz < 0) w.rotation.y = Math.PI; g.add(w); }
+        g.add(box(d.w * 0.93, h * 0.08, d.w * 0.93, 'orange', 0, h * 0.3, 0)); break; }
+      default: g.add(cyl(r, r, h, 'white'));
+    }
+    return g;
+  }
+  /* Pièce radiale : fixée en x = 0 (surface), s'étend vers +x. */
+  function buildRadialPart(d) {
+    const g = new T.Group(), h = d.h, hh = h / 2, w = d.w;
+    switch (d.shape) {
+      case 'srbRad': { const r = w / 2; g.add(cyl(r, r, h * 0.8, 'white', 0)); g.add(new T.Mesh(new T.ConeGeometry(r, h * 0.12, SEG), mat('white'))); g.children[1].position.y = hh * 0.8 + h * 0.06;
+        g.add(cyl(r * 1.01, r * 1.01, h * 0.04, 'red', hh * 0.5)); g.add(cyl(r * 0.35, r * 0.65, h * 0.1, 'dark', -hh * 0.8 - h * 0.05));
+        g.children.forEach(o => o.position.x = r); g.userData.nozzle = { y: -hh * 0.8 - h * 0.1, r: r * 0.65, x: r }; g.add(box(0.12, 0.3, 0.12, 'dark', 0.06, 0, 0)); break; }
+      case 'xeRad': { g.add(box(0.12, 0.1, 0.1, 'silver', 0.06)); g.add(sph(w * 0.46, 'comp', 0.12 + w * 0.46, 0, 0)); g.add(cyl(w * 0.47, w * 0.47, w * 0.08, 'gold', 0)); g.children[2].position.x = 0.12 + w * 0.46; break; }
+      case 'solarFixed': g.add(box(0.03, h, w, 'cell', 0.03)); g.add(box(0.02, h + 0.03, w + 0.03, 'silver', 0.012)); break;
+      case 'solarRoll': { const L = d.panel || 4; g.add(box(0.2, 0.08, 0.08, 'silver', 0.1)); g.add(cyl(0.06, 0.06, h, 'dark', 0)); g.children[1].position.x = 0.22; g.children[1].position.y = 0;
+        const p = box(L, 0.01, h * 0.9, 'cell', 0.25 + L / 2, 0, 0); g.add(p); g.add(cyl(0.06, 0.06, h, 'dark', 0)); g.children[3].position.x = 0.27 + L; break; }
+      case 'solarConc': { const L = d.panel || 4; g.add(box(0.3, 0.06, 0.06, 'silver', 0.15)); for (let i = 0; i < 4; i++) { const x0 = 0.35 + i * L / 4 + L / 8, pn = box(L / 4 - 0.04, 0.02, h, 'cell', x0, 0, 0); g.add(pn); const m1 = box(L / 4 - 0.06, 0.01, h * 0.25, 'silver', x0, 0.08, h * 0.45); m1.rotation.x = -0.6; g.add(m1); const m2 = m1.clone(); m2.position.z = -h * 0.45; m2.rotation.x = 0.6; g.add(m2); } break; }
+      case 'capacitor': { for (let i = 0; i < 3; i++) { const c = cyl(w * 0.15, w * 0.15, h, i === 1 ? 'navy' : 'dark', 0); c.position.set(w * 0.18, 0, (i - 1) * w * 0.32); g.add(c); } break; }
+      case 'heatpipe': { const c = cyl(0.03, 0.03, h, 'copper', 0); c.position.x = 0.12; g.add(c); g.add(box(0.1, 0.04, 0.04, 'silver', 0.06, hh * 0.8)); g.add(box(0.1, 0.04, 0.04, 'silver', 0.06, -hh * 0.8)); for (let i = 0; i < 5; i++) g.add(box(0.12, 0.01, 0.12, 'silver', 0.12, -hh * 0.7 + i * h * 0.35, 0)); break; }
+      case 'radiator': { const L = d.panel || 1; g.add(box(0.12, 0.08, 0.08, 'silver', 0.06)); const pn = box(L, 0.025, h, 'white', 0.12 + L / 2, 0, 0); pn.rotation.x = Math.PI / 2; pn.rotation.z = 0; pn.rotation.set(Math.PI / 2, 0, 0); pn.scale.set(1, 1, 1); g.add(pn);
+        const n = Math.max(3, Math.round(L * 3)); for (let i = 0; i <= n; i++) { const ln = box(0.012, h, 0.035, 'copper', 0.12 + i * L / n, 0, 0); g.add(ln); } break; }
+      case 'louver': { g.add(box(0.06, h, w, 'dark', 0.03)); for (let i = 0; i < 6; i++) { const sl = box(0.02, h * 0.12, w * 0.9, 'silver', 0.08, -hh + (i + 0.5) * h / 6, 0); sl.rotation.z = 0.5; g.add(sl); } break; }
+      case 'mli': { const m = new T.Mesh(new T.SphereGeometry(w * 0.5, 14, 10), mat('mylar')); m.scale.set(0.35, h / w, 1); m.position.x = w * 0.15; g.add(m); break; }
+      case 'tiles': { for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) g.add(box(0.04, h / 4 * 0.94, w / 3 * 0.94, (i + k) % 3 ? 'black' : 'tile', 0.02, -hh + (i + 0.5) * h / 4, (k - 1) * w / 3)); break; }
+      case 'wheel': { const R = h / 2; g.add(box(R * 0.8, 0.08, 0.08, 'silver', R * 0.4, R * 0.2)); const tire = new T.Mesh(new T.CylinderGeometry(R, R, R * 0.7, 20), mat('black')); tire.rotation.z = Math.PI / 2; tire.position.set(R * 0.95, -R * 0.2, 0); tire.rotation.set(0, 0, Math.PI / 2); g.add(tire);
+        const hub = new T.Mesh(new T.CylinderGeometry(R * 0.55, R * 0.55, R * 0.72, 12), mat('silver')); hub.rotation.z = Math.PI / 2; hub.position.copy(tire.position); g.add(hub);
+        for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, gr = box(R * 0.7, 0.04, 0.06, 'dark', R * 0.95, -R * 0.2 + Math.sin(a) * R, Math.cos(a) * R); gr.rotation.x = -a; g.add(gr); } break; }
+      case 'wing': { const sh = new T.Shape(); sh.moveTo(0, hh); sh.lineTo(0, -hh); sh.lineTo(w, -hh + h * 0.08); sh.lineTo(w * 0.92, -hh + h * 0.3); sh.lineTo(0, hh);
+        const geo = new T.ExtrudeGeometry(sh, { depth: Math.max(0.08, w * 0.05), bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }); geo.translate(0, 0, -Math.max(0.08, w * 0.05) / 2); g.add(new T.Mesh(geo, mat('white')));
+        const lead = new T.Shape(); lead.moveTo(0, hh); lead.lineTo(w * 0.92, -hh + h * 0.3); lead.lineTo(w * 0.86, -hh + h * 0.3); lead.lineTo(0, hh - h * 0.12); const lg = new T.ExtrudeGeometry(lead, { depth: Math.max(0.1, w * 0.06), bevelEnabled: false }); lg.translate(0, 0, -Math.max(0.1, w * 0.06) / 2); g.add(new T.Mesh(lg, mat('black'))); break; }
+      case 'inst': { const C = d.col || 'white', L = d.look || 'box';
+        if (L === 'box') { g.add(box(w * 0.5, h, w, C, w * 0.25)); g.add(box(w * 0.51, h * 0.12, w * 0.6, 'silver', w * 0.25, hh * 0.6)); }
+        else if (L === 'cyl') { const c = cyl(w * 0.3, w * 0.3, h, C, 0); c.position.x = w * 0.35; g.add(c); g.add(box(0.1, h * 0.3, 0.1, 'silver', 0.05)); }
+        else if (L === 'wheelR') { g.add(box(0.06, h * 0.6, w * 0.6, 'silver', 0.03)); const t = new T.Mesh(new T.CylinderGeometry(w * 0.42, w * 0.42, w * 0.25, 16), mat(C)); t.rotation.z = Math.PI / 2; t.position.x = w * 0.2; g.add(t); }
+        else if (L === 'cam') { g.add(box(w * 0.5, h * 0.7, w * 0.7, C, w * 0.25)); const lens = cyl(w * 0.2, w * 0.25, w * 0.35, 'dark', 0); lens.rotation.z = -Math.PI / 2; lens.position.set(w * 0.62, 0, 0); g.add(lens); const gl2 = new T.Mesh(new T.CircleGeometry(w * 0.17, 16), mat('glass')); gl2.position.set(w * 0.8, 0, 0); gl2.rotation.y = Math.PI / 2; g.add(gl2); }
+        else if (L === 'panel') { g.add(box(0.03, h, w, C, 0.04)); g.add(box(0.05, 0.05, 0.05, 'silver', 0.02)); }
+        else if (L === 'tube') { const t = cyl(w * 0.3, w * 0.3, h, C, 0); t.position.x = w * 0.4; g.add(t); const ap = new T.Mesh(new T.CircleGeometry(w * 0.26, 18), mat('glass')); ap.rotation.x = -Math.PI / 2; ap.position.set(w * 0.4, hh + 0.002, 0); g.add(ap); g.add(box(w * 0.15, h * 0.4, w * 0.2, 'silver', w * 0.08)); }
+        else if (L === 'boom') { const bL = h * 3.2, b2 = box(bL, 0.025, 0.025, 'silver', bL / 2, 0, 0); g.add(b2); for (let i = 1; i < 4; i++) g.add(box(0.012, 0.05, 0.05, 'dark', i * bL / 4, 0, 0)); g.add(cyl(0.06, 0.06, 0.15, C, 0)); g.children[g.children.length - 1].position.x = bL; }
+        else if (L === 'det') { g.add(box(w * 0.5, h * 0.8, w * 0.8, C, w * 0.25)); const cn = new T.Mesh(new T.ConeGeometry(w * 0.25, w * 0.4, 14, 1, true), mat('dark')); cn.rotation.z = Math.PI / 2; cn.position.x = w * 0.68; g.add(cn); }
+        else if (L === 'sphere') { g.add(box(0.12, 0.08, 0.08, 'silver', 0.06)); g.add(sph(w * 0.38, C, 0.12 + w * 0.38, 0, 0)); g.add(new T.Mesh(new T.TorusGeometry(w * 0.39, 0.02, 6, 24), mat('dark'))); g.children[2].position.x = 0.12 + w * 0.38; g.children[2].rotation.y = Math.PI / 2; }
+        else if (L === 'radarP') { g.add(box(0.15, 0.1, 0.1, 'silver', 0.07)); const pn = box(0.05, h, w, C, 0.18, 0, 0); g.add(pn); for (let i = 0; i < 6; i++) g.add(box(0.06, 0.02, w, 'gold', 0.18, -hh + (i + 0.5) * h / 6, 0)); }
+        else if (L === 'interf') { g.add(box(0.3, 0.06, 0.06, 'silver', 0.15)); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, x = 0.3 + w * 0.5 + Math.cos(a) * w * 0.4, z = Math.sin(a) * w * 0.4; g.add(cyl(w * 0.14, w * 0.14, 0.05, C, 0)); g.children[g.children.length - 1].position.set(x, 0, z); } g.add(box(w * 0.9, 0.03, 0.03, 'silver', 0.3 + w * 0.5, 0, 0)); }
+        else if (L === 'arm') { g.add(box(0.1, 0.1, 0.1, 'dark', 0.05)); const s1 = box(w * 0.9, 0.05, 0.05, C, 0.1 + w * 0.45, 0, 0); g.add(s1); const s2 = box(0.05, h * 0.6, 0.05, C, 0.1 + w * 0.9, -h * 0.3, 0); g.add(s2); g.add(sph(0.08, 'gold', 0.1 + w * 0.9, -h * 0.62, 0)); }
+        else if (L === 'mast') { const m1 = cyl(0.03, 0.03, h, 'silver', 0); m1.position.x = 0.12; g.add(m1); g.add(box(0.12, 0.06, 0.06, 'silver', 0.06, -hh * 0.8)); g.add(box(0.12, 0.12, 0.22, C, 0.14, hh)); if (d.exp === 'meteo') { for (let i = 0; i < 3; i++) { const cu = sph(0.035, 'white', 0.12 + Math.cos(i * 2.1) * 0.12, hh * 0.6, Math.sin(i * 2.1) * 0.12); g.add(cu); } } }
+        else if (L === 'plants') { g.add(box(w * 0.5, h, w, C, w * 0.25)); const gl3 = box(w * 0.02, h * 0.7, w * 0.8, 'greenGlass', w * 0.51, 0, 0); g.add(gl3); for (let i = 0; i < 4; i++) g.add(sph(w * 0.09, 'green', w * 0.38, -h * 0.2 + (i % 2) * h * 0.3, (i - 1.5) * w * 0.18)); }
+        break; }
+      case 'battery': g.add(box(0.12, h, w, 'dark', 0.06)); g.add(box(0.13, h * 0.2, w * 0.8, 'yellow', 0.065, h * 0.25)); break;
+      case 'solar': case 'solarL': { const L = d.panel || (d.shape === 'solarL' ? 3.2 : 1.6); g.add(box(0.06, 0.06, 0.4, 'silver', 0.15)); const p = box(L, 0.03, h, 'cell', 0.3 + L / 2, 0, 0); g.add(p);
+        const fr = new T.Mesh(new T.BoxGeometry(L + 0.04, 0.025, h + 0.04), mat('silver')); fr.position.copy(p.position); fr.position.y -= 0.01; g.add(fr);
+        for (let i = 1; i < (d.shape === 'solarL' ? 6 : 3); i++) g.add(box(0.015, 0.035, h, 'silver', 0.3 + i * L / (d.shape === 'solarL' ? 6 : 3), 0, 0)); break; }
+      case 'rtg': { g.add(cyl(0.12, 0.12, h, 'dark', 0)); g.children[0].position.x = 0.3; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; const f = box(0.3, h * 0.9, 0.02, 'silver', 0.3 + Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14); f.rotation.y = -a; g.add(f); } g.add(box(0.3, 0.06, 0.06, 'silver', 0.15)); break; }
+      case 'whip': g.add(box(0.1, 0.1, 0.1, 'dark', 0.05)); g.add(cyl(0.012, 0.02, h, 'silver', hh)); g.children[1].position.x = 0.07; break;
+      case 'dish': case 'dishL': { const R2 = w / 2; g.add(box(0.25, 0.08, 0.08, 'silver', 0.12)); const dsh = new T.Mesh(new T.SphereGeometry(R2, 24, 8, 0, TAU, 0, 0.5), mat('white')); dsh.material = mat('white'); dsh.rotation.z = -Math.PI / 2; dsh.position.x = 0.25 + R2 * Math.cos(0.5) * 0 + 0.05; dsh.scale.set(1, 1, 1);
+        const dg = new T.Group(); dg.add(dsh); dsh.position.set(-R2 * 0.88, 0, 0); dg.position.x = 0.3 + R2 * 0.95; g.add(dg); g.add(cyl(0.015, 0.015, R2 * 0.9, 'dark', 0)); g.children[2].rotation.z = Math.PI / 2; g.children[2].position.x = 0.3 + R2 * 0.5; break; }
+      case 'thermo': g.add(box(0.1, h, w, 'dark', 0.05)); g.add(cyl(0.015, 0.015, h * 0.9, 'copper', 0)); g.children[1].position.x = 0.14; break;
+      case 'baro': g.add(box(0.08, h * 0.6, w * 0.6, 'dark', 0.04)); g.add(sph(w * 0.35, 'silver', 0.08 + w * 0.3, 0, 0)); break;
+      case 'bio': g.add(cyl(w / 2, w / 2, h, 'white', 0)); g.children[0].position.x = w / 2; g.add(new T.Mesh(new T.CircleGeometry(w * 0.2, 16), mat('glass'))); g.children[1].position.set(w / 2, 0, w / 2 + 0.005); break;
+      case 'seis': g.add(box(0.12, h, w, 'gold', 0.06)); g.add(cyl(0.03, 0.01, h * 1.2, 'silver', -h * 0.7)); g.children[1].position.x = 0.1; break;
+      case 'grav': g.add(box(0.1, h, w, 'dark', 0.05)); g.add(sph(w * 0.3, 'gold', 0.1 + w * 0.25, 0, 0)); break;
+      case 'tele': { const t = cyl(w / 2, w / 2, h, 'white', 0); t.position.x = w / 2 + 0.06; g.add(t); const l = new T.Mesh(new T.CircleGeometry(w * 0.42, 20), mat('glass')); l.rotation.x = -Math.PI / 2; l.position.set(w / 2 + 0.06, hh + 0.001, 0); g.add(l); break; }
+      case 'box': g.add(box(w * 0.5, h, w, 'white', w * 0.25)); g.add(box(w * 0.51, h * 0.2, w * 1.01, 'orange', w * 0.25, 0)); break;
+      case 'chuteR': { g.add(cyl(w / 2, w / 2, h * 0.8, 'white', -h * 0.1)); g.children[0].position.x = w / 2; const cap = new T.Mesh(new T.SphereGeometry(w / 2, 14, 7, 0, TAU, 0, Math.PI / 2), mat('red')); cap.position.set(w / 2, hh * 0.6, 0); g.add(cap);
+        g.add(cyl(w * 0.53, w * 0.53, h * 0.05, 'dark', hh * 0.35)); g.children[2].position.x = w / 2; g.add(box(0.06, h * 0.5, 0.08, 'silver', 0.03, 0, 0)); g.userData.chuteCap = cap; g.userData.chuteTop = { x: w / 2, y: hh * 0.6 }; break; }
+      case 'leg': { const strut = cyl(0.05, 0.05, h, 'silver', 0); strut.position.set(0.35, -h * 0.25, 0); strut.rotation.z = 0.35; g.add(strut);
+        const st2 = cyl(0.03, 0.03, h * 0.6, 'dark', 0); st2.position.set(0.15, -h * 0.15, 0); st2.rotation.z = 0.9; g.add(st2);
+        const foot = cyl(0.2, 0.24, 0.06, 'dark', 0); foot.position.set(0.35 + Math.sin(0.35) * h * 0.5, -h * 0.25 - Math.cos(0.35) * h * 0.5, 0); g.add(foot); g.add(box(0.12, 0.3, 0.2, 'dark', 0.06, 0.2, 0)); break; }
+      case 'radTank': { const r = w / 2; const t = new T.Mesh(lathe([[0, -hh], [r * 0.6, -hh], [r, -hh + r * 0.6], [r, hh - r * 0.6], [r * 0.6, hh], [0, hh]]), mat('white')); t.position.x = r + 0.05; g.add(t);
+        g.add(cyl(r * 1.01, r * 1.01, 0.06, 'navy', 0)); g.children[1].position.x = r + 0.05; g.add(box(0.1, h * 0.5, 0.12, 'dark', 0.05)); break; }
+      case 'radEngine': { const r = w / 2; g.add(box(0.12, h * 0.5, 0.2, 'dark', 0.06, h * 0.15)); const m = cyl(r * 0.6, r * 0.6, h * 0.3, 'dark', hh - h * 0.15); m.position.x = r + 0.1; g.add(m);
+        const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push([r * 0.25 + r * 0.75 * Math.pow(t, 1.3), hh - h * 0.3 - t * h * 0.7]); } const bell = new T.Mesh(lathe(pts.reverse()), mat('dark')); bell.position.x = r + 0.1; g.add(bell);
+        g.userData.nozzle = { y: -hh, r, x: r + 0.1 }; break; }
+      case 'fin': { const sh = new T.Shape(); sh.moveTo(0, hh); sh.lineTo(0, -hh); sh.lineTo(w, -hh - h * 0.12); sh.lineTo(w, -hh + h * 0.25); sh.lineTo(0, hh);
+        const geo = new T.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); geo.translate(0, 0, -0.025); const f = new T.Mesh(geo, mat('white')); g.add(f);
+        const edge = box(0.04, h * 0.3, 0.06, 'orange', w * 0.98, -hh + h * 0.05, 0); g.add(edge); break; }
+      case 'rcs': { g.add(box(0.14, h, w, 'dark', 0.07)); for (const [x, y, z] of [[0.2, 0, 0], [0.12, h * 0.45, 0], [0.12, -h * 0.45, 0], [0.12, 0, w * 0.45]]) { const nz = new T.Mesh(new T.ConeGeometry(0.04, 0.1, 8), mat('silver')); nz.position.set(x, y, z); nz.rotation.z = x > 0.15 ? -Math.PI / 2 : 0; if (y < 0) nz.rotation.z = Math.PI; g.add(nz); } break; }
+      case 'link': { g.add(box(0.2, h, w, 'dark', 0.1)); const coil = new T.Mesh(new T.TorusGeometry(w * 0.3, 0.04, 6, 16), mat('orange')); coil.position.x = 0.22; coil.rotation.y = Math.PI / 2; g.add(coil); break; }
+      case 'drill': { g.add(box(0.12, h * 0.6, 0.3, 'dark', 0.06, h * 0.1)); const arm = box(0.4, 0.12, 0.12, 'yellow', 0.25, h * 0.35); g.add(arm); const shaft = cyl(0.09, 0.09, h * 0.9, 'silver', -h * 0.05); shaft.position.x = 0.45; g.add(shaft);
+        const bit = new T.Mesh(new T.ConeGeometry(0.18, 0.5, 12), mat('copper')); bit.rotation.x = Math.PI; bit.position.set(0.45, -hh - 0.1, 0); g.add(bit); break; }
+      case 'fuelcell': g.add(box(0.3, h, w, 'silver', 0.15)); for (let i = 0; i < 3; i++) { const c = cyl(0.07, 0.07, h * 0.9, 'gold', 0); c.position.set(0.36, 0, (i - 1) * w * 0.3); g.add(c); } break;
+      default: g.add(box(0.2, h, w, 'white', 0.1));
+    }
+    return g;
+  }
+  /* ---- Montage radial : hauteur, surface réelle, pylônes ---- */
+  const ANCH = { leg: 'bot', wheel: 'bot', fin: 'bot', chuteR: 'top' };
+  // Position verticale et décalage angulaire de chaque groupe radial sur une pièce de hauteur H.
+  function radLayout(rads, H) {
+    const free = rads.map((g, j) => j).filter(j => !ANCH[PARTS[rads[j].id].shape]), seen = {};
+    return rads.map((g, j) => { const gd = PARTS[g.id], an = ANCH[gd.shape] || 'free', n = g.n || 1; let y;
+      if (an === 'bot') y = gd.shape === 'leg' ? -H * 0.3 : gd.shape === 'wheel' ? -H * 0.25 : -H / 2 + Math.min(gd.h, H) * 0.5;
+      else if (an === 'top') y = H / 2 - Math.min(gd.h, H) * 0.55;
+      else { const F = free.length, q = free.indexOf(j), span = Math.max(0, H - Math.min(gd.h, H)) * 0.9; y = F <= 1 ? 0 : span * ((q + 0.5) / F - 0.5); }
+      y = clamp(y + (g.y || 0) * H, -H / 2, H / 2);
+      const key = an + ':' + Math.round(y * 4), c = seen[key] || 0; seen[key] = c + 1;
+      return { y, a: (g.a || 0) + c * Math.PI / n }; });
+  }
+  const RC = new T.Raycaster(), RV0 = new T.Vector3(), RV1 = new T.Vector3();
+  // Rayon de la coque à la hauteur y et l'angle ph (lancer de rayon vers l'axe), avec la pente pour incliner la pièce.
+  function surfHit(m, y, ph, fb, w) {
+    const R0 = (w || 1) * 1.5 + 2, c = Math.cos(ph), sn = Math.sin(ph); const par = m.parent; m.parent = null; m.updateMatrixWorld(true);
+    RV0.set(c * R0, y, sn * R0); RV1.set(-c, 0, -sn); RC.set(RV0, RV1); RC.far = R0 + 0.5;
+    const hits = RC.intersectObject(m, true).filter(h => { let o = h.object; while (o) { if (!o.visible) return false; o = o.parent; } return !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.5); });
+    m.parent = par; if (par) m.updateMatrixWorld(true);
+    if (!hits.length) return { r: fb, tilt: 0 }; const H = hits[0], r = R0 - H.distance; if (r < 0.05 || r > fb * 1.6 + 0.2) return { r: fb, tilt: 0 };
+    let tilt = 0; if (H.face) { const nn = H.face.normal.clone().transformDirection(H.object.matrixWorld), hz = nn.x * c + nn.z * sn; if (hz > 0.2) tilt = Math.atan2(nn.y, hz); }
+    return { r, tilt };
+  }
+  const NO_TILT = { leg: 1, wheel: 1, srbRad: 1, radTank: 1, wing: 1, fin: 1, solarRoll: 1, solarConc: 1, solar: 1, solarL: 1, dish: 1, dishL: 1, radiator: 1, drill: 1, xeRad: 1, radEngine: 1 };
+  const TILT_OK = gd => !NO_TILT[gd.shape] && gd.h < 1.3;
+  // Boosters et réservoirs latéraux : écartés de la coque et tenus par deux pylônes à boulons pyrotechniques.
+  const PYLON = { srbRad: 1, radTank: 1, xeRad: 0 };
+  function addPylons(g, gd) {
+    const gap = 0.14, h = gd.h; for (const o of g.children) o.position.x += gap;
+    for (const yy of [h * 0.3, -h * 0.28]) { const pl = box(gap + 0.06, 0.1, Math.min(0.3, gd.w * 0.35), 'dark', (gap + 0.06) / 2, yy, 0); g.add(pl);
+      g.add(box(0.05, 0.12, 0.06, 'red', gap * 0.5, yy, Math.min(0.3, gd.w * 0.35) / 2)); g.add(box(0.05, 0.12, 0.06, 'red', gap * 0.5, yy, -Math.min(0.3, gd.w * 0.35) / 2)); }
+    const st = cyl(0.025, 0.025, h * 0.5, 'silver', 0); st.position.x = gap * 0.6; st.rotation.z = 0.12; g.add(st);
+    if (g.userData.nozzle) g.userData.nozzle.x = (g.userData.nozzle.x || 0) + gap;
+  }
+  /* Modèle complet. Origine : sommet de la pile ; la pile descend vers -Y. */
+  function buildVessel(parts, opts) {
+    opts = opts || {};
+    const root = new T.Group(), inner = new T.Group(); root.add(inner);
+    const gm = geom(parts); let y = 0; const meshes = [], engines = [], chutes = [];
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i], d = PARTS[p.id], m = buildStackPart(d, p), ph = p.h || d.h, pg = new T.Group(); pg.position.y = -(y + ph / 2); if (p.flip) pg.rotation.x = Math.PI; inner.add(pg); m.userData.idx = i; pg.add(m); meshes.push(m);
+      if (d.thrust) engines.push({ inst: p, path: i + '', obj: m, d, nozzle: m.userData.nozzle || { y: -d.h / 2, r: d.w / 2 } });
+      if (d.chute) chutes.push({ obj: m, cap: m.userData.chuteCap, can: m.userData.chuteCan, radial: false, w: d.w, k: d.chute });
+      // Coiffe d'interétage : un découpleur habille le moteur de l'étage du dessus (elle part avec l'étage largué).
+      if (d.decoupler && !p.flip) { const f = interstage(parts, i); if (f) p.fair = f; const F2 = f || p.fair; if (F2) { const sh = buildShroud(d.w / 2, F2.wt / 2, F2.h, F2.ht, opts.ghost); sh.position.y = ph / 2; pg.add(sh); } }
+      const rStack = d.shape === 'adapter' ? ((d.wt || 1.25) / 2 + d.w / 2) / 2 : d.w / 2;
+      const RL = radLayout(p.rad || [], ph);
+      (p.rad || []).forEach((gp, j) => {
+        const gd = PARTS[gp.id], L = RL[j];
+        for (let k = 0; k < gp.n; k++) {
+          const ph = Math.PI / 2 + TAU * k / gp.n + (gp.n === 2 ? Math.PI / 2 : 0) + L.a, rm = buildRadialPart(gd), hit = surfHit(m, L.y, ph, rStack, d.w);
+          if (PYLON[gd.shape]) addPylons(rm, gd);
+          const holder = new T.Group(); holder.add(rm); const tilt = TILT_OK(gd) ? clamp(hit.tilt, -0.7, 0.7) : 0; holder.rotation.set(0, -ph, tilt); holder.position.set(Math.cos(ph) * hit.r, L.y, Math.sin(ph) * hit.r);
+          holder.userData.idx = i; holder.userData.rad = j; pg.add(holder); meshes.push(holder);
+          if (gd.thrust) engines.push({ inst: gp, path: i + '.' + j, obj: holder, d: gd, nozzle: rm.userData.nozzle, radial: true });
+          if (gd.chute) chutes.push({ obj: holder, cap: rm.userData.chuteCap, top: rm.userData.chuteTop, radial: true, w: gd.w, k: gd.chute });
+        }
+      });
+      if (p.branches) for (const side in p.branches) { const br = p.branches[side]; if (!br.parts.length) continue; const bo = buildVessel(br.parts, { noFx: true }); bo.userData.inner.position.y = 0; bo.userData.branch = { side, i };
+        bo.rotation.z = side === 'R' ? Math.PI / 2 : -Math.PI / 2; bo.position.x = (side === 'R' ? 1 : -1) * d.w / 2; pg.add(bo); }
+      y += ph;
+    }
+    inner.position.y = gm.comT;
+    root.userData = { inner, gm, meshes, engines, chutes, key: opts.key };
+    if (!opts.noFx) for (const e of engines) { const f = makeFlame(e.d, e.nozzle); f.visible = false; e.obj.add(f); if (e.radial) f.position.x = e.nozzle.x || 0; e.flame = f; }
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return root;
+  }
+  GFX.buildVessel = buildVessel;
+  /* Dimensions de la coiffe : moteurs (et petites pièces) juste au-dessus du découpleur. */
+  function interstage(parts, i) {
+    if (i <= 0) return null; let j = i - 1, H = 0, eng = false; const dw = PARTS[parts[i].id].w;
+    while (j >= 0) { const q = parts[j], d = PARTS[q.id]; if (d.decoupler || d.dock) break; const small = d.w < dw * 0.8 && !d.r.LF && !d.crew && !d.probe;
+      if (d.thrust && !d.r.SF) { eng = true; H += q.h || d.h; j--; continue; } if (small && H < 6) { H += q.h || d.h; j--; continue; } break; }
+    if (!eng) return null; const top = parts[j], wt = top ? Math.min(PARTS[top.id].w, dw * 1.2) : dw;
+    return { h: +H.toFixed(3), wt: Math.max(wt, dw * 0.5), ht: top ? 1 : 0 }; }
+  function buildShroud(rb, rt, H, closed, ghost) {
+    const g = new T.Group(), pts = [], n = 8; for (let k = 0; k <= n; k++) { const t = k / n, e = t * t * (3 - 2 * t); pts.push([rb + (rt - rb) * e, t * H]); }
+    const shell = new T.Mesh(lathe(pts, 32), mat('white').clone()); shell.material.side = T.DoubleSide; g.add(shell);
+    g.add(cyl(rb * 1.008, rb * 1.008, Math.min(0.1, H * 0.06), 'navy', H * 0.04)); g.add(cyl(rt * 1.01, rt * 1.01, Math.min(0.05, H * 0.03), 'silver', H - 0.02));
+    // lignes de séparation des panneaux (s'ouvrent en pétales quand l'étage du dessus part)
+    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + Math.PI / 4, rm = (rb + rt) / 2; const l = box(0.025, H * 0.94, 0.02, 'dark', Math.cos(a) * rm * 1.012, H / 2, Math.sin(a) * rm * 1.012); l.rotation.y = -a; l.rotation.x = 0; l.lookAt(0, H / 2, 0); l.rotation.x += Math.atan2(rb - rt, H) * 0; g.add(l); }
+    if (ghost) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.28; o.material.depthWrite = false; } });
+    g.userData.shroud = true; return g; }
+  /* Flamme : cônes additifs animés. */
+  const flameMat = () => new T.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uC1: { value: new T.Color(1, 0.95, 0.75) }, uC2: { value: new T.Color(1, 0.45, 0.12) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: LOG_V + 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: LOG_F + 'uniform float uT,uA; uniform vec3 uC1,uC2; varying vec2 vUv; void main(){ float v=vUv.y; float n=0.85+0.15*sin(uT*40.0+v*25.0); float a=pow(v,1.6)*uA*n; vec3 c=mix(uC2,uC1,pow(v,2.0)); gl_FragColor=vec4(c*a,a);\n#include <logdepthbuf_fragment>\n}'
+  });
+  function makeFlame(d, nz) {
+    const g = new T.Group(), r = nz ? nz.r : d.w / 2;
+    const outer = new T.Mesh(new T.ConeGeometry(r * 0.95, 1, 20, 1, true), flameMat()); outer.rotation.x = Math.PI; outer.position.y = -0.5;
+    const core = new T.Mesh(new T.ConeGeometry(r * 0.5, 0.55, 16, 1, true), flameMat()); core.rotation.x = Math.PI; core.position.y = -0.275; core.material.uniforms.uC2.value.set(1, 0.85, 0.5);
+    const sub = new T.Group(); sub.add(outer); sub.add(core); g.add(sub); g.position.y = nz ? nz.y : -d.h / 2; g.userData = { sub, outer, core, r, len: d.w * 3 };
+    if (d.nuke) { outer.material.uniforms.uC2.value.set(0.3, 0.6, 1); core.material.uniforms.uC1.value.set(0.8, 0.9, 1); }
+    if (d.ion) { outer.material.uniforms.uC2.value.set(0.15, 0.35, 1); outer.material.uniforms.uC1.value.set(0.5, 0.75, 1); core.material.uniforms.uC2.value.set(0.3, 0.6, 1); core.material.uniforms.uC1.value.set(0.85, 0.95, 1); g.userData.len = d.w * 6; }
+    return g;
+  }
+  function updateFlame(f, thr, pf, t) {
+    const u = f.userData, L = u.len * (0.6 + 1.6 * thr) * (1 + (1 - pf) * 1.2), wid = 1 + (1 - pf) * 1.6;
+    u.sub.scale.set(wid, L, wid); u.outer.material.uniforms.uT.value = t; u.core.material.uniforms.uT.value = t + 1.3;
+    u.outer.material.uniforms.uA.value = 0.55 + 0.45 * thr; u.core.material.uniforms.uA.value = 0.9;
+  }
+  /* Astronaute */
+  /* Astronaute 3D articulé (hanches, genoux, épaules, coudes) : pieds à y = 0, regarde vers +z. */
+  function buildHuman(suit) {
+    const g = new T.Group(), sm = mat('suit'), acc = new T.MeshStandardMaterial({ color: SUITS[suit % SUITS.length], roughness: 0.5 }), dk = mat('dark');
+    const gold = new T.MeshStandardMaterial({ color: 0xd9a43a, metalness: 0.9, roughness: 0.12, envMapIntensity: 1.2 }), soft = new T.MeshStandardMaterial({ color: 0xdfe3ea, roughness: 0.85 });
+    const M = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x || 0, y || 0, z || 0); return o; };
+    const cyl = (r1, r2, h, m, y) => M(new T.CylinderGeometry(r1, r2, h, 12), m, 0, y);
+    const bod = new T.Group(); g.add(bod);
+    // jambes
+    const legs = []; for (const x of [-0.11, 0.11]) { const hip = new T.Group(); hip.position.set(x, 0.92, 0);
+      hip.add(cyl(0.095, 0.085, 0.44, sm, -0.22)); hip.add(cyl(0.1, 0.1, 0.05, acc, -0.05));
+      const knee = new T.Group(); knee.position.y = -0.45; hip.add(knee);
+      knee.add(M(new T.SphereGeometry(0.088, 10, 8), soft)); knee.add(cyl(0.082, 0.07, 0.38, sm, -0.2)); knee.add(cyl(0.085, 0.085, 0.05, acc, -0.3));
+      const boot = M(new T.BoxGeometry(0.15, 0.1, 0.27), dk, 0, -0.42, 0.04); knee.add(boot); knee.add(M(new T.BoxGeometry(0.16, 0.03, 0.28), soft, 0, -0.475, 0.04));
+      bod.add(hip); legs.push({ hip, knee }); }
+    // tronc
+    bod.add(cyl(0.2, 0.17, 0.2, sm, 0.98)); bod.add(cyl(0.205, 0.205, 0.05, acc, 1.06));
+    const tor = cyl(0.23, 0.2, 0.42, sm, 1.28); bod.add(tor);
+    for (const x of [-0.2, 0.2]) { const sh = M(new T.SphereGeometry(0.12, 12, 10), sm, x, 1.44, 0); sh.scale.set(1, 0.8, 1); bod.add(sh); }
+    const dcm = M(new T.BoxGeometry(0.26, 0.15, 0.08), soft, 0, 1.3, 0.22); bod.add(dcm);
+    [0xff4040, 0x40ff80, 0x50b0ff].forEach((c, i) => bod.add(M(new T.SphereGeometry(0.014, 6, 5), new T.MeshBasicMaterial({ color: c }), -0.07 + i * 0.07, 1.33, 0.262)));
+    bod.add(M(new T.BoxGeometry(0.2, 0.04, 0.05), dk, 0, 1.25, 0.262));
+    const patch = M(new T.CircleGeometry(0.05, 14), acc, 0.21, 1.4, 0.08); patch.rotation.y = 0.9; bod.add(patch);
+    // bras
+    const arms = []; for (const sx of [-1, 1]) { const sh = new T.Group(); sh.position.set(0.27 * sx, 1.43, 0); sh.rotation.z = 0.12 * sx;
+      sh.add(cyl(0.07, 0.065, 0.3, sm, -0.15)); sh.add(cyl(0.074, 0.074, 0.05, acc, -0.08));
+      const el = new T.Group(); el.position.y = -0.31; sh.add(el); el.rotation.x = -0.3;
+      el.add(M(new T.SphereGeometry(0.066, 10, 8), soft)); el.add(cyl(0.064, 0.058, 0.26, sm, -0.14)); el.add(cyl(0.068, 0.068, 0.045, acc, -0.25));
+      const hand = M(new T.SphereGeometry(0.062, 10, 8), soft, 0, -0.31, 0.01); hand.scale.set(1, 1.2, 0.8); el.add(hand);
+      bod.add(sh); arms.push({ sh, el, sx }); }
+    // casque
+    bod.add(cyl(0.12, 0.13, 0.06, acc, 1.53));
+    const head = new T.Group(); head.position.y = 1.7; bod.add(head);
+    head.add(M(new T.SphereGeometry(0.2, 22, 16), sm));
+    const visor = M(new T.SphereGeometry(0.185, 22, 14, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.2, Math.PI * 0.46), gold, 0, -0.005, 0.035); head.add(visor);
+    for (const x of [-0.15, 0.15]) { const lamp = M(new T.CylinderGeometry(0.03, 0.03, 0.06, 10), soft, x, 0.1, 0.07); lamp.rotation.x = Math.PI / 2; head.add(lamp);
+      head.add(M(new T.CircleGeometry(0.022, 10), new T.MeshBasicMaterial({ color: 0xfff6d8 }), x, 0.1, 0.101)); }
+    head.add(M(new T.BoxGeometry(0.08, 0.05, 0.05), acc, 0, 0.19, 0.05));
+    // sac dorsal (survie + propulseurs)
+    const pack = M(new T.BoxGeometry(0.44, 0.56, 0.22), soft, 0, 1.24, -0.27); bod.add(pack);
+    bod.add(M(new T.BoxGeometry(0.4, 0.12, 0.2), sm, 0, 1.57, -0.26)); bod.add(M(new T.BoxGeometry(0.36, 0.04, 0.02), acc, 0, 1.36, -0.385));
+    for (const [x, y] of [[-0.2, 1.5], [0.2, 1.5], [-0.2, 0.98], [0.2, 0.98]]) { const n = M(new T.ConeGeometry(0.03, 0.06, 8), dk, x, y, -0.39); n.rotation.x = -Math.PI / 2; bod.add(n); }
+    bod.add(M(new T.CylinderGeometry(0.008, 0.008, 0.32, 5), dk, 0.17, 1.78, -0.3));
+    const jet = new T.Mesh(new T.ConeGeometry(0.08, 0.5, 10, 1, true), flameMat()); jet.position.set(0, 0.85, -0.3); jet.visible = false; bod.add(jet);
+    const chute = buildChuteMesh(); chute.visible = false; chute.position.y = 4.2; chute.scale.set(2.6, 2.6, 2.6); g.add(chute);
+    g.userData = { legs, arms, bod, head, jet, chute, fig: g, amp: 0, rotY: Math.PI, lw: 0, idle: 0 }; g.position.y = -0.9; const root = new T.Group(); root.add(g); root.userData = g.userData;
+    root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return root;
+  }
+  /* Animation de l'astronaute : marche, propulseur, parachute, respiration. */
+  function animHuman(u, v, dt) {
+    const w = v.walk || 0, dw = w - u.lw; u.lw = w; const walking = Math.abs(dw) > 1e-4 && v.landed !== false || Math.abs(dw) > 1e-4;
+    if (Math.abs(dw) > 1e-4) { u.idle = 0; u.tgt = dw > 0 ? -Math.PI / 2 : Math.PI / 2; } else u.idle += dt;
+    if (u.idle > 2.5 || u.tgt == null) u.tgt = Math.PI; const tg = u.tgt; u.rotY += angDiff(tg, u.rotY) * Math.min(1, dt * 6); u.fig.rotation.y = u.rotY;
+    u.amp += ((Math.abs(dw) > 1e-4 ? 0.55 : 0) - u.amp) * Math.min(1, dt * 8); const A = u.amp, ph = w;
+    const jetOn = !!v.jet, dep = v.eva && v.eva.dep || 0;
+    u.legs.forEach((L, i) => { const s = Math.sin(ph + i * Math.PI); L.hip.rotation.x = -s * A + (jetOn ? 0.25 : 0) + dep * 0.15; L.knee.rotation.x = Math.max(0, s) * A * 1.4 + (jetOn ? 0.35 : 0.04); });
+    u.arms.forEach((R, i) => { const s = Math.sin(ph + i * Math.PI); const up = dep > 0.02 ? -2.7 * Math.min(1, dep * 2) : 0;
+      R.sh.rotation.x = s * A * 0.9 + up; R.sh.rotation.z = R.sx * (0.12 + (jetOn ? 0.45 : 0) + (dep > 0.02 ? 0.25 : 0)); R.el.rotation.x = -0.3 - A * 0.4; });
+    u.bod.position.y = Math.abs(Math.cos(ph)) * 0.05 * (A / 0.55) + Math.sin(F.t * 1.7) * 0.006;
+    u.head.rotation.y = Math.sin(F.t * 0.4) * 0.15 * (u.idle > 1 ? 1 : 0); u.head.rotation.x = Math.sin(F.t * 0.27) * 0.05;
+  }
+  function flagTexture() { if (texCache.flag) return texCache.flag; const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160; const c = cv.getContext('2d');
+    c.fillStyle = '#0d1630'; c.fillRect(0, 0, 256, 160); c.strokeStyle = '#ff8a3d'; c.lineWidth = 8; c.beginPath(); c.ellipse(128, 86, 90, 34, -0.3, 0, TAU); c.stroke();
+    c.fillStyle = '#e8edf5'; c.beginPath(); c.arc(128, 80, 26, 0, TAU); c.fill(); c.fillStyle = '#57c7ff'; c.beginPath(); c.arc(120, 74, 26, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.fillText('ASTRA', 128, 148); return texCache.flag = new T.CanvasTexture(cv); }
+  function buildFlag() { const g = new T.Group(); g.add(cyl(0.025, 0.025, 2.6, 'silver', 1.3, 8)); const f = new T.Mesh(new T.PlaneGeometry(1.2, 0.75, 8, 1), new T.MeshStandardMaterial({ map: flagTexture(), side: T.DoubleSide, roughness: 0.8 }));
+    f.position.set(0.6, 2.2, 0); g.add(f); g.add(cyl(0.012, 0.012, 1.2, 'silver', 2.57, 6)); g.children[2].rotation.z = Math.PI / 2; g.children[2].position.x = 0.6; return g; }
+
+  /* ---------------- Planètes ---------------- */
+  const atmoMat = (col) => new T.ShaderMaterial({
+    uniforms: { uCol: { value: new T.Color(col[0] / 255, col[1] / 255, col[2] / 255) }, uSun: { value: new T.Vector3(1, 0, 0) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.BackSide,
+    vertexShader: LOG_V + 'varying vec3 vN; varying vec3 vP; varying vec3 vW; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; vW=normalize((modelMatrix*vec4(position,0.0)).xyz); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: LOG_F + 'uniform vec3 uCol; uniform vec3 uSun; varying vec3 vN; varying vec3 vP; varying vec3 vW; void main(){ float rim=1.0-abs(dot(normalize(vN),normalize(-vP))); float i=pow(rim,2.2)*1.4; float day=clamp(dot(vW,uSun)*1.4+0.35,0.0,1.0); gl_FragColor=vec4(uCol*i*day,i*day);\n#include <logdepthbuf_fragment>\n}'
+  });
+  function makeBody(b) {
+    const g = new T.Group(), seg = b.id === 'terra' ? 160 : 96;
+    const geo = new T.SphereGeometry(1, seg, seg / 2);
+    const m = b.type === 'star' ? new T.MeshBasicMaterial({ map: planetTexture(b), color: 0xffffff }) : new T.MeshStandardMaterial({ map: planetTexture(b), roughness: b.id === 'terra' ? 0.75 : 0.95, metalness: 0 });
+    const s = new T.Mesh(geo, m); s.rotation.x = Math.PI / 2; const rr = b.R + (b.sea ? 0 : (TERR[b.id + 'Base'] || 0) * 0.7 - 250); s.scale.setScalar(rr); s.userData.rr = rr; g.add(s);
+    let clouds = null, atmo = null;
+    if (b.id === 'terra') { clouds = new T.Mesh(new T.SphereGeometry(1, 128, 64), new T.MeshStandardMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, roughness: 1 })); clouds.rotation.x = Math.PI / 2; clouds.scale.setScalar(b.R + 4500); g.add(clouds); }
+    if (b.atmo || b.type === 'gas') { atmo = new T.Mesh(new T.SphereGeometry(1, 64, 32), atmoMat(b.id === 'terra' ? [90, 160, 255] : b.col)); atmo.scale.setScalar(b.R + b.atmo * 1.25); g.add(atmo); }
+    if (b.type === 'star') { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(255,236,190,1)', 'rgba(255,170,60,0)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true })); sp.scale.setScalar(b.R * 9); g.add(sp); }
+    g.userData = { sphere: s, clouds, atmo, b }; return g;
+  }
+
+  /* ---------------- Particules ---------------- */
+  function particleSystem(max, additive) {
+    const geo = new T.BufferGeometry(), pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 4)); geo.setAttribute('size', new T.BufferAttribute(size, 1));
+    const tex = glowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+    const m = new T.ShaderMaterial({ uniforms: { uTex: { value: tex }, uScale: { value: 400 } }, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending,
+      vertexShader: LOG_V + 'attribute float size; attribute vec4 color; varying vec4 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=clamp(size*uScale/-mv.z,0.0,512.0); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+      fragmentShader: LOG_F + 'uniform sampler2D uTex; varying vec4 vC; void main(){ vec4 t=texture2D(uTex,gl_PointCoord); gl_FragColor=vec4(vC.rgb,vC.a*t.a);\n#include <logdepthbuf_fragment>\n}' });
+    const pts = new T.Points(geo, m); pts.frustumCulled = false; pts.userData = { max, pos, col, size, list: [] }; return pts;
+  }
+  function emit(ps, p) { const L = ps.userData.list; if (L.length >= ps.userData.max) L.shift(); L.push(p); }
+  function updateParticles(ps, dt, ox, oy) {
+    const u = ps.userData, L = u.list; let n = 0;
+    for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; p.life -= dt; if (p.life <= 0) { L.splice(i, 1); continue; } const d = Math.exp(-dt * (p.drag == null ? 1 : p.drag)); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+    for (const p of L) { const a = p.life / p.max, k = n * 3, c = n * 4; u.pos[k] = p.x - ox; u.pos[k + 1] = p.y - oy; u.pos[k + 2] = p.z; u.col[c] = p.r; u.col[c + 1] = p.g; u.col[c + 2] = p.b; u.col[c + 3] = p.a * (p.fade ? a : Math.min(1, a * 3)); u.size[n] = p.s * (p.grow ? 1 + (1 - a) * p.grow : 1); n++; }
+    for (let i = n; i < Math.min(u.max, n + 4); i++) { u.size[i] = 0; u.col[i * 4 + 3] = 0; }
+    ps.geometry.setDrawRange(0, n); ps.geometry.attributes.position.needsUpdate = true; ps.geometry.attributes.color.needsUpdate = true; ps.geometry.attributes.size.needsUpdate = true;
+  }
+  /* ---------------- Ciel ---------------- */
+  function skyDome() {
+    const m = new T.ShaderMaterial({ uniforms: { uUp: { value: new T.Vector3(0, 1, 0) }, uSun: { value: new T.Vector3(1, 1, 0) }, uA: { value: 1 }, uZen: { value: new T.Color(0x2a6fd0) }, uHor: { value: new T.Color(0xaad4ff) } },
+      side: T.BackSide, depthWrite: false, depthTest: false, transparent: true,
+      vertexShader: 'varying vec3 vD; void main(){ vD=normalize((modelMatrix*vec4(position,0.0)).xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 uUp,uSun,uZen,uHor; uniform float uA; varying vec3 vD; void main(){ float h=dot(normalize(vD),uUp); vec3 c=mix(uHor,uZen,smoothstep(-0.05,0.55,h)); float s=max(dot(normalize(vD),uSun),0.0); c+=vec3(1.0,0.85,0.6)*(pow(s,350.0)*2.0+pow(s,12.0)*0.25); float day=clamp(dot(uUp,uSun)*3.0+0.6,0.08,1.0); float a=uA*day; if(h<-0.2) a*=0.6; gl_FragColor=vec4(c*day,a); }' });
+    const s = new T.Mesh(new T.SphereGeometry(500, 32, 16), m); s.renderOrder = -10; s.frustumCulled = false; return s;
+  }
+  function starField(n, R) {
+    const geo = new T.BufferGeometry(), p = new Float32Array(n * 3), c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const u = hash3(i, 1, 9, 3) * 2 - 1, a = hash3(i, 2, 9, 3) * TAU, s = Math.sqrt(1 - u * u); p[i * 3] = s * Math.cos(a) * R; p[i * 3 + 1] = s * Math.sin(a) * R; p[i * 3 + 2] = u * R;
+      const t = hash3(i, 7, 9, 3), br = 0.4 + hash3(i, 8, 9, 3) * 0.6; c[i * 3] = br * (t < 0.2 ? 1 : 0.85); c[i * 3 + 1] = br * 0.9; c[i * 3 + 2] = br * (t > 0.7 ? 1 : 0.85); }
+    geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('color', new T.BufferAttribute(c, 3));
+    const m = new T.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, depthTest: false });
+    const s = new T.Points(geo, m); s.renderOrder = -11; s.frustumCulled = false; return s;
+  }
+  function envMap(bright) {
+    const sc = new T.Scene(), m = new T.ShaderMaterial({ side: T.BackSide, uniforms: { b: { value: bright } }, vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'uniform float b; varying vec3 vP; void main(){ float h=normalize(vP).y; vec3 c=mix(vec3(0.05,0.06,0.08),vec3(0.55,0.62,0.75),smoothstep(-0.3,0.8,h)); c+=vec3(1.0)*smoothstep(0.92,1.0,abs(normalize(vP).x))*0.6; gl_FragColor=vec4(c*b,1.0); }' });
+    sc.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), m)); const pm = new T.PMREMGenerator(R); const t = pm.fromScene(sc, 0.04).texture; pm.dispose(); return t;
+  }
+
+  /* ======================================================================
+     Initialisation
+     ====================================================================== */
+  let W = 1, H = 1;
+  GFX.init = function (canvas) {
+    R = new T.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+    R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+    R.shadowMap.enabled = G.quality === 'high'; R.shadowMap.type = T.PCFSoftShadowMap;
+    GFX.R = R; GFX.env = null; GFX.envDark = null;
+    GFX.resize(); initFlight(); initMap(); initHangar(); initMenu(); GFX.ready = true;
+  };
+  GFX.resize = function () {
+    W = innerWidth; H = innerHeight; if (!R) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, G.quality === 'high' ? 2 : 1.25)); R.setSize(W, H, false);
+    for (const c of [F && F.cam, MP && MP.cam, HG3 && HG3.cam, MN && MN.cam]) if (c) { c.aspect = W / H; c.updateProjectionMatrix(); }
+    if (F) { F.smoke.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; F.fire.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; }
+  };
+  GFX.project = function (cam, x, y, z) { const v = new T.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, vis: v.z < 1 && v.z > -1 }; };
+
+  /* ======================================================================
+     SCÈNE DE VOL
+     ====================================================================== */
+  let F = null;
+  function initFlight() {
+    const sc = new T.Scene(); sc.background = new T.Color(0x000000);
+    const cam = new T.PerspectiveCamera(55, W / H, 0.1, 1e13);
+    const sun = new T.DirectionalLight(0xfff3e0, 2.6); sc.add(sun); sc.add(sun.target);
+    sun.castShadow = G.quality === 'high'; sun.shadow.mapSize.set(1024, 1024); const sh = sun.shadow.camera; sh.left = -40; sh.right = 40; sh.top = 40; sh.bottom = -40; sh.near = 1; sh.far = 400; sun.shadow.bias = -0.0005;
+    const amb = new T.AmbientLight(0x404a60, 0.35); sc.add(amb); const hemi = new T.HemisphereLight(0x9cc8ff, 0x3a3020, 0); sc.add(hemi);
+    const plume = new T.PointLight(0xffa860, 0, 120, 2); sc.add(plume);
+    const sky = skyDome(), stars = starField(2500, 450); const bg = new T.Scene(); bg.background = new T.Color(0x000000); bg.add(stars); bg.add(sky); sc.background = null;
+    const bodies = {}; for (const id of BODY_ORDER) { const g = makeBody(BODIES[id]); g.visible = false; sc.add(g); bodies[id] = g; }
+    const patch = makePatch(); sc.add(patch); patch.add(makeRocks());
+    const pad = buildPad(); sc.add(pad);
+    const smoke = particleSystem(1400, false), fire = particleSystem(900, true); sc.add(smoke); sc.add(fire);
+    const plasma = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({ uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      vertexShader: LOG_V + 'varying vec3 vN; varying vec3 vP; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+      fragmentShader: LOG_F + 'uniform float uA; varying vec3 vN; varying vec3 vP; void main(){ float r=1.0-abs(dot(normalize(vN),normalize(-vP))); float a=uA*(0.35+r*0.9); gl_FragColor=vec4(vec3(1.0,0.55,0.2)*a,a);\n#include <logdepthbuf_fragment>\n}' }));
+    plasma.visible = false; sc.add(plasma);
+    const chute = buildChuteMesh(); chute.visible = false; sc.add(chute);
+    F = { sc, bg, cam, sun, amb, hemi, plume, sky, stars, bodies, patch, pad, smoke, fire, plasma, chute, vmeshes: new Map(), dmeshes: new Map(), selB: new T.Box3(), selObj: null, ray: new T.Raycaster(), yaw: Math.PI, pitch: 0.12, dist: 0, zoom: 1, t: 0, lastPatch: null };
+    F.selBox = new T.Box3Helper(F.selB, 0x57c7ff); F.selBox.material.depthTest = false; F.selBox.material.transparent = true; F.selBox.renderOrder = 999; F.selBox.visible = false; sc.add(F.selBox); F.selFill = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0x57c7ff, transparent: true, opacity: 0.16, depthTest: false, depthWrite: false })); F.selFill.renderOrder = 998; F.selFill.visible = false; sc.add(F.selFill);
+    GFX.F = F;
+  }
+  function buildChuteMesh() {
+    const g = new T.Group(), cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
+    for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f4f4f4' : '#e0533f'; c.fillRect(i * 32, 0, 32, 64); }
+    const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding;
+    const can = new T.Mesh(new T.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI * 0.42), new T.MeshStandardMaterial({ map: tex, side: T.DoubleSide, roughness: 0.8 }));
+    g.add(can); const pts = []; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = Math.sin(Math.PI * 0.42); pts.push(0, -1.6, 0, Math.cos(a) * s, Math.cos(Math.PI * 0.42), Math.sin(a) * s); }
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); g.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.7 })));
+    g.userData = { can }; return g;
+  }
+  /* Parachutes : chaque parachute (de pile ou latéral) éjecte son couvercle puis déploie sa propre voilure,
+     d'abord en drapeau (sorti), puis ouverture réduite (semi), puis pleine ouverture. Les voilures latérales s'écartent. */
+  const _cp = new T.Vector3();
+  function chuteAnim(o, v) {
+    const C = o.userData.chutes, dep = v.dead ? 0 : (v.chuteDep || 0); if (!C.length) return;
+    const nTot = C.reduce((s, c) => s + c.k, 0) || 1, nR = C.filter(c => c.radial).length;
+    o.userData.canopies = o.userData.canopies || [];
+    for (let i = 0; i < C.length; i++) { const c = C[i]; let cn = o.userData.canopies[i];
+      const used = v.chute !== 'stowed' && v.chute !== 'armed'; if (c.cap) c.cap.visible = !used; if (c.can) c.can.visible = used;
+      if (dep < 0.015) { if (cn) cn.visible = false; continue; }
+      if (!cn) { cn = buildChuteMesh(); o.add(cn); o.userData.canopies[i] = cn; }
+      cn.visible = true;
+      // point d'attache dans le repère du vaisseau
+      _cp.set(c.top ? c.top.x : 0, c.top ? c.top.y : (c.radial ? 0 : 0), 0); c.obj.localToWorld(_cp); o.worldToLocal(_cp);
+      const share = c.k / nTot, big = Math.sqrt(share * nTot), e = clamp(dep / 0.12, 0, 1), full = clamp((dep - 0.12) / 0.88, 0, 1);
+      const L = (c.radial ? 3 : 4) + (c.radial ? 7 : 10) * dep + 1.5 * e, cw = lerp(0.25, 0.9, e) * (c.radial ? 1.6 : 2.2) * Math.max(0.8, big) + full * (c.radial ? 3.2 : 4.8) * Math.max(0.8, big);
+      const fl = 1 + Math.sin(F.t * 3.1 + i * 1.7) * 0.025 * full;
+      let ox = 0, oz = 0; if (c.radial) { const r = Math.hypot(_cp.x, _cp.z) || 1; ox = _cp.x / r; oz = _cp.z / r; }
+      const spread = c.radial ? L * (0.15 + 0.3 * full) + (nR > 1 ? cw * 0.35 : 0) : 0;
+      cn.position.set(_cp.x + ox * spread, _cp.y + L, _cp.z + oz * spread);
+      cn.rotation.set(oz * 0.35 * full, 0, -ox * 0.35 * full);
+      cn.scale.set(cw * fl, L * 0.62 * lerp(1.6, 1, e), cw * fl); } }
+  /* Terrain proche (maillage local haute précision). */
+  const PN = 160, PM = 80;
+  function makePatch() {
+    const geo = new T.BufferGeometry(), n = (PN + 1) * (PM + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = [];
+    for (let j = 0; j < PM; j++) for (let i = 0; i < PN; i++) { const a = j * (PN + 1) + i, b = a + 1, c = a + PN + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    geo.setIndex(idx); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(n * 2), 2));
+    const gt = groundTex(), m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: gt, bumpMap: gt, bumpScale: 0.22 })); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; return m;
+  }
+  /* Grain du sol : bruit périodique (cailloux, creux) en texture de couleur et en micro-relief. Une tuile = TILE m. */
+  const TILE = 24;
+  function groundTex() {
+    const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), img = c.createImageData(N, N), D = img.data, rnd = (i, j, o) => thash(((i + N) % N) * 7.13 + ((j + N) % N) * 913.7 + o * 57.1, 3);
+    const val = (x, y, P, o) => { const g = N / P, i = Math.floor(x / g), j = Math.floor(y / g), fx = x / g - i, fy = y / g - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), w = k => ((k % P) + P) % P;
+      const a = rnd(w(i), w(j), o), b = rnd(w(i + 1), w(j), o), cc = rnd(w(i), w(j + 1), o), d = rnd(w(i + 1), w(j + 1), o); return lerp(lerp(a, b, sx), lerp(cc, d, sx), sy); };
+    const H = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = val(x, y, 4, 1) * 0.35 + val(x, y, 8, 2) * 0.25 + val(x, y, 16, 3) * 0.2 + val(x, y, 32, 4) * 0.12 + val(x, y, 64, 5) * 0.08;
+    // cailloux : petites bosses sombres
+    for (let k = 0; k < 1400; k++) { const cx = thash(k, 11) * N, cy = thash(k, 12) * N, r = 1.5 + 6 * thash(k, 13) ** 3;
+      for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) { const d = Math.hypot(x - cx, y - cy) / r; if (d < 1) { const q = ((y + N) % N) * N + ((x + N) % N); H[q] += 0.3 * (1 - d * d) ** 2; } } }
+    for (let q = 0; q < N * N; q++) { const v = Math.round(clamp(200 + (H[q] - 0.55) * 120, 130, 255)); D[q * 4] = D[q * 4 + 1] = D[q * 4 + 2] = v; D[q * 4 + 3] = 255; }
+    c.putImageData(img, 0, 0); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; }
+  function rebuildPatch(b, thC, range) {
+    const P = F.patch, geo = P.geometry, pos = geo.attributes.position.array, col = geo.attributes.color.array;
+    const dth = range / b.R, dl = range / b.R * 0.9, s = b.seed || 1, sink = b.sea ? -400 : (TERR[b.id + 'Base'] || 0) * 0.7 - 400;
+    const ox = b.R * Math.cos(thC), oy = b.R * Math.sin(thC), uv = geo.attributes.uv.array, u0 = Math.floor(thC * b.R / TILE);
+    let k = 0;
+    for (let j = 0; j <= PM; j++) { const fl = j / PM * 2 - 1, lat = fl * dl;
+      for (let i = 0; i <= PN; i++) { const fi = i / PN * 2 - 1, th = thC + fi * dth;
+        let h = terrain3(b, th, lat);
+        if (b.id === 'terra') { const wd = clamp(1 - (Math.abs(angDiff(th, PAD_TH)) * b.R - 900) / 600, 0, 1) * clamp(1 - (Math.abs(lat) * b.R - 700) / 500, 0, 1); h = lerp(h, PAD_H, wd * wd * (3 - 2 * wd)); }
+        const edge = Math.max(Math.abs(fi), Math.abs(fl)), fade = clamp((1 - edge) / 0.12, 0, 1);
+        let water = false; if (b.sea && h < 0) { water = true; }
+        const hh = water ? 0 : h * fade + (1 - fade) * sink;
+        const r = b.R + hh, cl = Math.cos(lat);
+        pos[k * 3] = r * cl * Math.cos(th) - ox; pos[k * 3 + 1] = r * cl * Math.sin(th) - oy; pos[k * 3 + 2] = r * Math.sin(lat); uv[k * 2] = th * b.R / TILE - u0; uv[k * 2 + 1] = lat * b.R / TILE;
+        const n = fbm(th * 900, lat * 900, s, s, 3), c = surfColor(b, water ? h : h, n, lat);
+        col[k * 3] = (c[0] / 255) ** 2.2; col[k * 3 + 1] = (c[1] / 255) ** 2.2; col[k * 3 + 2] = (c[2] / 255) ** 2.2; k++; } }
+    geo.computeVertexNormals();
+    // ombrage par la pente : roche nue et plus sombre sur les flancs raides
+    const nr = geo.attributes.normal.array, rock = b.id === 'terra' || b.id === 'thalassa' ? [0.32, 0.29, 0.25] : null;
+    for (let q = 0; q < k; q++) { const x = pos[q * 3] + ox, y = pos[q * 3 + 1] + oy, z = pos[q * 3 + 2], L = Math.hypot(x, y, z), c = (nr[q * 3] * x + nr[q * 3 + 1] * y + nr[q * 3 + 2] * z) / L;
+      const f = clamp((0.97 - c) / 0.2, 0, 1); if (f <= 0) continue; const m = 1 - 0.45 * f;
+      for (let e = 0; e < 3; e++) col[q * 3 + e] = rock ? lerp(col[q * 3 + e], rock[e] * rock[e], f * 0.8) : col[q * 3 + e] * m; }
+    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.uv.needsUpdate = true; geo.computeBoundingSphere();
+    F.lastPatch = { body: b.id, th: thC, range, ox, oy }; F.rockAt = null;
+    F.patch.material.bumpScale = b.id === 'terra' || b.id === 'thalassa' ? 0.06 : b.id === 'glacia' ? 0.12 : 0.22;
+  }
+  /* Rochers dispersés autour du vaisseau (décor 3D, ancrés au sol : ils ne bougent pas quand on se déplace). */
+  const ROCKN = 420;
+  function makeRocks() {
+    const g = new T.IcosahedronGeometry(1, 0), m = new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
+    const r = new T.InstancedMesh(g, m, ROCKN); r.instanceMatrix.setUsage(T.DynamicDrawUsage); r.setColorAt(0, new T.Color(1, 1, 1)); r.count = 0; r.castShadow = true; r.receiveShadow = true; r.frustumCulled = false; F_ROCKS = r; return r; }
+  let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.22, thalassa: 0.2 };
+  const _m4 = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _v = new T.Vector3(), _s = new T.Vector3(), _c = new T.Color();
+  function rebuildRocks(b, thC) {
+    const R = F_ROCKS, lp = F.lastPatch, dens = ROCKD[b.id] || 0; R.count = 0; F.rockAt = { body: b.id, th: thC };
+    if (!dens || !lp) { R.instanceMatrix.needsUpdate = true; return; }
+    const cell = 70, W = 13, ci = Math.round(thC * b.R / cell), s = b.seed || 1; let n = 0;
+    for (let a = -W; a <= W && n < ROCKN; a++) for (let j = -W; j <= W && n < ROCKN; j++) {
+      const id = (ci + a) * 977 + j * 131, h0 = thash(id, s + 5); if (h0 > dens * 0.85) continue;
+      const nk = 1 + Math.floor(thash(id + 1, s) * 2.2);
+      for (let u = 0; u < nk && n < ROCKN; u++) {
+        const th = ((ci + a) + thash(id + 2 + u * 5, s)) * cell / b.R, lat = (j + thash(id + 3 + u * 5, s) - 0.5) * cell / b.R;
+        if (Math.abs(lat) * b.R < 9) continue;
+        let h = terrain3(b, th, lat); if (b.sea && h < 2) continue;
+        if (b.id === 'terra' && (Math.abs(angDiff(th, PAD_TH)) * b.R < 1600 || h < 250)) continue;
+        const z0 = thash(id + 4 + u * 5, s), sz = 0.25 + 3.2 * z0 * z0 * z0 * (b.id === 'terra' ? 0.6 : 1), rr = b.R + h + sz * 0.25, cl = Math.cos(lat);
+        _v.set(rr * cl * Math.cos(th) - lp.ox, rr * cl * Math.sin(th) - lp.oy, rr * Math.sin(lat));
+        _e.set(z0 * 7, thash(id + 6 + u, s) * 7, thash(id + 7 + u, s) * 7); _q.setFromEuler(_e);
+        _s.set(sz * (0.8 + 0.5 * thash(id + 8 + u, s)), sz * (0.5 + 0.4 * thash(id + 9 + u, s)), sz * (0.8 + 0.5 * thash(id + 10 + u, s)));
+        _m4.compose(_v, _q, _s); R.setMatrixAt(n, _m4);
+        const c = surfColor(b, h, thash(id + 11 + u, s), lat), dk = 0.55 + 0.25 * thash(id + 12 + u, s);
+        _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); R.setColorAt(n, _c); n++; } }
+    R.count = n; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; }
+  /* Complexe de lancement. Repère local : Y = vertical (Terra au point θ = π/2), X = horizontal. */
+  function buildPad() {
+    const g = new T.Group();
+    const add = (o) => { o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); g.add(o); return o; };
+    add(cyl(16, 18, 3, 'concrete', -1.5, 40)); add(box(8, 3.2, 22, 'concreteDark', 0, -1.4, 0));
+    // tour de lancement
+    const tw = new T.Group(); for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) tw.add(box(0.3, 46, 0.3, 'steelRed', x, 23, z));
+    for (let y = 2; y < 46; y += 4) { tw.add(box(3.3, 0.2, 0.2, 'steelRed', 0, y, -1.5)); tw.add(box(3.3, 0.2, 0.2, 'steelRed', 0, y, 1.5)); tw.add(box(0.2, 0.2, 3.3, 'steelRed', -1.5, y, 0)); tw.add(box(0.2, 0.2, 3.3, 'steelRed', 1.5, y, 0)); }
+    tw.add(box(4, 1, 4, 'steelRed', 0, 46.5, 0)); tw.add(box(6, 0.4, 1, 'steelRed', 4, 30, 0)); tw.add(box(6, 0.4, 1, 'steelRed', 4, 18, 0));
+    tw.position.set(-10, 0, -4); add(tw);
+    const lamp = new T.Mesh(new T.SphereGeometry(0.4, 8, 6), new T.MeshBasicMaterial({ color: 0xff3020 })); lamp.position.set(-10, 47.4, -4); g.add(lamp);
+    // bâtiment d'assemblage
+    const vab = new T.Group(); vab.add(box(70, 95, 60, 'building', 0, 47.5, 0)); vab.add(box(70.2, 6, 60.2, 'orange', 0, 80, 0)); vab.add(box(26, 72, 0.5, 'dark', 0, 36, 30.1));
+    for (let i = 0; i < 6; i++) vab.add(box(0.4, 95, 60.4, 'concreteDark', -35 + i * 14, 47.5, 0));
+    vab.position.set(320, 0, -120); add(vab);
+    // centre de contrôle
+    const cc = new T.Group(); cc.add(cyl(28, 30, 14, 'building', 7, 40)); cc.add(cyl(27, 27, 6, 'glass', 17, 40)); cc.add(cyl(22, 28, 4, 'building', 22, 40)); cc.position.set(-380, 0, -160); add(cc);
+    // antennes de suivi
+    for (const [x, z] of [[-620, 120], [-700, 40]]) { const a = new T.Group(); a.add(cyl(1.5, 2.5, 16, 'building', 8, 12)); const d = new T.Mesh(new T.SphereGeometry(13, 32, 10, 0, TAU, 0, 0.55), mat('white')); d.material = d.material.clone(); d.material.side = T.DoubleSide; d.rotation.x = Math.PI * 0.75; d.position.y = 26; a.add(d); a.position.set(x, 0, z); add(a); }
+    // hangars, réservoirs
+    for (let i = 0; i < 3; i++) { const hgr = new T.Group(); const hc = new T.Mesh(new T.CylinderGeometry(14, 14, 40, 24, 1, false, 0, Math.PI), mat('silver')); hc.rotation.z = Math.PI / 2; hc.rotation.y = Math.PI / 2; hc.position.y = 0; hgr.add(hc); hgr.position.set(560 + i * 36, 0, 140); add(hgr); }
+    for (let i = 0; i < 3; i++) add(sph(7, 'white', 120 + i * 18, 7, 90));
+    // routes
+    const road = box(1600, 0.3, 12, 'concreteDark', 0, 0.1, 40); road.receiveShadow = true; g.add(road); g.add(box(12, 0.3, 300, 'concreteDark', 320, 0.12, -100));
+    // arbres
+    const tgeo = new T.ConeGeometry(3.5, 12, 7), tm = mat('tree');
+    for (let i = 0; i < 160; i++) { const x = (hash3(i, 1, 1, 4) * 2 - 1) * 850, z = (hash3(i, 2, 1, 4) * 2 - 1) * 600; if (Math.abs(x) < 80 && Math.abs(z) < 80) continue; if (Math.abs(z - 40) < 20) continue; if (x > 250 && x < 400 && z < -40) continue;
+      const t = new T.Mesh(tgeo, tm); const s = 0.7 + hash3(i, 3, 1, 4) * 0.8; t.scale.setScalar(s); t.position.set(x, 6 * s, z); t.castShadow = true; g.add(t); }
+    g.userData.lamp = lamp; return g;
+  }
+
+  /* Caméra de poursuite autour du vaisseau actif. */
+  /* Sélection d'une pièce en vol (toucher) */
+  function shown(o) { for (let q = o; q; q = q.parent) { if (!q.visible) return false; if (q === F.sc) return true; } return false; }
+  const _sb = new T.Box3();
+  function selUpdate() { const o = F.selObj; if (!o || !shown(o)) { F.selBox.visible = F.selFill.visible = false; return; }
+    o.updateWorldMatrix(true, true); F.selB.makeEmpty();
+    o.traverseVisible(m => { if (!m.isMesh || !m.geometry || m.material.type === 'ShaderMaterial') return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); _sb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); F.selB.union(_sb); });
+    if (F.selB.isEmpty()) { F.selBox.visible = F.selFill.visible = false; return; } F.selB.expandByScalar(0.06); F.selBox.visible = F.selFill.visible = true; F.selB.getCenter(F.selFill.position); F.selB.getSize(F.selFill.scale);
+    F.selBox.material.opacity = 0.55 + 0.45 * Math.sin(F.t * 5) ** 2; }
+  GFX.flightSelect = function (obj) { if (!F) return; F.selObj = obj || null; if (!obj) F.selBox.visible = F.selFill.visible = false; };
+  GFX.flightPick = function (sx, sy) {
+    if (!F) return null; const L = []; for (const [id, e] of F.vmeshes) if (e.obj.visible && e.obj.parent === F.sc) L.push(e.obj);
+    F.ray.setFromCamera(new T.Vector2(sx / W * 2 - 1, -(sy / H) * 2 + 1), F.cam);
+    const hits = F.ray.intersectObjects(L, true);
+    for (const h of hits) { const o = h.object; if (!o.isMesh || !shown(o) || (o.material && o.material.type === 'ShaderMaterial')) continue;
+      let root = o; while (root.parent && root.parent !== F.sc) root = root.parent; let vid = null; for (const [id, e] of F.vmeshes) if (e.obj === root) vid = id; if (vid == null) continue;
+      // chemin : de la pièce touchée jusqu'à la racine (branches des structures en croix)
+      const path = []; let pick = null, need = true;
+      for (let q = o; q && q !== root.parent; q = q.parent) { const u = q.userData; if (!u) continue;
+        if (u.idx !== undefined && need) { path.unshift({ i: u.idx, j: u.rad }); need = false; if (!pick) pick = q; }
+        else if (u.branch) { path.unshift({ i: u.branch.i, side: u.branch.side }); } }
+      return { vid, path: path.length ? path : null, obj: pick || root, dist: h.distance }; }
+    return null;
+  };
+  GFX._F = () => F;
+  GFX.flightCamReset = function () { if (!F) return; F.yaw = Math.PI; F.pitch = 0.12; F.zoom = 1; F.panX = 0; F.panY = 0; };
+  GFX.flightPanBy = function (fx, fy) { const b = F.lastBase || 20; F.panX = clamp((F.panX || 0) + fx * b, -b * 4, b * 4); F.panY = clamp((F.panY || 0) + fy * b, -b * 4, b * 4); };
+  GFX.flightOrbit = function (dx, dy) { F.yaw += dx * 0.006; F.pitch = clamp(F.pitch + dy * 0.006, -1.4, 1.4); };
+  GFX.flightZoom = function (f) { F.zoom = clamp(F.zoom * f, 0.15, 4000); };
+  GFX.ctlSign = function () { return F && Math.cos(F.yaw) > 0 ? -1 : 1; };
+
+  function partsKey(parts) { return parts.map(p => p.id + (p.flip ? '^' : '') + (p.rad || []).map(g => g.id + g.n).join('') + (p.branches ? '{' + Object.keys(p.branches).map(k => k + ':' + partsKey(p.branches[k].parts)).join(';') + '}' : '')).join('|'); }
+  function vesselKey(v) { return v.kind + ':' + partsKey(v.parts); }
+  function getVMesh(v) {
+    let e = F.vmeshes.get(v.id); const key = v.kind === 'ship' ? vesselKey(v) : v.kind + (v.crew[0] || 0);
+    if (!e || e.key !== key) {
+      if (e) F.sc.remove(e.obj);
+      let obj;
+      if (v.kind === 'eva') { const k = G.crew.find(c => c.id === v.crew[0]); obj = buildHuman(k ? k.suit : 0); }
+      else if (v.kind === 'flag') obj = buildFlag();
+      else obj = buildVessel(v.parts, { key });
+      F.sc.add(obj); e = { key, obj }; F.vmeshes.set(v.id, e);
+    }
+    return e;
+  }
+  GFX.renderFlight = function (dt) {
+    const act = activeV(); if (!act || !F) return;
+    F.t += dt; F.dt = dt; const t = U().t, b = BODIES[act.body], shipAbs = vAbs(act, t), bAbs = bodyAbs(b, t);
+    const r = Math.hypot(act.x, act.y), ux = act.x / r, uy = act.y / r, alt = r - b.R, agl = act.kind === 'flag' ? 0 : aglOf(act);
+    // corps célestes
+    const sunDir = new T.Vector3(-shipAbs.x, -shipAbs.y, 0).normalize();
+    for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id], p = bodyAbs(bb, t); const dx = p.x - shipAbs.x, dy = p.y - shipAbs.y, d = Math.hypot(dx, dy);
+      const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === 'helios'; if (!g.visible) continue; g.position.set(dx, dy, 0);
+      if (g.userData.atmo) { g.userData.atmo.visible = d > bb.R + bb.atmo * 0.9; g.userData.atmo.material.uniforms.uSun.value.copy(new T.Vector3(-p.x, -p.y, 0).normalize()); }
+      if (g.userData.clouds) g.userData.clouds.rotation.z = F.t * 0.0004; }
+    F.sun.position.copy(sunDir).multiplyScalar(200); F.sun.target.position.set(0, 0, 0);
+    const lit = sunFactor(act) > 0; F.sun.intensity = lit ? 2.6 : 0.0;
+    // ciel
+    const rho = b.atmo && alt < b.atmo ? Math.exp(-Math.max(0, alt) / (b.H * 1.5)) : 0;
+    const up = new T.Vector3(ux, uy, 0), sk = F.sky.material.uniforms; sk.uUp.value.copy(up); sk.uSun.value.copy(sunDir); sk.uA.value = clamp(rho * 1.6, 0, 1);
+    if (b.id === 'terra' || b.id === 'thalassa') { sk.uZen.value.set(0x2a6fd0); sk.uHor.value.set(0xb4dcff); } else if (b.id === 'rubra') { sk.uZen.value.set(0x8a5a48); sk.uHor.value.set(0xe6b090); } else if (b.id === 'vespera') { sk.uZen.value.set(0x5a2a8a); sk.uHor.value.set(0xd0a0f0); } else { sk.uZen.value.set(0xc09060); sk.uHor.value.set(0xf0d8a8); }
+    F.stars.material.opacity = clamp(1 - rho * 2.2, 0, 1);
+    F.amb.intensity = 0.22 + rho * 0.3; F.hemi.intensity = 0.15 + rho * 0.75;
+    // terrain proche
+    const showPatch = b.type !== 'star' && b.type !== 'gas' && agl < Math.max(160000, b.R * 0.25);
+    if (showPatch) {
+      const th = Math.atan2(act.y, act.x), range = clamp(Math.sqrt(2 * b.R * Math.max(agl, 60)) * 1.7 + 3000, 6000, b.R * 0.9), lp = F.lastPatch;
+      if (!lp || lp.body !== b.id || Math.abs(angDiff(lp.th, th)) * b.R > lp.range * 0.12 || Math.abs(range / lp.range - 1) > 0.35) rebuildPatch(b, th, range);
+      F.patch.visible = true; F.patch.position.set(F.lastPatch.ox - act.x, F.lastPatch.oy - act.y, 0);
+      if (agl < 4000) { const ra = F.rockAt; if (!ra || ra.body !== b.id || Math.abs(angDiff(ra.th, th)) * b.R > 250) rebuildRocks(b, th); F_ROCKS.visible = true; } else F_ROCKS.visible = false;
+    } else F.patch.visible = false;
+    // la sphère basse résolution de l'astre ne doit jamais recouvrir le terrain détaillé
+    { const sph = F.bodies[b.id] && F.bodies[b.id].userData.sphere; if (sph) { if (!sph.userData.low) { let mn = 0; if (TERR[b.id]) { mn = 1e9; for (let i = 0; i < 2048; i++) mn = Math.min(mn, terrainRaw(b, i / 2048 * TAU)); } sph.userData.low = b.R + (b.sea ? -60 : mn - b.R * 6e-4 - 150); }
+      sph.scale.setScalar(showPatch ? sph.userData.low : sph.userData.rr); } }
+    // complexe de lancement
+    const padX = 0 - act.x, padY = BODIES.terra.R + PAD_H - act.y;
+    F.pad.visible = act.body === 'terra' && Math.hypot(padX, padY) < 60000; if (F.pad.visible) { F.pad.position.set(padX, padY, 0); F.pad.userData.lamp.visible = Math.floor(F.t * 1.5) % 2 === 0; }
+    // vaisseaux chargés
+    const seen = new Set(), L = loadedSet(act); let totalThr = 0;
+    for (const v of U().vessels) {
+      if (v.dead || v.body !== act.body) continue; const s = stateAt(v, t), dx = s[0] - act.x, dy = s[1] - act.y; if (Math.hypot(dx, dy) > 30000) continue;
+      const e = getVMesh(v), o = e.obj; seen.add(v.id); o.visible = true; o.position.set(dx, dy, 0); o.rotation.set(0, 0, v.a - Math.PI / 2);
+      if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && (!vb.atmo || altOf(v) > vb.atmo); o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
+        for (const en of o.userData.engines) { const isOn = on.includes(en.inst) && (!act.dead || v !== act); en.flame.visible = isOn && (RT.warp <= PHYS_MAX || RT.elecFast) && !en.d.sail; if (isOn) { const tf = PARTS[en.inst.id].r.SF ? 1 : v.throttle; updateFlame(en.flame, tf, v === act ? RT.pf : 1, F.t); totalThr += tf; } }
+        if (v === act && act.dead) o.visible = false;
+      } else if (v.kind === 'eva') { const u = o.userData; animHuman(u, v, F.dt || 0.016); u.jet.visible = !!v.jet; if (v.jet) updateFlameLike(u.jet, F.t); const dp = v.eva && v.eva.dep || 0; u.chute.visible = dp > 0.02; if (dp > 0.02) { const s = 0.6 + dp * 2.4; u.chute.scale.set(s, 1 + dp * 1.6, s); u.chute.position.y = 1.9 + dp * 2.3; } }
+      else if (v.kind === 'flag') { o.rotation.set(0, 0, v.a - Math.PI / 2); }
+    }
+    for (const [id, e] of F.vmeshes) if (!seen.has(id)) { if (!vById(id)) { F.sc.remove(e.obj); F.vmeshes.delete(id); } else e.obj.visible = false; }
+    selUpdate();
+    // débris
+    const dseen = new Set();
+    for (const d of RT.debris) { let o = F.dmeshes.get(d); if (!o) { o = buildVessel(d.parts, { noFx: true }); F.sc.add(o); F.dmeshes.set(d, o); } dseen.add(d); o.position.set(d.x - act.x, d.y - act.y, 0); o.rotation.set(0, 0, d.a - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; }
+    for (const [d, o] of F.dmeshes) if (!dseen.has(d)) { F.sc.remove(o); F.dmeshes.delete(d); }
+    // parachute
+    F.chute.visible = false;
+    for (const [id, e] of F.vmeshes) { const v = vById(id), o = e.obj; if (!v || v.kind !== 'ship' || !o.visible || !o.userData.chutes) continue; chuteAnim(o, v); }
+    // plasma de rentrée
+    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1; F.plasma.visible = true; F.plasma.material.uniforms.uA.value = clamp(RT.flux * 14, 0, 1);
+      F.plasma.position.set(act.vx / sp * gm.H * 0.3, act.vy / sp * gm.H * 0.3, 0); F.plasma.scale.set(gm.wmax * 1.3, gm.wmax * 1.3, gm.wmax * 1.3); }
+    else F.plasma.visible = false;
+    // lumière de la flamme
+    F.plume.intensity = totalThr > 0 && RT.warp <= PHYS_MAX ? 3 + totalThr * 2 : 0; if (act.kind === 'ship') { const gm = geom(act.parts); F.plume.position.set(-Math.cos(act.a) * (gm.comB + 3), -Math.sin(act.a) * (gm.comB + 3), 0); }
+    // particules
+    flightParticles(act, dt, b, rho);
+    updateParticles(F.smoke, Math.min(dt * Math.min(WARPS[RT.warp], 4), 0.2), act.x, act.y); updateParticles(F.fire, Math.min(dt * Math.min(WARPS[RT.warp], 4), 0.2), act.x, act.y);
+    // caméra
+    const gmA = act.kind === 'ship' ? geom(act.parts) : { H: 1.8, wmax: 1 };
+    const base = Math.max(6, gmA.H * 1.9 + gmA.wmax * 2 + 4) * F.zoom;
+    const E = new T.Vector3(uy, -ux, 0), Z = new T.Vector3(0, 0, 1);
+    const off = new T.Vector3().addScaledVector(E, Math.cos(F.pitch) * Math.sin(F.yaw)).addScaledVector(up, Math.sin(F.pitch)).addScaledVector(Z, Math.cos(F.pitch) * Math.cos(F.yaw)).multiplyScalar(base);
+    F.lastBase = base; const fw = off.clone().negate().normalize(), rgt = new T.Vector3().crossVectors(fw, up).normalize(), cup = new T.Vector3().crossVectors(rgt, fw).normalize();
+    const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0));
+    F.cam.position.copy(off).add(panV); F.cam.up.copy(up); F.cam.lookAt(panV);
+    if (agl < 3 * base && act.kind !== 'flag') { // éviter de passer sous le sol
+      const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x)).r + 1.5;
+      if (pr < sr) { const k = sr - pr; F.cam.position.addScaledVector(up, k); F.cam.lookAt(panV); } }
+    F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
+    F.cam.near = clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
+    // ombres : caméra d'ombre centrée sur le vaisseau
+    F.sun.castShadow = G.quality === 'high' && agl < 400 && lit;
+    R.autoClear = false; R.clear(); R.render(F.bg, F.cam); R.clearDepth(); R.render(F.sc, F.cam); R.autoClear = true;
+  };
+  function updateFlameLike(m, t) { m.material.uniforms.uT.value = t; m.material.uniforms.uA.value = 0.8; m.rotation.x = Math.PI; }
+  function flightParticles(act, dt, b, rho) {
+    if (RT.warp > PHYS_MAX) return; const k = Math.min(dt, 0.05);
+    for (const ev of RT.ev.splice(0)) {
+      if (ev.body !== act.body) continue;
+      if (ev.type === 'boom') { const n = ev.small ? 40 : 140, s = ev.small ? 0.6 : 1.4;
+        for (let i = 0; i < n; i++) { const a = Math.random() * TAU, z = Math.random() * 2 - 1, sp = Math.random() * 30 * s;
+          emit(F.fire, { x: ev.x, y: ev.y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: z * sp, life: 0.8 + Math.random() * 1.2, max: 2, s: 4 + Math.random() * 6 * s, r: 1, g: 0.55 + Math.random() * 0.3, b: 0.2, a: 1, drag: 1.5, fade: true, grow: 1 });
+          emit(F.smoke, { x: ev.x, y: ev.y, z: 0, vx: Math.cos(a) * sp * 0.4, vy: Math.sin(a) * sp * 0.4, vz: z * sp * 0.4, life: 3 + Math.random() * 3, max: 6, s: 6 + Math.random() * 8 * s, r: 0.25, g: 0.24, b: 0.23, a: 0.8, drag: 0.6, fade: true, grow: 2 }); }
+        if (!ev.small) { Snd.boom(); RT.boom = { t: 0 }; } else Snd.burst(0.8, 0.4, 700);
+      } else if (ev.type === 'puff') for (let i = 0; i < 24; i++) emit(F.smoke, { x: ev.x, y: ev.y, z: 0, vx: ev.vx + (Math.random() - 0.5) * 6, vy: ev.vy + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 1.5, max: 1.5, s: 1.5, r: 0.9, g: 0.9, b: 0.92, a: 0.6, drag: 1, fade: true, grow: 2 });
+    }
+    for (const v of loadedSet(act)) { const on = RT.engOn[v.id]; if (!on || !on.length || v.kind !== 'ship') continue; const gm = geom(v.parts), dx = Math.cos(v.a), dy = Math.sin(v.a);
+      const s = stateAt(v, U().t), bx = s[0] - dx * gm.comB, by = s[1] - dy * gm.comB, n = rho > 0.02 ? Math.ceil(2 * Math.min(on.length, 3)) : 1;
+      for (let i = 0; i < n; i++) { const sp = 30 + Math.random() * 30, spread = gm.wmax * 0.4;
+        if (rho > 0.02) emit(F.smoke, { x: bx - dx * 2 + (Math.random() - 0.5) * spread, y: by - dy * 2 + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.2 - dx * sp + (Math.random() - 0.5) * 6, vy: s[3] * 0.2 - dy * sp + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 4 + Math.random() * 3, max: 7, s: gm.wmax * 2.2, r: 0.92, g: 0.9, b: 0.88, a: 0.55, drag: 0.9, fade: true, grow: 4 });
+        else emit(F.fire, { x: bx - dx * 1.5, y: by - dy * 1.5, z: 0, vx: s[2] - dx * 120, vy: s[3] - dy * 120, vz: (Math.random() - 0.5) * 20, life: 0.25, max: 0.25, s: gm.wmax * 0.8, r: 1, g: 0.7, b: 0.4, a: 0.5, drag: 0, fade: true }); } }
+    if (RT.flux > 0.02 && act.kind === 'ship') { const sp = Math.hypot(act.vx, act.vy) || 1; for (let i = 0; i < 3; i++) emit(F.fire, { x: act.x + act.vx / sp * 2, y: act.y + act.vy / sp * 2, z: (Math.random() - 0.5) * 2, vx: act.vx * 0.7 + (Math.random() - 0.5) * 30, vy: act.vy * 0.7 + (Math.random() - 0.5) * 30, vz: (Math.random() - 0.5) * 30, life: 0.5, max: 0.5, s: 1.5, r: 1, g: 0.6, b: 0.3, a: 0.9, drag: 3, fade: true }); }
+  }
+
+  /* ======================================================================
+     CARTE (unités : km, centrée sur la cible de la caméra)
+     ====================================================================== */
+  let MP = null; const KM = 1e-3;
+  function initMap() {
+    const sc = new T.Scene(); sc.background = null; const bg = new T.Scene(); bg.background = new T.Color(0x02040a);
+    const cam = new T.PerspectiveCamera(50, W / H, 0.01, 1e12);
+    const sun = new T.PointLight(0xffffff, 1.6, 0, 0); sc.add(sun); sc.add(new T.AmbientLight(0x50586a, 0.5));
+    const stars = starField(2000, 400); bg.add(stars);
+    const bodies = {}, orbits = {};
+    for (const id of BODY_ORDER) { const b = BODIES[id], g = makeBody(b); g.scale.setScalar(KM); sc.add(g); bodies[id] = g;
+      if (b.parent) { const pts = []; for (let i = 0; i <= 256; i++) { const a = i / 256 * TAU; pts.push(new T.Vector3(Math.cos(a) * b.orbitR * KM, Math.sin(a) * b.orbitR * KM, 0)); }
+        const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: new T.Color(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255), transparent: true, opacity: 0.35 })); sc.add(l); orbits[id] = l; } }
+    const node = new T.Mesh(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: 0x5aa9ff })); sc.add(node); node.visible = false;
+    MP = { sc, bg, cam, sun, stars, bodies, orbits, lines: [], comm: null, node, el: 1.25, az: -Math.PI / 2, dist: 0, focus: { kind: 'body', id: 'terra' } };
+    GFX.MP = MP;
+  }
+  GFX.mapOrbit = (dx, dy) => { MP.az -= dx * 0.006; MP.el = clamp(MP.el + dy * 0.006, 0.05, 1.55); };
+  GFX.mapZoom = f => { MP.dist = clamp(MP.dist / f, 0.5, 5e9); };
+  GFX.mapFocusOn = function (f, dist) { MP.focus = f; MP.pan = { x: 0, y: 0 }; if (dist) MP.dist = dist; };
+  GFX.mapPanBy = function (fx, fy) { const k = MP.dist / KM, rx = -Math.sin(MP.az), ry = Math.cos(MP.az), fwx = -Math.cos(MP.az), fwy = -Math.sin(MP.az); MP.pan = MP.pan || { x: 0, y: 0 }; MP.pan.x += (rx * fx + fwx * fy) * k; MP.pan.y += (ry * fx + fwy * fy) * k; };
+  function focusRaw() { const t = U().t, f = MP.focus;
+    if (f.kind === 'vessel') { const v = vById(f.id); if (v) { const p = vAbs(v, t); return p; } }
+    const b = BODIES[f.id] || BODIES.terra; return bodyAbs(b, t); };
+  GFX.mapFocusPos = function () { const p = focusRaw(), q = MP.pan || { x: 0, y: 0 }; return { x: p.x + q.x, y: p.y + q.y }; };
+  GFX.mapDefaultDist = function (bId) { const b = BODIES[bId]; if (b.type === 'star') return 1.3e8; let ext = b.R * 6; for (const c of b.children) ext = Math.max(ext, c.orbitR * 1.4); return ext * KM * 1.6; };
+  function lineObj(pts, color, dashed) { const g = new T.BufferGeometry().setFromPoints(pts); const m = dashed ? new T.LineDashedMaterial({ color, dashSize: 1, gapSize: 1, transparent: true, opacity: 0.9 }) : new T.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }); const l = new T.Line(g, m); if (dashed) l.computeLineDistances(); l.frustumCulled = false; return l; }
+  /* Remplace les tracés de trajectoire. segs : [{pts:[[x,y]...], anchor:{body,t}, color}] */
+  GFX.mapSetPaths = function (segs) { MP.pathData = segs; MP.pathR = 0; rebuildPaths(); };
+  function rebuildPaths() {
+    for (const l of MP.lines) { MP.sc.remove(l); l.geometry.dispose(); } MP.lines = [];
+    const rad = Math.max(MP.dist * 0.0022, 1e-4); MP.pathR = rad;
+    for (const s of MP.pathData || []) { if (s.pts.length < 2) continue; const pts = [];
+      for (let i = 0; i < s.pts.length; i++) { const q = s.pts[i]; if (i && Math.hypot(q[0] - s.pts[i - 1][0], q[1] - s.pts[i - 1][1]) < 1) continue; pts.push(new T.Vector3(q[0] * KM, q[1] * KM, 0)); }
+      if (pts.length < 2) continue;
+      const curve = new T.CatmullRomCurve3(pts, false, 'centripetal'), geo = new T.TubeGeometry(curve, Math.min(400, pts.length * 2), rad, 5, false);
+      const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.95 })); m.userData = { anchor: s.anchor }; m.frustumCulled = false; MP.sc.add(m); MP.lines.push(m); }
+  }
+  GFX.mapSetComm = function (path) { if (MP.comm) { MP.sc.remove(MP.comm); MP.comm = null; } if (!path || path.length < 2) return; MP.comm = lineObj(path.map(p => new T.Vector3(p.x * KM, p.y * KM, 0)), 0x7dff9a, false); MP.comm.material.opacity = 0.85; MP.comm.userData = { abs: true }; MP.sc.add(MP.comm); };
+  GFX.mapSetNet = function (segs) { if (MP.net) { MP.sc.remove(MP.net); MP.net.geometry.dispose(); MP.net = null; } if (!segs || !segs.length) return;
+    const pos = [], col = [], c = new T.Color();
+    for (const g of segs) { pos.push(g.ax * KM, g.ay * KM, 0, g.bx * KM, g.by * KM, 0); c.setHSL(0.02 + 0.3 * Math.min(1, g.q), 0.9, 0.55); col.push(c.r, c.g, c.b, c.r, c.g, c.b); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    MP.net = new T.LineSegments(geo, new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthTest: false })); MP.net.frustumCulled = false; MP.net.renderOrder = 5; MP.sc.add(MP.net); };
+  GFX.renderMap = function (nodeAbs) {
+    const t = U().t, fp = GFX.mapFocusPos();
+    for (const id of BODY_ORDER) { const b = BODIES[id], p = bodyAbs(b, t), g = MP.bodies[id]; g.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0);
+      if (g.userData.atmo) g.userData.atmo.material.uniforms.uSun.value.set(-p.x, -p.y, 0).normalize();
+      if (b.parent) { const pp = bodyAbs(BODIES[b.parent], t); MP.orbits[id].position.set((pp.x - fp.x) * KM, (pp.y - fp.y) * KM, 0); } }
+    if (MP.pathData && (MP.dist * 0.0022 > MP.pathR * 1.4 || MP.dist * 0.0022 < MP.pathR / 1.4)) rebuildPaths();
+    for (const l of MP.lines) { const a = l.userData.anchor, p = a.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[a.body], a.t != null ? a.t : t); l.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0); }
+    if (MP.comm) MP.comm.position.set(-fp.x * KM, -fp.y * KM, 0); if (MP.net) MP.net.position.set(-fp.x * KM, -fp.y * KM, 0);
+    const hs = bodyAbs(BODIES.helios, t); MP.sun.position.set((hs.x - fp.x) * KM, (hs.y - fp.y) * KM, 0);
+    if (nodeAbs) { MP.node.visible = true; MP.node.position.set((nodeAbs.x - fp.x) * KM, (nodeAbs.y - fp.y) * KM, 0); MP.node.scale.setScalar(MP.dist * 0.007); } else MP.node.visible = false;
+    const d = MP.dist; MP.cam.position.set(Math.cos(MP.el) * Math.cos(MP.az) * d, Math.cos(MP.el) * Math.sin(MP.az) * d, Math.sin(MP.el) * d); MP.cam.up.set(0, 0, 1); MP.cam.lookAt(0, 0, 0);
+    MP.cam.near = d * 0.001; MP.cam.far = d * 1e5 + 1e10; MP.cam.updateProjectionMatrix(); MP.stars.position.copy(MP.cam.position);
+    R.autoClear = false; R.clear(); R.render(MP.bg, MP.cam); R.clearDepth(); R.render(MP.sc, MP.cam); R.autoClear = true;
+  };
+  GFX.mapProject = function (ax, ay) { const fp = GFX.mapFocusPos(); return GFX.project(MP.cam, (ax - fp.x) * KM, (ay - fp.y) * KM, 0); };
+
+  /* ======================================================================
+     HANGAR
+     ====================================================================== */
+  let HG3 = null;
+  function initHangar() {
+    const sc = new T.Scene(); sc.background = new T.Color(0x0a0f1a); sc.fog = new T.Fog(0x0a0f1a, 60, 160);
+    const cam = new T.PerspectiveCamera(42, W / H, 0.05, 2000);
+    sc.add(new T.HemisphereLight(0xbcd4ff, 0x2a2d36, 0.9));
+    const key = new T.DirectionalLight(0xffffff, 1.6); key.position.set(-20, 40, 30); key.castShadow = G.quality === 'high'; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -20, right: 20, top: 40, bottom: -5, near: 1, far: 120 }); sc.add(key);
+    const rim = new T.DirectionalLight(0x8fc8ff, 0.9); rim.position.set(25, 15, -30); sc.add(rim);
+    const warm = new T.PointLight(0xffa860, 0.6, 60); warm.position.set(8, 3, 10); sc.add(warm);
+    // sol
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d'); c.fillStyle = '#1a2130'; c.fillRect(0, 0, 512, 512); c.strokeStyle = 'rgba(120,160,230,.18)'; c.lineWidth = 2;
+    for (let i = 0; i <= 512; i += 32) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 512); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(512, i); c.stroke(); }
+    const ft = new T.CanvasTexture(cv); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(12, 12); ft.encoding = T.sRGBEncoding;
+    const floor = new T.Mesh(new T.CircleGeometry(80, 64), new T.MeshStandardMaterial({ map: ft, roughness: 0.55, metalness: 0.3 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
+    const stand = new T.Mesh(new T.CylinderGeometry(5, 5.6, 0.6, 48), mat('concreteDark')); stand.position.y = 0.3; stand.receiveShadow = true; sc.add(stand);
+    const ring = new T.Mesh(new T.TorusGeometry(5.3, 0.06, 8, 64), new T.MeshBasicMaterial({ color: 0xff8a3d })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.62; sc.add(ring);
+    // murs avec bandeaux lumineux
+    const wall = new T.Mesh(new T.CylinderGeometry(70, 70, 120, 48, 1, true), new T.MeshStandardMaterial({ color: 0x141b2a, side: T.BackSide, roughness: 0.9 })); wall.position.y = 60; sc.add(wall);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; const strip = new T.Mesh(new T.BoxGeometry(1.2, 100, 0.4), new T.MeshBasicMaterial({ color: 0x2a4570 })); strip.position.set(Math.cos(a) * 69, 50, Math.sin(a) * 69); strip.lookAt(0, 50, 0); sc.add(strip); }
+    for (let i = 0; i < 6; i++) { const lamp = new T.Mesh(new T.BoxGeometry(14, 0.3, 1.4), new T.MeshBasicMaterial({ color: 0xdde8ff })); lamp.position.set(-25 + i * 10, 70, 0); sc.add(lamp); }
+    // échafaudages
+    for (const x of [-9, 9]) { const g = new T.Group(); for (const z of [-1, 1]) g.add(box(0.25, 40, 0.25, 'steelRed', 0, 20, z * 1.2)); for (let y = 2; y < 40; y += 3) g.add(box(0.2, 0.2, 2.6, 'steelRed', 0, y, 0)); g.position.set(x, 0, -6); sc.add(g); }
+    const marker = new T.Mesh(new T.TorusGeometry(1, 0.05, 8, 48), new T.MeshBasicMaterial({ color: 0x57c7ff })); marker.rotation.x = Math.PI / 2; marker.visible = false; sc.add(marker);
+    const sel = new T.BoxHelper(undefined, 0x57c7ff); sel.visible = false; sc.add(sel);
+    HG3 = { sc, cam, rocket: null, key, marker, sel, yaw: 0.5, pitch: 0.18, dist: 20, target: new T.Vector3(0, 5, 0), autoFit: true, ray: new T.Raycaster() };
+    GFX.HG3 = HG3;
+  }
+  GFX.hangarSetRocket = function (parts, selIdx, selRad) {
+    if (HG3.rocket) { HG3.sc.remove(HG3.rocket); }
+    if (!parts.length) { HG3.rocket = null; HG3.sel.visible = false; return; }
+    const o = buildVessel(parts, { noFx: true, ghost: true }), gm = o.userData.gm; o.userData.inner.position.y = 0;
+    o.position.y = 0.6 + gm.bot; HG3.sc.add(o); HG3.rocket = o; HG3.gm = gm;
+    if (HG3.autoFit) { HG3.target.set(0, 0.6 + gm.bot / 2, 0); HG3.dist = Math.max(8, gm.bot * 1.35 + gm.wmax * 2.5 + 4); }
+    HG3.key.target = o; HG3.sel.visible = false;
+    if (selIdx >= 0) { for (const m of o.userData.meshes) if (m.userData.idx === selIdx && m.userData.rad === selRad) { HG3.sel.setFromObject(m); HG3.sel.visible = true; break; } }
+  };
+  GFX.hangarOrbit = (dx, dy) => { HG3.yaw -= dx * 0.008; HG3.pitch = clamp(HG3.pitch + dy * 0.006, -0.3, 0.9); };
+  GFX.hangarZoom = f => { HG3.dist = clamp(HG3.dist / f, 3, 200); HG3.autoFit = false; };
+  GFX.hangarPan = dy => { HG3.target.y = clamp(HG3.target.y + dy * HG3.dist * 0.002, 0.5, 80); HG3.autoFit = false; };
+  GFX.hangarMove = function (mx, my, mz) { const k = Math.max(4, HG3.dist), ry = HG3.yaw, rx = Math.cos(ry), rz = -Math.sin(ry), fx = -Math.sin(ry), fz = -Math.cos(ry), t = HG3.target;
+    t.x = clamp(t.x + (rx * mx + fx * mz) * k, -45, 45); t.z = clamp(t.z + (rz * mx + fz * mz) * k, -45, 45); t.y = clamp(t.y + my * k, 0.3, 90); HG3.autoFit = false; };
+  GFX.renderHangar = function () {
+    const c = HG3.cam, d = HG3.dist, tg = HG3.target; c.position.set(tg.x + Math.sin(HG3.yaw) * Math.cos(HG3.pitch) * d, tg.y + Math.sin(HG3.pitch) * d, tg.z + Math.cos(HG3.yaw) * Math.cos(HG3.pitch) * d); c.lookAt(tg);
+    if (HG3.sel.visible && HG3.rocket) HG3.sel.update();
+    R.render(HG3.sc, c);
+  };
+  /* Coordonnées écran des limites de pièces (pour le glisser-déposer). */
+  GFX.hangarBounds = function () {
+    if (!HG3.rocket) return null; const gm = HG3.gm, base = HG3.rocket.position.y, out = [];
+    for (let i = 0; i <= gm.tops.length; i++) { const yy = base - (i < gm.tops.length ? gm.tops[i] : gm.H); const p = GFX.project(HG3.cam, 0, yy, 0); out.push(p.y); }
+    const mid = GFX.project(HG3.cam, 0, base - gm.H / 2, 0); return { ys: out, cx: mid.x, wpx: Math.abs(GFX.project(HG3.cam, gm.wmax / 2, base, 0).x - GFX.project(HG3.cam, -gm.wmax / 2, base, 0).x) };
+  };
+  GFX.hangarMarker = function (i, show) { const m = HG3.marker; if (!show || !HG3.gm) { m.visible = false; return; } const gm = HG3.gm, yy = HG3.rocket ? HG3.rocket.position.y - (i < gm.tops.length ? gm.tops[i] : gm.H) : 0.7; m.visible = true; m.position.y = yy; m.scale.setScalar(Math.max(0.8, gm.wmax * 0.75)); };
+  GFX.hangarPick = function (sx, sy) {
+    if (!HG3.rocket) return null; const r = HG3.ray; r.setFromCamera(new T.Vector2(sx / W * 2 - 1, -(sy / H) * 2 + 1), HG3.cam);
+    const hits = r.intersectObject(HG3.rocket, true); for (const h of hits) { let o = h.object; while (o && o.userData.idx === undefined) o = o.parent; if (o) return { idx: o.userData.idx, rad: o.userData.rad }; } return null;
+  };
+  /* Vignettes de pièces rendues en 3D. */
+  const thumbs = {};
+  GFX.thumb = function (id) {
+    if (thumbs[id]) return thumbs[id]; const d = PARTS[id];
+    const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xdde8ff, 0x303540, 1.1)); const l = new T.DirectionalLight(0xffffff, 1.4); l.position.set(-3, 5, 4); sc.add(l);
+    const o = d.radial ? buildRadialPart(d) : buildStackPart(d); sc.add(o);
+    const bb = new T.Box3().setFromObject(o), ctr = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3()), m = Math.max(sz.x, sz.y, sz.z);
+    const cam = new T.PerspectiveCamera(30, 1, 0.01, 100); cam.position.set(ctr.x + m * 1.3, ctr.y + m * 0.9, ctr.z + m * 2.6); cam.lookAt(ctr);
+    const rt = new T.WebGLRenderTarget(128, 128, { encoding: T.sRGBEncoding }); const prev = R.getRenderTarget(), pc = R.getClearColor(new T.Color()), pa = R.getClearAlpha();
+    R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam);
+    const px = new Uint8Array(128 * 128 * 4); R.readRenderTargetPixels(rt, 0, 0, 128, 128, px); R.setRenderTarget(prev); R.setClearColor(pc, pa); rt.dispose();
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), img = c.createImageData(128, 128);
+    for (let y = 0; y < 128; y++) img.data.set(px.subarray((127 - y) * 512, (128 - y) * 512), y * 512);
+    c.putImageData(img, 0, 0); return thumbs[id] = cv.toDataURL();
+  };
+
+  /* ======================================================================
+     MENU : Terra vue d'orbite
+     ====================================================================== */
+  let MN = null;
+  function initMenu() {
+    const sc = new T.Scene(); sc.background = new T.Color(0x000000);
+    const cam = new T.PerspectiveCamera(40, W / H, 10, 1e10);
+    const sun = new T.DirectionalLight(0xfff3e0, 2.4); sun.position.set(-1, 0.3, 0.6); sc.add(sun); sc.add(new T.AmbientLight(0x303848, 0.4));
+    const terra = makeBody(BODIES.terra); sc.add(terra); terra.userData.atmo.material.uniforms.uSun.value.set(-1, 0.3, 0.6).normalize();
+    const sel = makeBody(BODIES.selene); sel.position.set(-2.6e6, 1.9e6, -6e6); sc.add(sel);
+    const stars = starField(3000, 1e9); stars.material.depthTest = true; sc.add(stars);
+    const sat = buildVessel(mkParts([{ id: 'probe2', rad: [{ id: 'solarL', n: 2 }, { id: 'antHeron', n: 1 }] }, { id: 'tankM' }, { id: 'eSpark' }]), { noFx: true }); sat.scale.setScalar(1); sc.add(sat);
+    MN = { sc, cam, terra, sel, sat, t: 0 };
+  }
+  GFX.renderMenu = function (dt) {
+    MN.t += dt; const R0 = BODIES.terra.R, a = MN.t * 0.02;
+    const camD = R0 * 2.15; MN.cam.position.set(Math.cos(a) * camD * 0.6, R0 * 0.35, Math.sin(a) * camD * 0.4 + camD * 0.7); MN.cam.lookAt(R0 * 0.55, -R0 * 0.25, 0);
+    MN.terra.rotation.y = MN.t * 0.01; if (MN.terra.userData.clouds) MN.terra.userData.clouds.rotation.z = MN.t * 0.004;
+    const sa = MN.t * 0.05; MN.sat.position.set(Math.cos(sa) * R0 * 1.25, Math.sin(sa) * R0 * 0.2, Math.sin(sa) * R0 * 1.25); MN.sat.scale.setScalar(R0 * 0.00002 * 600); MN.sat.rotation.set(sa, sa * 0.7, 0.4);
+    R.render(MN.sc, MN.cam);
+  };
+})();
