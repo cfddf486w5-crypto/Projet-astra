@@ -329,3 +329,16 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 #sasRow .tgb{display:none}
 #sasRow.hasT .tgb{display:block;color:#ff9be6}
 #sasRow.hasT .tgb.on{background:#ff5fd2;color:#2a0020;border-color:#ff5fd2}
+
+/* v18 : marge haute dans l'app Claude, bas du hangar mieux rempli */
+:root.emb{--sat:calc(env(safe-area-inset-top,0px) + 46px)}
+#hBottom{padding-bottom:max(8px,calc(var(--sab) - 12px))}
+#hPal{padding-bottom:6px}
+.pcard{width:98px;padding:8px 4px 7px}
+.pcard img{width:68px;height:68px}
+.pcard .nm{font-size:11px}
+
+/* v19 : hauteur réelle de l'écran en PWA iOS */
+#gl{height:var(--apph,100%)}
+.screen{bottom:auto;height:var(--apph,100%)}
+#sheet,#modal,#mapLabels,#boot{bottom:auto;height:var(--apph,100%)}

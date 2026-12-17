@@ -675,7 +675,7 @@ const GFX = { ready: false };
     GFX.resize(); initFlight(); initMap(); initHangar(); initMenu(); GFX.ready = true;
   };
   GFX.resize = function () {
-    W = innerWidth; H = innerHeight; if (!R) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, G.quality === 'high' ? 2 : 1.25)); R.setSize(W, H, false);
+    [W, H] = appSize(); if (!R) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, G.quality === 'high' ? 2 : 1.25)); R.setSize(W, H, false);
     for (const c of [F && F.cam, MP && MP.cam, HG3 && HG3.cam, MN && MN.cam]) if (c) { c.aspect = W / H; c.updateProjectionMatrix(); }
     if (F) { F.smoke.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; F.fire.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; }
   };

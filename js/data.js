@@ -1,3 +1,12 @@
+/* Taille de l'app : en PWA iOS, la fenêtre peut être plus courte que l'écran (bande vide en bas) : on prend l'écran. */
+function appSize() {
+  let w = innerWidth, h = innerHeight;
+  try { const sc = window.screen; if (navigator.standalone && sc && sc.height) { const land = w > h, a = Math.min(sc.width, sc.height), b = Math.max(sc.width, sc.height), sw = land ? b : a, sh = land ? a : b;
+    if (Math.abs(sw - w) < 3 && sh - h > 12 && sh - h < 160) h = sh; } } catch (e) { }
+  return [w, h];
+}
+function applyAppH() { try { const [, h] = appSize(); document.documentElement.style.setProperty('--apph', h + 'px'); } catch (e) { } }
+applyAppH(); addEventListener('resize', applyAppH); addEventListener('orientationchange', () => setTimeout(applyAppH, 200));
 'use strict';
 /* =====================================================================
    PROGRAMME ASTRA — données : corps célestes, pièces, technologies,

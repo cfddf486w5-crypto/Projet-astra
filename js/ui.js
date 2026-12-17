@@ -181,6 +181,7 @@ function panelOptions() {
    <div class="row"><div class="grow"><b>Liaison radio obligatoire</b><div class="muted" style="font-size:12px">Les sondes sans liaison avec Terra ne répondent plus aux commandes.</div></div>${seg('oComm', [['1', 'Oui'], ['0', 'Non']], G.commReq ? '1' : '0')}</div>
    <div class="row"><div class="grow"><b>Qualité graphique</b><div class="muted" style="font-size:12px">Économie : textures réduites et sans ombres, pour économiser la batterie. Recharge le jeu.</div></div>${seg('oQ', [['high', 'Haute'], ['low', 'Économie']], G.quality)}</div>
    <div class="row"><div class="grow"><b>Son</b></div>${seg('oSnd', [['1', 'Activé'], ['0', 'Coupé']], G.sound ? '1' : '0')}</div>
+   <div class="row"><div class="grow"><b>Marge du haut</b><div class="muted" style="font-size:12px">Descend l'interface sous la zone floue du haut (barre d'état d'iOS 26 ou barre de l'app Claude). Auto : activée dans l'app installée et dans l'app Claude${EMBED || STANDALONE ? ' (c\'est le cas ici)' : ''}.</div></div>${seg('oTop', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']], UIP.topPad || 'auto')}</div>
    <div class="sec">Sauvegarde</div>
    <div class="row"><div class="grow"><b>☁ Nuage (compte Claude)</b><div class="muted" style="font-size:12px" id="oCloudSt">${cloudStatus()}</div></div></div>
    ${CLOUD.db ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button id="oCUp">⬆ Envoyer maintenant</button><button id="oCDown">⬇ Reprendre la partie du nuage</button></div><div class="row"><div class="grow"><b>🗂 Copies de secours</b><div class="muted" style="font-size:12px">5 copies tournantes : une par jour de jeu réel, et une avant chaque remplacement d'une partie plus avancée.</div><div id="oBk" class="muted" style="font-size:12px;margin-top:6px">Lecture…</div></div></div>` : ''}
@@ -193,7 +194,7 @@ function panelOptions() {
   $('#oSave').value = JSON.stringify(G);
   const wire = (id, fn) => $$('#' + id + ' button').forEach(b => b.onclick = () => { fn(b.dataset.v); panelOptions(); });
   wire('oMode', v => { G.mode = v; save(); }); wire('oComm', v => { G.commReq = v === '1'; save(); }); wire('oSnd', v => { G.sound = v === '1'; save(); if (G.sound) Snd.unlock(); else Snd.engine(0); });
-  wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
+  wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
   $('#oCopy').onclick = () => { const t = $('#oSave'); t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Sauvegarde copiée.'), () => toast('Sélectionne le texte et copie-le.')); } catch (e) { toast('Sélectionne le texte et copie-le.'); } };
   $('#oImport').onclick = () => { try { const o = JSON.parse($('#oSave').value); if (o.v !== 2) throw 0; G = Object.assign(defaultState(), migrateTerrain(o)); save(); toast('Partie importée.'); show('center'); } catch (e) { toast('Ce texte n\'est pas une sauvegarde valide.'); } };
   $('#oFile').onclick = () => exportFile(); $('#oOpen').onclick = () => importFile();
@@ -503,6 +504,10 @@ function applyModeUI() {
 /* Interface compacte : les blocs se placent les uns sous les autres selon leur taille réelle. */
 const UIP = (() => { try { return JSON.parse(localStorage.getItem('astra_ui') || '{}'); } catch (e) { return {}; } })();
 function uipSave() { try { localStorage.setItem('astra_ui', JSON.stringify(UIP)); } catch (e) { } }
+/* Dans l'app Claude, une barre floue recouvre le haut de la page : on descend l'interface (réglable dans Options). */
+const EMBED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })(), STANDALONE = !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches);
+function applyInsets() { const m = UIP.topPad || 'auto', on = m === 'on' || (m === 'auto' && (EMBED || STANDALONE)); document.documentElement.classList.toggle('emb', on); if (typeof onResize === 'function') try { onResize(); } catch (e) { } }
+applyInsets();
 function hudLayout() { const t = $('#hudTele'), y0 = t.offsetTop + t.offsetHeight + 5, st = $('#hudStatus'); st.style.top = y0 + 'px';
   $('#hudStages').style.top = (y0 + (st.offsetHeight ? st.offsetHeight + 4 : 0)) + 'px'; $('#sideBtns').style.top = (y0 + 2) + 'px'; $('#heatWrap').style.top = (y0 + st.offsetHeight + 4) + 'px'; }
 $('#hudTele').classList.toggle('full', !!UIP.tele);
@@ -861,7 +866,7 @@ function setLabels(list) {
   for (const [k, el] of LBL) if (!keep.has(k)) { el.remove(); LBL.delete(k); }
 }
 function mapLabels(sel, onVessel) {
-  const t = U().t, L = [], P = (x, y) => GFX.mapProject(x, y), W = innerWidth, H = innerHeight, on = p => p.vis && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40;
+  const t = U().t, L = [], P = (x, y) => GFX.mapProject(x, y), [W, H] = appSize(), on = p => p.vis && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40;
   for (const id of BODY_ORDER) { const b = BODIES[id], a = bodyAbs(b, t), p = P(a.x, a.y); if (!on(p)) continue;
     if (b.parent && b.type === 'moon') { const pa = bodyAbs(BODIES[b.parent], t), pp = P(pa.x, pa.y); if (Math.hypot(pp.x - p.x, pp.y - p.y) < 26) continue; }
     L.push({ key: 'b' + id, x: p.x, y: p.y + 14, text: b.name, cls: 'body' + (sel && sel.target === id ? ' tgt' : ''), tap: () => { GFX.mapFocusOn({ kind: 'body', id }, GFX.mapDefaultDist(id)); } }); }
