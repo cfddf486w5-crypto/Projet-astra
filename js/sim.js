@@ -351,7 +351,14 @@ function physStep(v, dt, isActive) {
   let ax = -g * ux + thr / m * dx, ay = -g * uy + thr / m * dy;
   if (isActive && ctl && RT.rcsOn && (RT.rcs[0] || RT.rcs[1])) { const k = rcsPower(v); if (k > 0 && resTotal(v, 'LF') > 1e-4) { const a2 = Math.min(1.2, k / m), sx = -dy, sy = dx; ax += (dx * RT.rcs[1] + sx * RT.rcs[0]) * a2; ay += (dy * RT.rcs[1] + sy * RT.rcs[0]) * a2; resDraw(v, 'LF', k * 0.0004 * dt); RT.rcsFire = 1; } }
   const sp = Math.hypot(v.vx, v.vy);
-  if (isActive && v.node && v.node.rem && thr > 0) { const k = thr / m * dt; v.node.rem[0] -= k * dx; v.node.rem[1] -= k * dy; checkNodeDone(v); }
+  if (isActive && v.node && v.node.rem && thr > 0) { const n = v.node, k = thr / m * dt;
+    // le Δv restant suit le repère prograde/radial pendant la poussée : une longue poussée ne dévie plus vers le haut ou le bas
+    if (n.pro != null && !v.landed) { const pr = proRad([v.x, v.y, v.vx, v.vy]);
+      if (!n.loc) { const f = Math.hypot(n.rem[0], n.rem[1]) / Math.max(1e-9, Math.hypot(n.vec[0], n.vec[1])); n.loc = [n.pro * f, (n.rad || 0) * f]; }
+      n.loc[0] -= k * (dx * pr.px + dy * pr.py); n.loc[1] -= k * (dx * pr.rx + dy * pr.ry);
+      n.rem = [n.loc[0] * pr.px + n.loc[1] * pr.rx, n.loc[0] * pr.py + n.loc[1] * pr.ry]; n.vec = [n.pro * pr.px + (n.rad || 0) * pr.rx, n.pro * pr.py + (n.rad || 0) * pr.ry]; }
+    else { n.rem[0] -= k * dx; n.rem[1] -= k * dy; }
+    checkNodeDone(v); }
   // parachutes
   const nc = nChutes(v);
   if (nc && v.chute !== 'stowed') {
@@ -595,7 +602,8 @@ function railsAdvance(v, tEnd, active) {
     if (b.parent) h = Math.min(h, Math.max(0.5, 0.5 * (b.soi - r) / Math.max(vr + 0.1 * sp, 1)));
     h = Math.min(h, tEnd - v.t0);
     const s = kepler(v.x, v.y, v.vx, v.vy, h, b.mu); v.x = s[0]; v.y = s[1]; v.vx = s[2]; v.vy = s[3]; v.t0 += h;
-    soiCheck(v, v.t0);
+    // changement de sphère d'influence du vaisseau actif : on rend la main (l'accélération retombe), sinon on peut traverser une lune et s'écraser en une seule image
+    if (soiCheck(v, v.t0) && active) return false;
   }
   return true;
 }

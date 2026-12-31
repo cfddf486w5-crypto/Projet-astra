@@ -180,6 +180,7 @@ function panelOptions() {
    <div class="row"><div class="grow"><b>Mode de jeu</b><div class="muted" style="font-size:12px">Carrière : fonds, science et technologies. Science : pas d'argent. Bac à sable : tout est débloqué.</div></div>${seg('oMode', [['career', 'Carrière'], ['science', 'Science'], ['sandbox', 'Bac à sable']], G.mode)}</div>
    <div class="row"><div class="grow"><b>Liaison radio obligatoire</b><div class="muted" style="font-size:12px">Les sondes sans liaison avec Terra ne répondent plus aux commandes.</div></div>${seg('oComm', [['1', 'Oui'], ['0', 'Non']], G.commReq ? '1' : '0')}</div>
    <div class="row"><div class="grow"><b>Qualité graphique</b><div class="muted" style="font-size:12px">Économie : sans effets ni ombres (batterie). Élevé : halo lumineux, ciel dynamique, eau, forêts. Ultra : plus de détails, anticrénelage fin, reflets d'objectif renforcés (iPhone récent). Recharge le jeu.</div></div>${seg('oQ', [['low', 'Économie'], ['high', 'Élevé'], ['ultra', 'Ultra']], G.quality)}</div>
+   <div class="row"><div class="grow"><b>Images par seconde</b><div class="muted" style="font-size:12px">Auto : 60 en vol et au hangar, 30 dans les menus, la carte et en accélération du temps. Batterie : 30 partout, l'iPhone chauffe et se vide moins vite.</div></div>${seg('oFps', [['auto', 'Auto'], ['30', 'Batterie'], ['60', 'Toujours 60']], UIP.fps || 'auto')}</div>
    <div class="row"><div class="grow"><b>Son</b></div>${seg('oSnd', [['1', 'Activé'], ['0', 'Coupé']], G.sound ? '1' : '0')}</div>
    <div class="row"><div class="grow"><b>Marge du haut</b><div class="muted" style="font-size:12px">Descend l'interface sous la zone floue du haut (barre d'état d'iOS 26 ou barre de l'app Claude). Auto : activée dans l'app installée et dans l'app Claude${EMBED || STANDALONE ? ' (c\'est le cas ici)' : ''}.</div></div>${seg('oTop', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']], UIP.topPad || 'auto')}</div>
    <div class="sec">Sauvegarde</div>
@@ -194,7 +195,7 @@ function panelOptions() {
   $('#oSave').value = JSON.stringify(G);
   const wire = (id, fn) => $$('#' + id + ' button').forEach(b => b.onclick = () => { fn(b.dataset.v); panelOptions(); });
   wire('oMode', v => { G.mode = v; save(); }); wire('oComm', v => { G.commReq = v === '1'; save(); }); wire('oSnd', v => { G.sound = v === '1'; save(); if (G.sound) Snd.unlock(); else Snd.engine(0); });
-  wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
+  wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oFps', v => { UIP.fps = v; uipSave(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
   $('#oCopy').onclick = () => { const t = $('#oSave'); t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Sauvegarde copiée.'), () => toast('Sélectionne le texte et copie-le.')); } catch (e) { toast('Sélectionne le texte et copie-le.'); } };
   $('#oImport').onclick = () => { try { const o = JSON.parse($('#oSave').value); if (o.v !== 2) throw 0; G = Object.assign(defaultState(), migrateTerrain(o)); save(); toast('Partie importée.'); show('center'); } catch (e) { toast('Ce texte n\'est pas une sauvegarde valide.'); } };
   $('#oFile').onclick = () => exportFile(); $('#oOpen').onclick = () => importFile();
@@ -1042,7 +1043,15 @@ addEventListener('resize', () => setTimeout(() => { GFX.resize(); if (screen ===
    BOUCLE PRINCIPALE
    ====================================================================== */
 let lastTs = performance.now();
+/* Économie d'énergie : 30 images/s là où 60 n'apportent rien (menus, carte, suivi, accélération du temps). */
+function fpsTarget() {
+  const m = UIP.fps || 'auto'; if (m === '60') return 60; if (m === '30') return 30;
+  if (screen === 'hangar') return 60;
+  if (screen === 'flight') return RT.map || RT.warp > PHYS_MAX ? 30 : 60;
+  return 30;
+}
 function frame(ts) {
+  if (ts - lastTs < 1000 / fpsTarget() - 4) { requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts;
   try {
     if (screen === 'center' || screen === 'panel') GFX.renderMenu(dt);

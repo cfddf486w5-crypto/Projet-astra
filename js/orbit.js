@@ -7,19 +7,34 @@ function stC(z) { if (z > 1e-6) { const s = Math.sqrt(z); return (1 - Math.cos(s
 function stS(z) { if (z > 1e-6) { const s = Math.sqrt(z); return (s - Math.sin(s)) / (s * s * s); } if (z < -1e-6) { const s = Math.sqrt(-z); return (Math.sinh(s) - s) / (s * s * s); } return 1 / 6 - z / 120 + z * z / 5040; }
 function kepler(x, y, vx, vy, dt, mu) {
   if (dt === 0) return [x, y, vx, vy];
-  const r0 = Math.hypot(x, y), v0sq = vx * vx + vy * vy, vr0 = (x * vx + y * vy) / r0, alpha = 2 / r0 - v0sq / mu, sq = Math.sqrt(mu);
+  const r0 = Math.hypot(x, y), v0sq = vx * vx + vy * vy, vr0 = (x * vx + y * vy) / r0, alpha = 2 / r0 - v0sq / mu, sq = Math.sqrt(mu), k1 = r0 * vr0 / sq, k2 = 1 - alpha * r0;
   if (alpha > 1e-15) { const P = TAU / Math.sqrt(mu * alpha * alpha * alpha); if (Math.abs(dt) > P) dt = dt % P; }
-  let X = alpha > 1e-15 ? sq * alpha * dt : sq * dt / r0;
-  let C = 0.5, Sv = 1 / 6;
-  for (let i = 0; i < 80; i++) {
-    const X2 = X * X, z = alpha * X2; C = stC(z); Sv = stS(z);
-    const F = r0 * vr0 / sq * X2 * C + (1 - alpha * r0) * X2 * X * Sv + r0 * X - sq * dt;
-    const dF = r0 * vr0 / sq * X * (1 - z * Sv) + (1 - alpha * r0) * X2 * C + r0;
-    let d = F / dF; if (!isFinite(d)) break;
-    if (Math.abs(d) > Math.abs(X) * 2 + 1e3) d = Math.sign(d) * (Math.abs(X) + 1e3) * 0.5; // amortissement
-    X -= d; if (Math.abs(d) < 1e-9 * Math.max(1, Math.abs(X))) break;
+  const Fx = (X) => { const X2 = X * X, z = alpha * X2; return k1 * X2 * stC(z) + k2 * X2 * X * stS(z) + r0 * X - sq * dt; };
+  // estimation initiale (Vallado) : pour une hyperbole, X croît comme un logarithme du temps
+  let X;
+  if (alpha > 1e-15) X = sq * alpha * dt;
+  else if (alpha < -1e-15) { const a = 1 / alpha, sg = Math.sign(dt), arg = (-2 * mu * alpha * dt) / (r0 * vr0 + sg * Math.sqrt(-mu * a) * (1 - r0 * alpha)); X = arg > 0 ? sg * Math.sqrt(-a) * Math.log(arg) : sq * dt / r0; }
+  else X = sq * dt / r0;
+  // chemin rapide : Newton seul, accepté seulement s'il converge
+  let ok = false;
+  { let Y = X; for (let i = 0; i < 12; i++) { const Y2 = Y * Y, z = alpha * Y2, C = stC(z), Sv = stS(z), F = k1 * Y2 * C + k2 * Y2 * Y * Sv + r0 * Y - sq * dt, dF = k1 * Y * (1 - z * Sv) + k2 * Y2 * C + r0, d = F / dF;
+      if (!isFinite(d)) break; Y -= d; if (Math.abs(d) < 1e-9 * Math.max(1, Math.abs(Y))) { ok = isFinite(Y); break; } } if (ok) X = Y; }
+  // F(X) est strictement croissante : sinon Newton protégé par un encadrement (ne peut plus diverger)
+  const over = (f, X) => isNaN(f) ? X > 0 : f > 0;
+  let lo = 0, hi = 0;
+  if (ok) { /* déjà convergé */ }
+  else if (dt > 0) { lo = 0; hi = Math.max(X, 1e-6); for (let k = 0; k < 300 && !over(Fx(hi), hi); k++) hi *= 2; }
+  else { hi = 0; lo = Math.min(X, -1e-6); for (let k = 0; k < 300 && over(Fx(lo), lo); k++) lo *= 2; }
+  if (!ok && !(X > lo && X < hi)) X = (lo + hi) / 2;
+  for (let i = 0; i < 100 && !ok; i++) {
+    const X2 = X * X, z = alpha * X2, C = stC(z), Sv = stS(z);
+    const F = k1 * X2 * C + k2 * X2 * X * Sv + r0 * X - sq * dt, dF = k1 * X * (1 - z * Sv) + k2 * X2 * C + r0;
+    if (over(F, X)) hi = X; else lo = X;
+    let Xn = X - F / dF; if (!isFinite(Xn) || Xn <= lo || Xn >= hi) Xn = (lo + hi) / 2;
+    if (Math.abs(Xn - X) < 1e-11 * Math.max(1, Math.abs(X)) || hi - lo < 1e-12 * Math.max(1, Math.abs(X))) { X = Xn; break; }
+    X = Xn;
   }
-  const X2 = X * X, z = alpha * X2; C = stC(z); Sv = stS(z);
+  const X2 = X * X, z = alpha * X2, C = stC(z), Sv = stS(z);
   const f = 1 - X2 / r0 * C, g = dt - X2 * X / sq * Sv;
   const nx = f * x + g * vx, ny = f * y + g * vy, r = Math.hypot(nx, ny);
   const fd = sq / (r * r0) * (z * X * Sv - X), gd = 1 - X2 / r * C;

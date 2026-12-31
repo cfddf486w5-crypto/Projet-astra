@@ -503,6 +503,7 @@ const GFX = { ready: false };
     root.userData = { inner, gm, meshes, engines, chutes, key: opts.key };
     if (!opts.noFx) for (const e of engines) { const f = makeFlame(e.d, e.nozzle); f.visible = false; e.obj.add(f); if (e.radial) f.position.x = e.nozzle.x || 0; e.flame = f; }
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    for (const e of engines) if (e.flame) e.flame.traverse(o => { o.castShadow = false; o.receiveShadow = false; }); // le panache ne fait pas d'ombre
     return root;
   }
   GFX.buildVessel = buildVessel;
@@ -527,19 +528,50 @@ const GFX = { ready: false };
     vertexShader: LOG_V + 'varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
     fragmentShader: LOG_F + 'uniform float uT,uA,uDia; uniform vec3 uC1,uC2; varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main(){ float v=vUv.y; float n=0.82+0.1*sin(uT*40.0+v*25.0)+0.08*sin(uT*67.0-v*41.0+vUv.x*18.0); float rim=abs(dot(normalize(vN),normalize(-vP))); float a=pow(v,1.6)*uA*n*(0.35+0.65*smoothstep(0.0,0.55,rim)); float dia=uDia*pow(max(0.0,sin((1.0-v)*28.0)),10.0)*smoothstep(0.2,0.6,v); vec3 c=mix(uC2,uC1,pow(v,2.0)); c=mix(c,vec3(1.0,0.92,0.85),dia); a+=dia*0.7*uA; gl_FragColor=vec4(c*a,a);\n#include <logdepthbuf_fragment>\n}'
   });
+  /* Panache moteur v22 : volume doux (bords estompés selon l'angle de vue), profil qui se dilate dans le vide,
+     cœur blanc à la tuyère, diamants de choc sur l'axe en atmosphère, turbulence qui défile, halo à la sortie. */
+  const plumeMat = () => new T.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uL: { value: 1 }, uR: { value: 1 }, uSp: { value: 1.2 }, uCl: { value: 0.7 }, uFa: { value: 2.6 }, uDia: { value: 0 }, uDs: { value: 0.1 },
+      uH: { value: new T.Color(1, 0.95, 0.85) }, uM: { value: new T.Color(1, 0.62, 0.25) }, uC: { value: new T.Color(0.9, 0.3, 0.08) } },
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: LOG_V + 'uniform float uT,uL,uR,uSp,uCl; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=clamp(-position.y,0.0,1.0); vS=s; vA=atan(position.z,position.x);' +
+      'float prof=mix(1.0,uSp,pow(s,0.55))*(1.0-0.88*smoothstep(uCl,1.0,s)); prof*=1.0+0.04*sin(uT*31.0+s*19.0)*s; vec3 p=vec3(position.x*uR*prof,-s*uL,position.z*uR*prof);' +
+      'float dr=uR*(uSp-1.0)*0.55*pow(max(s,1e-3),-0.45)/uL; vec3 n=normalize(vec3(normal.x,dr,normal.z)); vN=normalize(normalMatrix*n); vec4 mv=modelViewMatrix*vec4(p,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: LOG_F + 'uniform float uT,uA,uFa,uDia,uDs; uniform vec3 uH,uM,uC; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=vS; float f=abs(dot(normalize(vN),normalize(-vP)));' +
+      'float th=pow(f,1.7); float tu=0.78+0.13*sin(s*34.0-uT*55.0+sin(vA*3.0+uT*7.0)*1.6)+0.09*sin(s*71.0-uT*90.0+vA*5.0);' +
+      'vec3 c=mix(uH,uM,smoothstep(0.0,0.3,s)); c=mix(c,uC,smoothstep(0.3,0.85,s)); float I=th*exp(-s*uFa)*tu*smoothstep(1.0,0.75,s)*smoothstep(0.0,0.03,s);' +
+      'float core=exp(-s*14.0)*pow(f,3.0)*1.6; float ph=fract(s/uDs); float dia=uDia*exp(-pow((ph-0.5)/0.13,2.0))*pow(f,7.0)*smoothstep(0.03,0.09,s)*(1.0-smoothstep(0.28,0.5,s));' +
+      'vec3 col=c*I+uH*core+vec3(1.0,0.86,0.7)*dia*1.3; gl_FragColor=vec4(col*uA*0.6,1.0);\n#include <logdepthbuf_fragment>\n}'
+  });
+  let _glowTex = null;
+  function glowTex() { if (_glowTex) return _glowTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.45)'); g.addColorStop(0.6, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    _glowTex = new T.CanvasTexture(c); return _glowTex; }
+  const PLUME_COL = { lf: [[1, 0.95, 0.85], [1, 0.6, 0.24], [0.85, 0.28, 0.07]], sf: [[1, 0.88, 0.66], [1, 0.64, 0.28], [0.95, 0.38, 0.12]], lh: [[0.86, 0.9, 1], [0.6, 0.68, 1], [0.5, 0.35, 0.9]],
+    nuke: [[0.85, 0.92, 1], [0.45, 0.7, 1], [0.25, 0.45, 1]], ion: [[0.8, 0.92, 1], [0.4, 0.62, 1], [0.2, 0.35, 1]] };
   function makeFlame(d, nz) {
-    const g = new T.Group(), r = nz ? nz.r : d.w / 2;
-    const outer = new T.Mesh(new T.ConeGeometry(r * 0.95, 1, 20, 1, true), flameMat()); outer.rotation.x = Math.PI; outer.position.y = -0.5;
-    const core = new T.Mesh(new T.ConeGeometry(r * 0.5, 0.55, 16, 1, true), flameMat()); core.rotation.x = Math.PI; core.position.y = -0.275; core.material.uniforms.uC2.value.set(1, 0.85, 0.5);
-    const sub = new T.Group(); sub.add(outer); sub.add(core); g.add(sub); g.position.y = nz ? nz.y : -d.h / 2; g.userData = { sub, outer, core, r, len: d.w * 3 };
-    if (d.nuke) { outer.material.uniforms.uC2.value.set(0.3, 0.6, 1); core.material.uniforms.uC1.value.set(0.8, 0.9, 1); }
-    if (d.ion) { outer.material.uniforms.uC2.value.set(0.15, 0.35, 1); outer.material.uniforms.uC1.value.set(0.5, 0.75, 1); core.material.uniforms.uC2.value.set(0.3, 0.6, 1); core.material.uniforms.uC1.value.set(0.85, 0.95, 1); g.userData.len = d.w * 6; }
+    const g = new T.Group(), r = nz ? nz.r : d.w / 2, kind = d.ion ? 'ion' : d.nuke ? 'nuke' : d.r && d.r.SF ? 'sf' : d.prop === 'LH' ? 'lh' : 'lf';
+    const geo = new T.CylinderGeometry(1, 1, 1, 28, 48, true); geo.translate(0, -0.5, 0);
+    const m = new T.Mesh(geo, plumeMat()); m.frustumCulled = false; m.renderOrder = 5; const u = m.material.uniforms, C = PLUME_COL[kind];
+    u.uH.value.setRGB(...C[0]); u.uM.value.setRGB(...C[1]); u.uC.value.setRGB(...C[2]); u.uR.value = r * 0.92;
+    const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex(), color: new T.Color(...C[0]).lerp(new T.Color(...C[1]), 0.35), blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
+    glow.scale.setScalar(r * 3.2); glow.position.y = -r * 0.25; glow.renderOrder = 6;
+    g.add(m); g.add(glow); g.position.y = nz ? nz.y : -d.h / 2;
+    g.userData = { m, glow, r, kind, len: kind === 'ion' ? d.w * 7 : kind === 'sf' ? d.w * 5.5 : d.w * 3.6 };
     return g;
   }
   function updateFlame(f, thr, pf, t) {
-    const u = f.userData, L = u.len * (0.6 + 1.6 * thr) * (1 + (1 - pf) * 1.2), wid = 1 + (1 - pf) * 1.6;
-    u.sub.scale.set(wid, L, wid); u.outer.material.uniforms.uT.value = t; u.core.material.uniforms.uT.value = t + 1.3;
-    u.outer.material.uniforms.uA.value = 0.55 + 0.45 * thr; u.core.material.uniforms.uA.value = 0.9; u.core.material.uniforms.uDia.value = QL() > 0 ? clamp(pf, 0, 1) * thr : 0;
+    const U2 = f.userData, u = U2.m.material.uniforms, k = U2.kind, p = clamp(pf, 0, 1), vac = 1 - p;
+    if (k === 'ion') { u.uL.value = U2.len; u.uSp.value = 1.6; u.uCl.value = 0.6; u.uFa.value = 2.2; u.uA.value = 0.55 + 0.25 * thr; u.uDia.value = 0; }
+    else {
+      u.uL.value = U2.len * (0.55 + 0.9 * thr) * (1 + vac * 1.6);
+      u.uSp.value = 1.08 + vac * vac * 2.6;                // le panache s'ouvre en altitude
+      u.uCl.value = 0.55 + vac * 0.25; u.uFa.value = 2.0 + p * 1.2;
+      u.uA.value = (0.4 + 0.6 * thr) * (0.5 + 0.5 * p) * (k === 'sf' ? 0.9 : k === 'lh' ? 0.75 : 1) * (0.97 + 0.03 * Math.sin(t * 47));
+      u.uDia.value = QL() > 0 && k !== 'sf' ? clamp((p - 0.15) * 1.6, 0, 1) * thr : 0; u.uDs.value = 0.085 + vac * 0.05;
+    }
+    u.uT.value = t + U2.r;
+    U2.glow.material.opacity = (0.35 + 0.55 * thr) * (k === 'lh' ? 0.6 : k === 'sf' ? 0.55 : 1); U2.glow.scale.setScalar(U2.r * (2.6 + 1.2 * thr + vac * 1.4));
   }
   /* Astronaute */
   /* Astronaute 3D articulé (hanches, genoux, épaules, coudes) : pieds à y = 0, regarde vers +z. */
@@ -1168,7 +1200,7 @@ const GFX = { ready: false };
       const s = stateAt(v, U().t), bx = s[0] - dx * gm.comB, by = s[1] - dy * gm.comB, n = rho > 0.02 ? Math.ceil(2 * Math.min(on.length, 3)) : 1;
       for (let i = 0; i < n; i++) { const sp = 30 + Math.random() * 30, spread = gm.wmax * 0.4;
         if (rho > 0.02) emit(F.smoke, { x: bx - dx * 2 + (Math.random() - 0.5) * spread, y: by - dy * 2 + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.2 - dx * sp + (Math.random() - 0.5) * 6, vy: s[3] * 0.2 - dy * sp + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 4 + Math.random() * 3, max: 7, s: gm.wmax * 2.2, r: 0.92 * (F.smokeL || 1), g: 0.9 * (F.smokeL || 1), b: 0.88 * (F.smokeL || 1), a: 0.55, drag: 0.9, fade: true, grow: 4 });
-        else emit(F.fire, { x: bx - dx * 1.5, y: by - dy * 1.5, z: 0, vx: s[2] - dx * 120, vy: s[3] - dy * 120, vz: (Math.random() - 0.5) * 20, life: 0.25, max: 0.25, s: gm.wmax * 0.8, r: 1, g: 0.7, b: 0.4, a: 0.5, drag: 0, fade: true }); } }
+ } }
     if (RT.flux > 0.02 && act.kind === 'ship') { const sp = Math.hypot(act.vx, act.vy) || 1; for (let i = 0; i < 3; i++) emit(F.fire, { x: act.x + act.vx / sp * 2, y: act.y + act.vy / sp * 2, z: (Math.random() - 0.5) * 2, vx: act.vx * 0.7 + (Math.random() - 0.5) * 30, vy: act.vy * 0.7 + (Math.random() - 0.5) * 30, vz: (Math.random() - 0.5) * 30, life: 0.5, max: 0.5, s: 1.5, r: 1, g: 0.6, b: 0.3, a: 0.9, drag: 3, fade: true }); }
   }
 
