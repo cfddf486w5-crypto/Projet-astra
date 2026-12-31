@@ -871,7 +871,8 @@ const GFX = { ready: false };
     const m = b.type === 'star' ? starMat(b) : new T.MeshStandardMaterial({ map: planetTexture(b), roughness: b.id === 'terra' ? 0.75 : 0.95, metalness: 0 });
     const s = new T.Mesh(geo, m); s.rotation.x = Math.PI / 2; if (b.type !== 'star' && b.type !== 'gas') planetDetail(s, m, b); const rr = b.R + (b.sea ? 0 : (TERR[b.id + 'Base'] || 0) * 0.7 - 250); s.scale.setScalar(rr); s.userData.rr = rr; g.add(s);
     let clouds = null, atmo = null;
-    if (b.id === 'terra') { clouds = new T.Mesh(new T.SphereGeometry(1, 128, 64), new T.MeshStandardMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, roughness: 1 })); clouds.rotation.x = Math.PI / 2; clouds.scale.setScalar(b.R + 4500); g.add(clouds); }
+    if (b.id === 'terra') { clouds = new T.Mesh(new T.SphereGeometry(1, 128, 64), new T.MeshStandardMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, roughness: 1 })); clouds.rotation.x = Math.PI / 2; clouds.scale.setScalar(b.R + 4500); g.add(clouds);
+      const csh = new T.Mesh(new T.SphereGeometry(1, 96, 48), new T.MeshBasicMaterial({ color: 0x000000, map: cloudTexture(), transparent: true, opacity: 0.32, depthWrite: false })); csh.rotation.x = Math.PI / 2; csh.scale.setScalar(b.R + 700); csh.renderOrder = -1; g.add(csh); clouds.userData.shadow = csh; }
     if (b.atmo || b.type === 'gas') { atmo = new T.Mesh(new T.SphereGeometry(1, 64, 32), atmoMat(b.id === 'terra' ? [90, 160, 255] : b.col)); atmo.scale.setScalar(b.R + b.atmo * 1.25); g.add(atmo); }
     if (b.rings) g.add(makeRings(b));
     if (b.lava) { m.emissive = new T.Color(0xff5a1e); m.emissiveMap = lavaGlowTexture(b); m.emissiveIntensity = 1.4; }
@@ -1200,12 +1201,15 @@ const GFX = { ready: false };
       if (green) pm.bumpScale = 0.09; pm.userData.uVar = green ? 1.4 : b.id === 'glacia' || b.id === 'nevee' || b.id === 'eolys' ? 0.25 : 0.55; }
   }
   /* Rochers dispersés autour du vaisseau (décor 3D, ancrés au sol : ils ne bougent pas quand on se déplace). */
-  const ROCKN = 420;
+  const ROCKN = 640;
   function makeRocks() {
     const g = new T.IcosahedronGeometry(1, QL() > 0 ? 1 : 0), m = new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
     if (QL() > 0) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + 0.5 * fbm(x * 1.7 + 3, y * 1.7, z * 1.7, 5, 3); p.setXYZ(i, x * k, y * k * 0.85, z * k); } g.computeVertexNormals(); m.bumpMap = groundTex(); m.bumpScale = 0.4; }
-    const r = new T.InstancedMesh(g, m, ROCKN); r.instanceMatrix.setUsage(T.DynamicDrawUsage); r.setColorAt(0, new T.Color(1, 1, 1)); r.count = 0; r.castShadow = true; r.receiveShadow = true; r.frustumCulled = false; F_ROCKS = r; return r; }
-  let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, nevee: 0.5, nyx: 0.9, erebe: 1, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.22, thalassa: 0.2 };
+    const r = new T.InstancedMesh(g, m, ROCKN); r.instanceMatrix.setUsage(T.DynamicDrawUsage); r.setColorAt(0, new T.Color(1, 1, 1)); r.count = 0; r.castShadow = true; r.receiveShadow = true; r.frustumCulled = false; F_ROCKS = r;
+    // cratères (astres sans atmosphère) : cuvette et rebord surélevé, instanciés
+    const cp = []; for (let i = 0; i <= 14; i++) { const x = i / 14 * 1.35, y = x < 1 ? -0.22 * (1 - x * x) + 0.1 * x ** 6 : 0.1 * Math.exp(-(((x - 1) / 0.16) ** 2)) - 0.01; cp.push(new T.Vector2(Math.max(0.0001, x), y)); }
+    const cg = new T.LatheGeometry(cp, QL() > 0 ? 28 : 16); const cm = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ roughness: 1, metalness: 0, side: T.DoubleSide }), 90); cm.instanceMatrix.setUsage(T.DynamicDrawUsage); cm.setColorAt(0, new T.Color(1, 1, 1)); cm.count = 0; cm.receiveShadow = true; cm.frustumCulled = false; r.add(cm); r.userData.cr = cm; return r; }
+  let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, nevee: 0.5, nyx: 0.9, erebe: 1, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.3, thalassa: 0.25 };
   const _m4 = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _v = new T.Vector3(), _s = new T.Vector3(), _c = new T.Color();
   function rebuildRocks(b, thC) {
     const R = F_ROCKS, lp = F.lastPatch, dens = ROCKD[b.id] || 0; R.count = 0; F.rockAt = { body: b.id, th: thC };
@@ -1226,7 +1230,14 @@ const GFX = { ready: false };
         _m4.compose(_v, _q, _s); R.setMatrixAt(n, _m4);
         const c = surfColor(b, h, thash(id + 11 + u, s), lat), dk = 0.55 + 0.25 * thash(id + 12 + u, s);
         _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); R.setColorAt(n, _c); n++; } }
-    R.count = n; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; plantTrees(b, thC); }
+    R.count = n; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; plantTrees(b, thC);
+    const C = R.userData.cr; if (C) { let m = 0; if (!b.atmo && b.type !== 'gas') { const cs = 150, CW = 7, cj = Math.round(thC * b.R / cs);
+      for (let a = -CW; a <= CW && m < 90; a++) for (let j = -CW; j <= CW && m < 90; j++) { const id = (cj + a) * 733 + j * 197 + 17, h0 = thash(id, s + 9); if (h0 > 0.42) continue;
+        const th = ((cj + a) + thash(id + 1, s)) * cs / b.R, lat = (j + thash(id + 2, s) - 0.5) * cs / b.R; if (Math.abs(lat) * b.R < 30 && Math.abs(angDiff(th, thC)) * b.R < 30) continue;
+        const z = thash(id + 3, s), rad = 4 + 34 * z * z, h = terrain3(b, th, lat), rr = b.R + h + 0.05, cl = Math.cos(lat), up = new T.Vector3(cl * Math.cos(th), cl * Math.sin(th), Math.sin(lat));
+        _v.set(rr * cl * Math.cos(th) - lp.ox, rr * cl * Math.sin(th) - lp.oy, rr * Math.sin(lat)); _q.setFromUnitVectors(new T.Vector3(0, 1, 0), up); _s.set(rad, rad * (0.8 + 0.4 * thash(id + 4, s)), rad); _m4.compose(_v, _q, _s); C.setMatrixAt(m, _m4);
+        const c = surfColor(b, h, thash(id + 5, s), lat), dk = 0.8 + 0.15 * thash(id + 6, s); _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); C.setColorAt(m, _c); m++; } }
+      C.count = m; C.instanceMatrix.needsUpdate = true; if (C.instanceColor) C.instanceColor.needsUpdate = true; } }
   /* Forêts procédurales sur Terra (troncs + feuillages instanciés). */
   let TREES = null;
   function mergeGeo(list) { const P = [], Nn = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); P.push(...g.attributes.position.array); Nn.push(...g.attributes.normal.array); }
@@ -1344,7 +1355,7 @@ const GFX = { ready: false };
     const SY = b.sys; for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id]; if (bb.sys !== SY) { g.visible = false; continue; } const p = bodyAbs(bb, t), q3 = inP(p.x - shipAbs.x, p.y - shipAbs.y, -(shipAbs.z || 0)), dx = q3[0], dy = q3[1], d = Math.hypot(dx, dy, q3[2]);
       const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === SY; if (!g.visible) continue; g.position.set(dx, dy, q3[2]); g.quaternion.copy(F._plQ);
       if (g.userData.atmo) { const us = inP(sy0.x - p.x, sy0.y - p.y, 0); g.userData.atmo.visible = d > bb.R + bb.atmo * 0.9; g.userData.atmo.material.uniforms.uSun.value.set(us[0], us[1], us[2]).normalize(); }
-      if (g.userData.clouds) g.userData.clouds.rotation.z = F.t * 0.0004; }
+      if (g.userData.clouds) { g.userData.clouds.rotation.z = F.t * 0.0004; const sh = g.userData.clouds.userData.shadow; if (sh) { sh.rotation.z = F.t * 0.0004 + 0.004; sh.visible = d > bb.R + 25000; } } }
     F.sun.position.copy(sunDir).multiplyScalar(200); F.sun.target.position.set(0, 0, 0);
     const lit = sunFactor(act) > 0; F.sun.intensity = lit ? 2.6 : 0.0;
     // ciel

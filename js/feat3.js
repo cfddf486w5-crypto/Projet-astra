@@ -144,6 +144,8 @@
     for (let i = 0; i < (M.atelier || 0); i++) { const d = mk(new THREE.BoxGeometry(10, 5, 8), 0x8a95a5); place(d, 2.5); }
     for (let i = 0; i < (M.labo || 0); i++) { const d = mk(new THREE.CylinderGeometry(4, 4, 6, 16), 0xf0f2f5, 0x5ab0ff); d.material.emissiveIntensity = 0.25; place(d, 3); }
     for (let i = 0; i < Math.min(30, c.pop || 0); i++) { const d = mk(new THREE.BoxGeometry(3, 2.6, 3), 0xd8c9b0, 0xffd27a); d.material.emissiveIntensity = 0.35; place(d, 1.3); }
+    for (let i = 0; i < 6 + Math.min(10, n); i++) { const a = i * 1.1 + seed, d = 26 + (i % 4) * 16, post = mk(new THREE.CylinderGeometry(0.2, 0.25, 6, 6), 0x5a6270); post.position.set(Math.cos(a) * d, 3, Math.sin(a) * d); g.add(post); const bulb = mk(new THREE.SphereGeometry(0.55, 8, 6), 0xfff2d0, 0xffd08a); bulb.position.set(post.position.x, 6.2, post.position.z); g.add(bulb); }
+    g.traverse(o => { if (o.material && o.material.emissiveIntensity) o.material.userData.e0 = o.material.emissiveIntensity; });
     const lamp = new THREE.PointLight(0xffd9a0, 1.2, 120, 2); lamp.position.y = 12; g.add(lamp); g.userData.lamp = lamp; return g; }
   function colony3DTick() { if (!sceneOK()) return; const a = activeV(), keep = {};
     if (a && inFlight() && G.col) for (const id in G.col) { const b = vById(+id); if (!b || b.dead || !b.landed || b.body !== a.body) continue; const c = G.col[id], key = JSON.stringify(c.mods) + '|' + Math.min(30, c.pop || 0);
@@ -151,7 +153,7 @@
       let s = [b.x, b.y, 0, 0], dz = 0; if (b.pl !== a.pl && typeof rebase === 'function') { const rb = rebase(s, b.pl, a.pl); s = rb.s; dz = rb.z; } const dx = s[0] - a.x, dy = s[1] - a.y;
       if (Math.hypot(dx, dy) > 40000) { e.g.visible = false; keep[id] = 1; continue; } const th = Math.atan2(b.y, b.x), sr = surfaceAt(BODIES[b.body], th, b.pl).r;
       e.g.position.set(Math.cos(th) * sr - a.x, Math.sin(th) * sr - a.y, dz); e.g.rotation.set(0, 0, th - Math.PI / 2); e.g.position.x += Math.cos(th + Math.PI / 2) * 40; e.g.position.y += Math.sin(th + Math.PI / 2) * 40; e.g.visible = true;
-      e.g.userData.lamp.intensity = sunFactor(b) > 0 ? 0.2 : 1.4; keep[id] = 1; }
+      const night = !(sunFactor(b) > 0); e.g.userData.lamp.intensity = night ? 1.8 : 0.2; if (e.night !== night) { e.night = night; e.g.traverse(o => { const m = o.material; if (m && m.userData.e0) m.emissiveIntensity = m.userData.e0 * (night ? 2.6 : 0.45); }); } keep[id] = 1; }
     for (const id in COLG) if (!keep[id]) { GFX.F.sc.remove(COLG[id].g); delete COLG[id]; } }
 
   /* ================= D2. Fabrication ================= */
