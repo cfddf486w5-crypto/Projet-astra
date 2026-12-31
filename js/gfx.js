@@ -1131,10 +1131,13 @@ const GFX = { ready: false };
     F.t += dt; F.dt = dt; const t = U().t, b = BODIES[act.body], shipAbs = vAbs(act, t), bAbs = bodyAbs(b, t);
     const r = Math.hypot(act.x, act.y), ux = act.x / r, uy = act.y / r, alt = r - b.R, agl = act.kind === 'flag' ? 0 : aglOf(act);
     // corps célestes
-    const sunDir = new T.Vector3(-shipAbs.x, -shipAbs.y, 0).normalize();
-    const SY = b.sys; for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id]; if (bb.sys !== SY) { g.visible = false; continue; } const p = bodyAbs(bb, t); const dx = p.x - shipAbs.x, dy = p.y - shipAbs.y, d = Math.hypot(dx, dy);
-      const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === SY; if (!g.visible) continue; g.position.set(dx, dy, 0);
-      if (g.userData.atmo) { g.userData.atmo.visible = d > bb.R + bb.atmo * 0.9; g.userData.atmo.material.uniforms.uSun.value.copy(new T.Vector3(-p.x, -p.y, 0).normalize()); }
+    // la scène de vol est tracée dans le PLAN ORBITAL du vaisseau (orbites inclinées) : on y projette le reste du système
+    const PL = act.pl || null, inP = (X, Y, Z) => from3(PL, X, Y, Z), sy0 = bodyAbs(BODIES[b.sys], t), sd = inP(sy0.x - shipAbs.x, sy0.y - shipAbs.y, -(shipAbs.z || 0));
+    const sunDir = new T.Vector3(sd[0], sd[1], sd[2]).normalize();
+    if (F._plKey !== String(PL)) { F._plKey = String(PL); const M = plM(PL); F._plQ = new T.Quaternion(); if (M) F._plQ.setFromRotationMatrix(new T.Matrix4().set(M[0], M[3], M[6], 0, M[1], M[4], M[7], 0, M[2], M[5], M[8], 0, 0, 0, 0, 1)); }
+    const SY = b.sys; for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id]; if (bb.sys !== SY) { g.visible = false; continue; } const p = bodyAbs(bb, t), q3 = inP(p.x - shipAbs.x, p.y - shipAbs.y, -(shipAbs.z || 0)), dx = q3[0], dy = q3[1], d = Math.hypot(dx, dy, q3[2]);
+      const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === SY; if (!g.visible) continue; g.position.set(dx, dy, q3[2]); g.quaternion.copy(F._plQ);
+      if (g.userData.atmo) { const us = inP(sy0.x - p.x, sy0.y - p.y, 0); g.userData.atmo.visible = d > bb.R + bb.atmo * 0.9; g.userData.atmo.material.uniforms.uSun.value.set(us[0], us[1], us[2]).normalize(); }
       if (g.userData.clouds) g.userData.clouds.rotation.z = F.t * 0.0004; }
     F.sun.position.copy(sunDir).multiplyScalar(200); F.sun.target.position.set(0, 0, 0);
     const lit = sunFactor(act) > 0; F.sun.intensity = lit ? 2.6 : 0.0;
@@ -1164,8 +1167,8 @@ const GFX = { ready: false };
     // vaisseaux chargés
     const seen = new Set(), L = loadedSet(act); let totalThr = 0;
     for (const v of U().vessels) {
-      if (v.dead || v.body !== act.body) continue; const s = stateAt(v, t), dx = s[0] - act.x, dy = s[1] - act.y; if (Math.hypot(dx, dy) > 30000) continue;
-      const e = getVMesh(v), o = e.obj; seen.add(v.id); o.visible = true; o.position.set(dx, dy, 0); o.rotation.set(0, 0, v.a - Math.PI / 2);
+      if (v.dead || v.body !== act.body) continue; let s = stateAt(v, t), dz = 0; if (v.pl !== act.pl) { const rb = rebase(s, v.pl, act.pl); s = rb.s; dz = rb.z; } const dx = s[0] - act.x, dy = s[1] - act.y; if (Math.hypot(dx, dy, dz) > 30000) continue;
+      const e = getVMesh(v), o = e.obj; seen.add(v.id); o.visible = true; o.position.set(dx, dy, dz); o.rotation.set(v.na || 0, 0, v.a - Math.PI / 2, 'ZXY');
       if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && depOn(v) && (!vb.atmo || altOf(v) > vb.atmo); GFX.animDeploy(o, v, dt); o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
         for (const en of o.userData.engines) { const isOn = on.includes(en.inst) && (!act.dead || v !== act); en.flame.visible = isOn && (RT.warp <= PHYS_MAX || RT.elecFast) && !en.d.sail; if (isOn) { const tf = PARTS[en.inst.id].r.SF ? 1 : v.throttle; updateFlame(en.flame, tf, v === act ? RT.pf : 1, F.t); totalThr += tf; } }
         if (v === act && act.dead) o.visible = false;
@@ -1281,7 +1284,7 @@ const GFX = { ready: false };
     for (const l of MP.lines) { MP.sc.remove(l); l.geometry.dispose(); } MP.lines = [];
     const rad = Math.max(MP.dist * 0.0022, 1e-4); MP.pathR = rad;
     for (const s of MP.pathData || []) { if (s.pts.length < 2) continue; const pts = [];
-      for (let i = 0; i < s.pts.length; i++) { const q = s.pts[i]; if (i && Math.hypot(q[0] - s.pts[i - 1][0], q[1] - s.pts[i - 1][1]) < 1) continue; pts.push(new T.Vector3(q[0] * KM, q[1] * KM, 0)); }
+      for (let i = 0; i < s.pts.length; i++) { const q = s.pts[i]; if (i && Math.hypot(q[0] - s.pts[i - 1][0], q[1] - s.pts[i - 1][1]) < 1) continue; pts.push(new T.Vector3(q[0] * KM, q[1] * KM, (q[2] || 0) * KM)); }
       if (pts.length < 2) continue;
       const curve = new T.CatmullRomCurve3(pts, false, 'centripetal'), geo = new T.TubeGeometry(curve, Math.min(400, pts.length * 2), rad, 5, false);
       const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.95 })); m.userData = { anchor: s.anchor }; m.frustumCulled = false; MP.sc.add(m); MP.lines.push(m); }
@@ -1302,12 +1305,12 @@ const GFX = { ready: false };
     for (const l of MP.lines) { const a = l.userData.anchor, p = a.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[a.body], a.t != null ? a.t : t); l.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0); }
     if (MP.comm) MP.comm.position.set(-fp.x * KM, -fp.y * KM, 0); if (MP.net) MP.net.position.set(-fp.x * KM, -fp.y * KM, 0);
     MP.sun.position.set(-fp.x * KM, -fp.y * KM, 0);
-    if (nodeAbs) { MP.node.visible = true; MP.node.position.set((nodeAbs.x - fp.x) * KM, (nodeAbs.y - fp.y) * KM, 0); MP.node.scale.setScalar(MP.dist * 0.007); } else MP.node.visible = false;
+    if (nodeAbs) { MP.node.visible = true; MP.node.position.set((nodeAbs.x - fp.x) * KM, (nodeAbs.y - fp.y) * KM, (nodeAbs.z || 0) * KM); MP.node.scale.setScalar(MP.dist * 0.007); } else MP.node.visible = false;
     const d = MP.dist; MP.cam.position.set(Math.cos(MP.el) * Math.cos(MP.az) * d, Math.cos(MP.el) * Math.sin(MP.az) * d, Math.sin(MP.el) * d); MP.cam.up.set(0, 0, 1); MP.cam.lookAt(0, 0, 0);
     MP.cam.near = d * 0.001; MP.cam.far = d * 1e5 + 1e10; MP.cam.updateProjectionMatrix(); MP.stars.position.copy(MP.cam.position);
     R.autoClear = false; R.clear(); R.render(MP.bg, MP.cam); R.clearDepth(); R.render(MP.sc, MP.cam); R.autoClear = true;
   };
-  GFX.mapProject = function (ax, ay) { const fp = GFX.mapFocusPos(); return GFX.project(MP.cam, (ax - fp.x) * KM, (ay - fp.y) * KM, 0); };
+  GFX.mapProject = function (ax, ay, az) { const fp = GFX.mapFocusPos(); return GFX.project(MP.cam, (ax - fp.x) * KM, (ay - fp.y) * KM, (az || 0) * KM); };
 
   /* ======================================================================
      HANGAR

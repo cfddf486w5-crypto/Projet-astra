@@ -56,7 +56,7 @@ function releaseAst(v) {
   if (i === 0) { pa = [top[0] - dx * A.h / 2, top[1] - dy * A.h / 2]; pr = [top[0] - dx * (A.h + gR.comT), top[1] - dy * (A.h + gR.comT)]; sg = 1; }
   else { pr = [top[0] - dx * gR.comT, top[1] - dy * gR.comT]; pa = [top[0] - dx * (gR.H + A.h / 2), top[1] - dy * (gR.H + A.h / 2)]; sg = -1; }
   v.parts = rest; v.x = pr[0]; v.y = pr[1]; v.vx -= dx * 0.2 * sg; v.vy -= dy * 0.2 * sg;
-  const o = newVessel({ name: A.astName || astName(), body: v.body, x: pa[0], y: pa[1], vx: v.vx + dx * 0.4 * sg, vy: v.vy + dy * 0.4 * sg, a: v.a, parts: [A], flew: true, t0: U().t, astZone: A.astZone || 'moved' });
+  const o = newVessel({ pl: v.pl, name: A.astName || astName(), body: v.body, x: pa[0], y: pa[1], vx: v.vx + dx * 0.4 * sg, vy: v.vy + dy * 0.4 * sg, a: v.a, parts: [A], flew: true, t0: U().t, astZone: A.astZone || 'moved' });
   v.noDock = o.noDock = U().t + 5; note('🪨 Astéroïde lâché.'); return o;
 }
 /* Minage : voir industry.js (mineStep). */

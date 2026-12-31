@@ -519,7 +519,8 @@ function updateHud() {
   const v = activeV(); if (!v) return; const b = BODIES[v.body], r = Math.hypot(v.x, v.y), alt = r - b.R, agl = aglOf(v), sp = Math.hypot(v.vx, v.vy), vv = (v.x * v.vx + v.y * v.vy) / r, sit = situation(v);
   const bio = biomeOf(b, Math.atan2(v.y, v.x));
   $('#hudBody').textContent = b.name + ' · ' + SITS[sit];
-  $('#hudTime').textContent = fmtDate(U().t) + (bio && (sit === 'sol' || sit === 'basse' || sit === 'eau') ? ' · ' + bio : '');
+  const incD = v.landed || v.kind === 'flag' ? 0 : inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) * 180 / Math.PI;
+  $('#hudTime').textContent = fmtDate(U().t) + (bio && (sit === 'sol' || sit === 'basse' || sit === 'eau') ? ' · ' + bio : '') + (incD > 0.5 ? ' · Inc ' + incD.toFixed(1) + '°' : '');
   const low = agl < 3000 && !v.landed && b.type !== 'gas'; $('#tAk').textContent = low ? 'Alt. sol' : 'Altitude'; $('#tAlt').textContent = fmtD(low ? agl : alt);
   $('#tVel').textContent = fmtV(sp); $('#tVv').textContent = (vv >= 0 ? '+' : '') + fmtV(vv);
   if (v.landed || v.kind === 'flag') { $('#tAp').textContent = '—'; $('#tPe').textContent = '—'; $('#tTa').textContent = '—'; $('#tPe').style.color = ''; }
@@ -664,7 +665,7 @@ $('#bThrMax').onclick = () => { const v = activeV(); if (v) v.throttle = 1; }; $
 (() => { const el = $('#throttle'); let act = false; const set = e => { const v = activeV(); if (!v) return; const r = el.getBoundingClientRect(); v.throttle = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); if (v.throttle < 0.03) v.throttle = 0; if (v.throttle > 0.97) v.throttle = 1; };
   el.addEventListener('pointerdown', e => { act = true; el.setPointerCapture(e.pointerId); set(e); }); el.addEventListener('pointermove', e => { if (act) set(e); }); ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => act = false)); })();
 $$('#sasRow button').forEach(b => b.onclick = () => { const v = activeV(); if (!v) return; const m = b.dataset.sas;
-  if (!sasAllowed(v, m)) { const l = sasLevel(v); toast(l < 1 ? 'Aucun contrôle : il faut un équipage, ou une sonde avec électricité et liaison radio.' : ({ pro: 'PRO/RÉTRO : pilote ★ ou sonde requis.', retro: 'PRO/RÉTRO : pilote ★ ou sonde requis.', up: 'HAUT : pilote ★★ ou Sonde Orbis II requis.', node: 'NŒUD : pilote ★★★ ou Sonde Orbis II requis.' })[m]); return; }
+  if (!sasAllowed(v, m)) { const l = sasLevel(v); toast(l < 1 ? 'Aucun contrôle : il faut un équipage, ou une sonde avec électricité et liaison radio.' : ({ pro: 'PRO/RÉTRO : pilote ★ ou sonde requis.', retro: 'PRO/RÉTRO : pilote ★ ou sonde requis.', nrm: 'NORMAL : pilote ★ ou sonde requis.', anrm: 'ANTI-NORMAL : pilote ★ ou sonde requis.', up: 'HAUT : pilote ★★ ou Sonde Orbis II requis.', node: 'NŒUD : pilote ★★★ ou Sonde Orbis II requis.' })[m]); return; }
   if (m === 'node' && !v.node) { toast('Aucun nœud de manœuvre : crée-en un dans la carte 🗺.'); return; }
   if (['tgt', 'atgt', 'rvr'].includes(m) && !navTgt(v)) { toast('Choisis d\'abord une cible 🎯 (vaisseau dans la même sphère d\'influence).'); return; }
   v.sas = (v.sas === m && m !== 'off') ? 'off' : m; v.sasT = v.a; updateHud(); });
@@ -695,6 +696,7 @@ $('#bAp').onclick = () => { const v = activeV(); if (!v) return; if (v.ap) { apF
 function apSheet(v) {
   const opts = [], t = U().t, here = v.body;
   const SYS = vSys(v); for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star' || b.sys !== SYS) continue; opts.push({ g: 'Se placer en orbite', label: 'Orbite basse de ' + b.name + ' (' + fmtD(lowAlt(b)) + ')', goal: { type: 'orbit', body: id, label: 'orbite de ' + b.name } }); }
+  { const b = BODIES[here]; if (b.type !== 'star') for (const [deg, nm] of [[90, 'polaire'], [45, 'inclinée 45°'], [0, 'équatoriale']]) { if (deg === 0 && !v.pl) continue; opts.push({ g: 'Orbite inclinée (' + b.name + ')', label: 'Orbite ' + nm + ' de ' + b.name + ' · survol ' + (deg === 90 ? 'des pôles' : deg ? 'des latitudes ±45°' : 'de l\'équateur'), goal: { type: 'orbit', body: here, inc: deg, label: 'orbite ' + nm + ' de ' + b.name } }); } }
   for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star' || b.type === 'gas' || b.sys !== SYS) continue; opts.push({ g: 'Atterrir', label: id === 'terra' ? 'Retour et atterrissage sur Terra' : 'Se poser sur ' + b.name, goal: { type: 'land', body: id, label: 'posé sur ' + b.name } }); }
   for (const o of U().vessels) { if (o === v || o.dead || !o.landed || isAst(o)) continue; if (!(o.kind === 'ship' || o.kind === 'flag')) continue; const th = Math.atan2(o.y, o.x);
     opts.push({ g: 'Se poser près de', label: (o.kind === 'flag' ? '🚩 ' : '🏕 ') + o.name + ' · ' + BODIES[o.body].name, goal: { type: 'land', body: o.body, near: { body: o.body, th, name: o.name }, label: 'posé près de ' + o.name } }); }
@@ -825,22 +827,22 @@ function renderNodeEd() {
   const v = activeV(), ed = $('#nodeEd'); if (!v || !v.node || !RT.map) { ed.classList.add('hidden'); ed.dataset.built = ''; $('#mapTools').classList.remove('up'); return; } ed.classList.remove('hidden');
   if (ed.dataset.built !== '1') {
     const row = (k, lab) => `<div class="nr"><span class="k">${lab}</span>${[-100, -10, -1].map(s => `<button data-n="${k}" data-s="${s}">${s}</button>`).join('')}<span class="nv" id="nv-${k}" style="width:64px;text-align:center">0</span>${[1, 10, 100].map(s => `<button data-n="${k}" data-s="${s}">+${s}</button>`).join('')}</div>`;
-    ed.innerHTML = row('pro', 'Prograde') + row('rad', 'Radial') +
+    ed.innerHTML = row('pro', 'Prograde') + row('rad', 'Radial') + row('nrm', 'Normal') +
       `<div class="nr"><span class="k">Moment</span><button data-t="-10">◀◀</button><button data-t="-1">◀</button><span class="nv" id="nv-t" style="flex:2;text-align:center">—</span><button data-t="1">▶</button><button data-t="10">▶▶</button></div>
       <div class="ni" id="nv-info"></div><div class="nr"><button id="nWarp" style="flex:2">⏩ Aller au nœud</button><button id="nDel" class="btn-danger" style="flex:1">Supprimer</button></div>`;
     ed.dataset.built = '1';
-    ed.querySelectorAll('[data-n]').forEach(e => e.onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const k = e.dataset.n, s = +e.dataset.s; setNode(v, n.t, k === 'pro' ? n.pro + s : n.pro, k === 'rad' ? n.rad + s : n.rad); RT.pred = null; updateNodeEd(); });
-    ed.querySelectorAll('[data-t]').forEach(e => e.onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const el = orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu), step = clamp((el.closed ? el.period : 3600) / 360, 5, 1e6); setNode(v, Math.max(U().t + 10, n.t + (+e.dataset.t) * step), n.pro, n.rad); RT.pred = null; updateNodeEd(); });
+    ed.querySelectorAll('[data-n]').forEach(e => e.onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const k = e.dataset.n, s = +e.dataset.s; setNode(v, n.t, k === 'pro' ? n.pro + s : n.pro, k === 'rad' ? n.rad + s : n.rad, k === 'nrm' ? (n.nrm || 0) + s : n.nrm); RT.pred = null; updateNodeEd(); });
+    ed.querySelectorAll('[data-t]').forEach(e => e.onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const el = orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu), step = clamp((el.closed ? el.period : 3600) / 360, 5, 1e6); setNode(v, Math.max(U().t + 10, n.t + (+e.dataset.t) * step), n.pro, n.rad, n.nrm); RT.pred = null; updateNodeEd(); });
     $('#nDel').onclick = () => { const v = activeV(); if (!v) return; v.node = null; if (v.sas === 'node') v.sas = 'stab'; RT.pred = null; renderNodeEd(); };
-    $('#nWarp').onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const st = stageStats(v.parts, 0)[0], burn = st.thrust > 0 ? Math.hypot(n.pro, n.rad) * geom(v.parts).M / st.thrust : 0; RT.warpTo = n.t - burn / 2 - 20; toast('⏩ Accélération jusqu\'au nœud.'); };
+    $('#nWarp').onclick = () => { const v = activeV(), n = v && v.node; if (!n) return; const st = stageStats(v.parts, 0)[0], burn = st.thrust > 0 ? Math.hypot(n.pro, n.rad, n.nrm || 0) * geom(v.parts).M / st.thrust : 0; RT.warpTo = n.t - burn / 2 - 20; toast('⏩ Accélération jusqu\'au nœud.'); };
   }
   updateNodeEd();
 }
 function updateNodeEd() {
   $('#mapTools').classList.toggle('up', !$('#nodeEd').classList.contains('hidden'));
   const v = activeV(); if (!v || !v.node) return; const n = v.node;
-  const dv = Math.hypot(n.pro, n.rad), rem = Math.hypot(n.rem[0], n.rem[1]), st = stageStats(v.parts, 0)[0], m = geom(v.parts).M, burn = st.thrust > 0 ? dv * m / st.thrust : Infinity;
-  $('#nv-pro').textContent = n.pro.toFixed(0); $('#nv-rad').textContent = n.rad.toFixed(0); $('#nv-t').textContent = fmtT(n.t - U().t, 'T−');
+  const dv = Math.hypot(n.pro, n.rad, n.nrm || 0), rem = Math.hypot(n.rem[0], n.rem[1], n.remN || 0), st = stageStats(v.parts, 0)[0], m = geom(v.parts).M, burn = st.thrust > 0 ? dv * m / st.thrust : Infinity;
+  $('#nv-pro').textContent = n.pro.toFixed(0); $('#nv-rad').textContent = n.rad.toFixed(0); $('#nv-nrm').textContent = (n.nrm || 0).toFixed(0); $('#nv-t').textContent = fmtT(n.t - U().t, 'T−');
   const aft = RT.pred && RT.pred.after;
   $('#nv-info').innerHTML = `Δv <b>${dv.toFixed(1)} m/s</b>${rem < dv - 0.5 ? ' · reste <b>' + rem.toFixed(1) + '</b>' : ''} · durée ≈ <b>${isFinite(burn) ? burn.toFixed(0) + ' s' : '—'}</b> · ${st.dv >= dv ? 'Δv étage suffisant' : '<span style="color:var(--bad)">Δv étage insuffisant (' + st.dv.toFixed(0) + ')</span>'}${aft ? '<br>Après : ' + aft : ''}`;
 }
@@ -850,24 +852,26 @@ const MSEG = () => facLevel('track') >= 2 ? 4 : 1;
 function predFor(v) {
   const t = U().t, out = { paths: [], marks: [], after: null, nodeAbs: null }; if (!v || v.landed || v.kind === 'flag') return out;
   const anchorFor = (sg) => (sg.body === v.body || isAncestor(sg.body, v.body)) ? { body: sg.body, t: null } : { body: sg.body, t: sg.t0 };
-  const addChain = (segs, cols, tag) => { segs.forEach((sg, i) => { const an = anchorFor(sg); out.paths.push({ pts: sg.pts, anchor: an, color: cols[Math.min(i, cols.length - 1)] });
-    for (const m of sg.marks) out.marks.push({ an, x: m.x, y: m.y, text: m.label, cls: m.kind });
+  const addChain = (segs, cols, tag) => { segs.forEach((sg, i) => { const an = anchorFor(sg), P3 = (x, y) => to3(sg.pl, x, y), pts = sg.pl ? sg.pts.map(q => P3(q[0], q[1])) : sg.pts; out.paths.push({ pts, anchor: an, color: cols[Math.min(i, cols.length - 1)] });
+    const mk = (x, y, o) => { const q = P3(x, y); o.x = q[0]; o.y = q[1]; o.z = q[2]; out.marks.push(o); };
+    for (const m of sg.marks) mk(m.x, m.y, { an, text: m.label, cls: m.kind });
+    if (sg.pl && !sg.end && sg.el && sg.el.closed) { const N = from3(sg.pl, Math.cos(sg.pl[1]), Math.sin(sg.pl[1]), 0), th = Math.atan2(N[1], N[0]), e = sg.el, ri = a => e.p / (1 + e.e * Math.cos(e.dir * (a - e.argp))), deg = (inclOf(sg.pl, sg.s0) * 180 / Math.PI).toFixed(1);
+      for (const [a, nm] of [[th, 'NA'], [th + Math.PI, 'ND']]) { const r = ri(a); if (r > 0 && isFinite(r)) mk(r * Math.cos(a), r * Math.sin(a), { an, text: nm + ' · ' + deg + '°', cls: 'enc' }); } }
     const last = sg.pts[sg.pts.length - 1];
-    if (last && sg.end === 'enter') { const nx = segs[i + 1]; out.marks.push({ an, x: last[0], y: last[1], text: 'Rencontre ' + (nx ? BODIES[nx.body].name : ''), cls: 'enc' }); }
-    if (last && sg.end === 'impact') out.marks.push({ an, x: last[0], y: last[1], text: 'Impact ' + BODIES[sg.body].name, cls: 'imp' });
-    if (last && sg.end === 'exit' && i === segs.length - 1) out.marks.push({ an, x: last[0], y: last[1], text: 'Sortie de ' + BODIES[sg.body].name, cls: 'enc' });
-    if (sg.closest && v.target && !segs.some(s => s.body === v.target)) out.marks.push({ an: { body: sg.body, t: null }, x: sg.closest.x, y: sg.closest.y, text: 'Approche ' + fmtD(sg.closest.d) + ' · ' + fmtT(sg.closest.t - t, 'T+'), cls: 'ca', fixedT: sg.closest.t }); }); };
+    if (last && sg.end === 'enter') { const nx = segs[i + 1]; mk(last[0], last[1], { an, text: 'Rencontre ' + (nx ? BODIES[nx.body].name : ''), cls: 'enc' }); }
+    if (last && sg.end === 'impact') mk(last[0], last[1], { an, text: 'Impact ' + BODIES[sg.body].name, cls: 'imp' });
+    if (last && sg.end === 'exit' && i === segs.length - 1) mk(last[0], last[1], { an, text: 'Sortie de ' + BODIES[sg.body].name, cls: 'enc' });
+    if (sg.closest && v.target && !segs.some(s => s.body === v.target)) mk(sg.closest.x, sg.closest.y, { an: { body: sg.body, t: null }, text: 'Approche ' + fmtD(sg.closest.d) + ' · ' + fmtT(sg.closest.t - t, 'T+'), cls: 'ca', fixedT: sg.closest.t }); }); };
   if (v.node && v.node.t > t) {
-    const A = predictChain(stateAt(v, t), v.body, t, { maxSeg: MSEG(), target: v.target, tEnd: v.node.t }); addChain(A, SEGC);
+    const A = predictChain(stateAt(v, t), v.body, t, { maxSeg: MSEG(), target: v.target, tEnd: v.node.t, pl: v.pl }); addChain(A, SEGC);
     const ns = chainStateAt(A, v.node.t);
-    if (ns) { const s2 = [ns.s[0], ns.s[1], ns.s[2] + v.node.vec[0], ns.s[3] + v.node.vec[1]], B = predictChain(s2, ns.body, v.node.t, { maxSeg: MSEG(), target: v.target }); addChain(B, NODEC);
-      const an = anchorFor({ body: ns.body, t0: v.node.t }), ap = an.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[an.body], an.t != null ? an.t : t); out.nodeAbs = { x: ap.x + ns.s[0], y: ap.y + ns.s[1], an, rx: ns.s[0], ry: ns.s[1] };
+    if (ns) { const aft = nodeApply(ns, v.node, v), B = predictChain(aft.s, ns.body, v.node.t, { maxSeg: MSEG(), target: v.target, pl: aft.pl }); addChain(B, NODEC);
+      const an = anchorFor({ body: ns.body, t0: v.node.t }), ap = an.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[an.body], an.t != null ? an.t : t), n3 = to3(ns.pl, ns.s[0], ns.s[1]); out.nodeAbs = { x: ap.x + n3[0], y: ap.y + n3[1], z: n3[2], an, rx: ns.s[0], ry: ns.s[1] };
       const e2 = B[0] && B[0].el, bb = B[0] && BODIES[B[0].body]; if (e2) out.after = 'Pe <b>' + fmtD(e2.rp - bb.R) + '</b> · Ap <b>' + (e2.closed && e2.ra < bb.soi ? fmtD(e2.ra - bb.R) : 'évasion') + '</b>' + (B.length > 1 && B[0].end === 'enter' ? ' · rencontre <b>' + BODIES[B[1].body].name + '</b>' : '');
-      out.marks.push({ an, x: ns.s[0], y: ns.s[1], text: 'Nœud · ' + Math.hypot(v.node.pro, v.node.rad).toFixed(0) + ' m/s', cls: 'node' }); }
+      out.marks.push({ an, x: n3[0], y: n3[1], z: n3[2], text: 'Nœud · ' + Math.hypot(v.node.pro, v.node.rad, v.node.nrm || 0).toFixed(0) + ' m/s', cls: 'node' }); }
   } else {
-    let s = stateAt(v, t); if (v.node && v.node.rem) s = [s[0], s[1], s[2] + v.node.rem[0], s[3] + v.node.rem[1]];
-    addChain(predictChain(stateAt(v, t), v.body, t, { maxSeg: MSEG(), target: v.target }), SEGC);
-    if (v.node && v.node.rem) addChain(predictChain(s, v.body, t, { maxSeg: 3, target: v.target }), NODEC);
+    addChain(predictChain(stateAt(v, t), v.body, t, { maxSeg: MSEG(), target: v.target, pl: v.pl }), SEGC);
+    if (v.node && v.node.rem) { const aft = nodeApply({ s: stateAt(v, t), pl: v.pl }, { vec: v.node.rem, nrm: v.node.remN || 0 }, v); addChain(predictChain(aft.s, v.body, t, { maxSeg: 3, target: v.target, pl: aft.pl }), NODEC); }
   }
   const tg = v.tgtV ? vById(v.tgtV) : null;
   if (tg && tg.body === v.body && !tg.dead && !tg.landed) { const b = BODIES[v.body], s0 = stateAt(v, t), q0 = stateAt(tg, t), e1 = orbitElems(...s0, b.mu), e2 = orbitElems(...q0, b.mu), T = Math.min(Math.max(e1.period, e2.period), 4 * DAY) || 3600; let best = null;
@@ -883,15 +887,15 @@ function setLabels(list) {
   for (const [k, el] of LBL) if (!keep.has(k)) { el.remove(); LBL.delete(k); }
 }
 function mapLabels(sel, onVessel) {
-  const t = U().t, L = [], P = (x, y) => GFX.mapProject(x, y), [W, H] = appSize(), on = p => p.vis && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40;
+  const t = U().t, L = [], P = (x, y, z) => GFX.mapProject(x, y, z), [W, H] = appSize(), on = p => p.vis && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40;
   const LSY = activeV() ? vSys(activeV()) : 'helios';
   for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.sys !== LSY) continue; const a = bodyAbs(b, t), p = P(a.x, a.y); if (!on(p)) continue;
     if (b.parent && b.type === 'moon') { const pa = bodyAbs(BODIES[b.parent], t), pp = P(pa.x, pa.y); if (Math.hypot(pp.x - p.x, pp.y - p.y) < 26) continue; }
     L.push({ key: 'b' + id, x: p.x, y: p.y + 14, text: b.name, cls: 'body' + (sel && sel.target === id ? ' tgt' : ''), tap: () => { GFX.mapFocusOn({ kind: 'body', id }, GFX.mapDefaultDist(id)); } }); }
-  for (const v of U().vessels) { if (v.dead || vSys(v) !== LSY) continue; const a = vAbs(v, t), p = P(a.x, a.y); if (!on(p)) continue; const me = sel && v.id === sel.id;
+  for (const v of U().vessels) { if (v.dead || vSys(v) !== LSY) continue; const a = vAbs(v, t), p = P(a.x, a.y, a.z); if (!on(p)) continue; const me = sel && v.id === sel.id;
     if (!me && v.kind === 'flag' && GFX.MP.dist > 3000) continue;
     L.push({ key: 'v' + v.id, x: p.x, y: p.y - 12, text: v.kind === 'flag' ? '🚩' : v.name, cls: 'ves' + (me ? ' me' : ''), tap: () => onVessel(v) }); }
-  const pr = RT.pred; if (pr) pr.marks.forEach((m, i) => { const ab = m.an.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[m.an.body], m.an.t != null ? m.an.t : (m.fixedT != null ? m.fixedT : t)); const p = P(ab.x + m.x, ab.y + m.y); if (on(p)) L.push({ key: 'm' + i + m.cls, x: p.x, y: p.y + (({ node: -30, pe: 14, ap: -14, enc: -16, imp: 14, ca: 16 })[m.cls] || 0), text: m.text, cls: m.cls }); });
+  const pr = RT.pred; if (pr) pr.marks.forEach((m, i) => { const ab = m.an.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[m.an.body], m.an.t != null ? m.an.t : (m.fixedT != null ? m.fixedT : t)); const p = P(ab.x + m.x, ab.y + m.y, m.z); if (on(p)) L.push({ key: 'm' + i + m.cls, x: p.x, y: p.y + (({ node: -30, pe: 14, ap: -14, enc: -16, imp: 14, ca: 16 })[m.cls] || 0), text: m.text, cls: m.cls }); });
   setLabels(L);
 }
 function pushPaths(pr) { GFX.mapSetPaths(pr.paths); }
