@@ -1,0 +1,202 @@
+/* ================= v35 — CONSTRUCTION : éditeur de bases au sol, couloirs 3D, énergie et mines, catapulte, usines orbitales ================= */
+(function () {
+  'use strict';
+  const fx = (n, d) => Number(n).toFixed(d == null ? 0 : d), live = () => U().vessels.filter(v => !v.dead && !v.friend);
+  const N = 13, H = 6, CELL = 10, SHIP = [4, 0]; // grille 13×13 de 10 m ; le vaisseau-base occupe la case (4, 0)
+  MISSIONS.push({ id: 'base5', name: 'Premier quartier', desc: 'Placer 5 bâtiments sur le plan d\'une base.', funds: 80000, sci: 30 },
+    { id: 'base20', name: 'Une vraie ville', desc: 'Une base de 20 bâtiments ou plus.', funds: 400000, sci: 150 },
+    { id: 'catapult', name: 'Lancer sans fusée', desc: 'Envoyer une capsule en orbite avec une catapulte électromagnétique.', funds: 250000, sci: 100 },
+    { id: 'factory1', name: 'Made in orbite', desc: 'Sortir un vaisseau complet d\'une usine orbitale.', funds: 500000, sci: 200 },
+    { id: 'powerBase', name: 'Autonomie énergétique', desc: 'Une base qui produit au moins 20 ⚡/s.', funds: 120000, sci: 40 });
+
+  // le chantier orbital gagne une soute à pièces (10 t), y compris pour ceux déjà en orbite
+  if (PARTS.yard) { PARTS.yard.r.PRT = 10; PARTS.yard.desc = (PARTS.yard.desc || '') + ' Usine : transforme ses métaux en pièces (soute de 10 t).'; }
+  const fixYards = () => { try { for (const v of U().vessels) forEachInst(v.parts || [], p => { if (p.id === 'yard' && p.r && p.r.PRT == null) p.r.PRT = 0; }); } catch (e) { } };
+  fixYards(); setTimeout(fixYards, 2000);
+  /* ---------- Catalogue des pièces ---------- */
+  const INFRA = {
+    solaire: { ic: '☀️', n: 'Champ solaire', met: 1, d: '+4 ⚡/s au soleil (moins la nuit et loin d\'Hélios).', conn: false },
+    fission: { ic: '☢️', n: 'Réacteur à fission', met: 4, d: '+10 ⚡/s jour et nuit. À placer à l\'écart des habitats.', conn: false },
+    pad: { ic: '🛬', n: 'Aire d\'atterrissage', met: 2, d: 'Cible pour le pilote auto (« Se poser sur l\'aire »). Sur la ligne centrale, tu te poses pile dessus.', conn: false },
+    garage: { ic: '🚙', n: 'Garage à rovers', met: 2, d: 'Recharge les rovers à moins de 400 m.', conn: true },
+    radio: { ic: '📡', n: 'Tour radio', met: 1.5, d: 'Radioastronomie : +0,4 🔬 par jour.', conn: false },
+    mine: { ic: '⛏', n: 'Foreuse de surface', met: 3, d: '+0,4 t de métaux 🔩 par jour dans le stock de la base.', conn: true },
+    silo: { ic: '🛢', n: 'Silos', met: 1.5, d: '+10 t de stockage de métaux pour la base.', conn: true },
+    parc: { ic: '🌳', n: 'Parc sous dôme', met: 2, d: 'Un coin de verdure : le moral de l\'équipage remonte.', conn: true },
+    route: { ic: '▫️', n: 'Route', met: 0.2, d: 'Allée pavée entre les bâtiments.', conn: false },
+    cata: { ic: '🎯', n: 'Catapulte électromagnétique', met: 8, d: 'Rail de 40 m qui envoie des capsules de cargo en orbite sans carburant. Mondes sans air épais seulement.', conn: false, len: 4 } };
+  const pieceOf = k => INFRA[k] ? INFRA[k] : COLMODS[k] ? { ic: COLMODS[k].ic, n: COLMODS[k].name, met: COLMODS[k].met, d: COLMODS[k].desc, conn: true, mod: true } : null;
+  const PIECE_KEYS = () => Object.keys(COLMODS).concat(Object.keys(INFRA));
+  const cellsOf = it => { const p = pieceOf(it.k), L = (p && p.len) || 1, out = []; for (let s = 0; s < L; s++) out.push([it.i, it.j + s]); return out; };
+
+  /* ---------- Données d'une base ---------- */
+  function col(v) { try { colStats(v); } catch (e) { } return G.col && G.col[v.id]; }
+  function ensureLayout(v) { const c = col(v); if (!c) return null; if (!c.layout) { c.layout = []; const want = []; for (const k in c.mods || {}) for (let n = 0; n < c.mods[k]; n++) want.push(k);
+      let n = 0; for (let r = 1; r <= H && want.length; r++) for (let i = -r; i <= r && want.length; i++) for (let j = -r; j <= r && want.length; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (occupied(c, i, j) || (i === SHIP[0] && j === SHIP[1])) continue; c.layout.push({ k: want.shift(), i, j, r: (n++) % 4 }); } }
+    c.met = c.met || 0; return c; }
+  function occupied(c, i, j) { for (const it of c.layout || []) for (const [a, b] of cellsOf(it)) if (a === i && b === j) return it; return null; }
+  const count = (c, k) => (c.layout || []).filter(x => x.k === k).length;
+  const metCap = c => 5 + 10 * count(c, 'silo');
+  function payMet(v, c, met, eva) { met *= eva ? 0.8 : 1; if (sandbox()) return true; const st = Math.min(c.met || 0, met); let rest = met - st; const vm = Math.min(resTotal(v, 'MET'), rest);
+    if (rest - vm <= 1e-6) { c.met -= st; if (vm > 0) resDraw(v, 'MET', vm); return true; }
+    rest -= vm; if (usesFunds()) { const cost = Math.round(rest * 60000); if (G.funds < cost) { toast('Il manque ' + fx(rest, 1) + ' t de métaux (ou ' + money(cost) + ' pour une livraison).'); return false; } G.funds -= cost; }
+    else { const cost = Math.ceil(rest * 12); if (G.science < cost) { toast('Il manque ' + fx(rest, 1) + ' t de métaux (ou ' + cost + ' 🔬).'); return false; } G.science -= cost; }
+    c.met -= st; if (vm > 0) resDraw(v, 'MET', vm); return true; }
+  function rates(v, c) { const sun = Math.max(0, Math.min(2, sunFactor(v) || 0)); return { ec: 4 * count(c, 'solaire') * sun + 10 * count(c, 'fission'), ecDay: 4 * count(c, 'solaire') + 10 * count(c, 'fission'), met: 0.4 * count(c, 'mine'), sci: 0.4 * count(c, 'radio') }; }
+
+  /* ---------- Production des bases ---------- */
+  setInterval(() => { try { const t = U().t; for (const id in G.col || {}) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || !c.layout) continue; const dd = Math.min(10, Math.max(0, (t - (c.lt || t)) / DAY)); c.lt = t; if (!dd) continue;
+      const R = rates(v, c); if (R.ec > 0) resAdd(v, 'EC', R.ec * dd * DAY); if (R.met) c.met = Math.min(metCap(c), (c.met || 0) + R.met * dd); if (R.sci && usesScience()) G.science += R.sci * dd;
+      if (count(c, 'parc')) for (const cid of v.crew || []) { const k = G.crew.find(x => x.id === cid); if (k) k.mor = Math.min(100, (k.mor ?? 70) + 1.2 * dd * count(c, 'parc')); }
+      if (count(c, 'garage')) for (const o of live()) if (o !== v && o.landed && o.body === v.body && o.kind === 'ship' && Math.hypot(o.x - v.x, o.y - v.y) < 400) resAdd(o, 'EC', 30 * dd * DAY);
+      if (R.ecDay >= 20) completeMission('powerBase');
+      if (c.cataAuto && t >= (c.cataAuto.next || 0)) { c.cataAuto.next = t + 10 * DAY; const to = vById(c.cataAuto.to); if (to && !to.dead && !to.landed && to.body === v.body) cataFire(v, c, c.cataAuto.res, c.cataAuto.amt, to, true); } } } catch (e) { } }, 3000);
+
+  /* ---------- Rendu 3D : bâtiments, fondations, couloirs ---------- */
+  window.colMeshLayout = function (c, seed) {
+    const g = new THREE.Group(), mats = {}, M = (col, o) => { const k = col + JSON.stringify(o || {}); return mats[k] || (mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.6, metalness: 0.2 }, o || {}))); };
+    const E = (col, ei) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: ei || 1, roughness: 0.4 });
+    const mesh = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
+    const W = M(0xdfe6ee), S = M(0xb9c2ce, { metalness: 0.45, roughness: 0.35 }), D = M(0x3a414c), GL = new THREE.MeshStandardMaterial({ color: 0x9fe8c0, transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.1, emissive: 0x1d6b33, emissiveIntensity: 0.4 });
+    // hauteur réelle du sol sous chaque case (le groupe est posé 40 m à côté du vaisseau, x local = vers le vaisseau)
+    const hv = vById(seed), hB = hv && BODIES[hv.body], hth = hv ? Math.atan2(hv.y, hv.x) : 0, hsr = hB ? surfaceAt(hB, hth, hv.pl).r : 0, hc = {};
+    const hAt = x => { if (!hB) return 0; const k = Math.round(x); if (hc[k] != null) return hc[k]; const d = 40 - x; return hc[k] = surfaceAt(hB, hth + d / hB.R, hv.pl).r - hsr - d * d / (2 * hB.R); };
+    const node = it => new THREE.Vector3(it.i * CELL, hAt(it.i * CELL), it.j * CELL), B = {
+      hab: p => { mesh(new THREE.SphereGeometry(4.4, 22, 11, 0, TAU, 0, Math.PI / 2), W, 0, 0, 0, p); mesh(new THREE.CylinderGeometry(4.45, 4.45, 0.5, 22), E(0xffc46b, 0.9), 0, 1.1, 0, p); mesh(new THREE.BoxGeometry(1.6, 2.2, 1.2), D, 0, 1.1, 4.2, p); },
+      serre: p => { mesh(new THREE.SphereGeometry(4.3, 18, 9, 0, TAU, 0, Math.PI / 2), GL, 0, 0, 0, p); for (let n = 0; n < 7; n++) mesh(new THREE.ConeGeometry(0.5, 1.6, 6), M(0x3fa35a), Math.cos(n * 2.4) * 2.2, 0.8, Math.sin(n * 2.4) * 2.2, p); },
+      o2: p => { for (const x of [-1.8, 1.8]) mesh(new THREE.CylinderGeometry(1.4, 1.4, 6, 14), S, x, 3, 0, p); mesh(new THREE.CylinderGeometry(0.25, 0.25, 3.6, 6), D, 0, 4.5, 0, p).rotation.z = Math.PI / 2; mesh(new THREE.SphereGeometry(0.35, 8, 6), E(0x6fc4ff, 1.2), 0, 6.4, 0, p); },
+      atelier: p => { mesh(new THREE.BoxGeometry(8, 4, 7), M(0x8a95a5), 0, 2, 0, p); mesh(new THREE.BoxGeometry(3, 3, 0.2), D, 0, 1.5, 3.55, p); mesh(new THREE.CylinderGeometry(0.4, 0.4, 2, 8), D, 2.5, 5, -1.5, p); mesh(new THREE.BoxGeometry(8.2, 0.3, 0.3), E(0xffb347, 0.8), 0, 4.1, 3.5, p); },
+      labo: p => { mesh(new THREE.CylinderGeometry(3.4, 3.4, 4.4, 18), W, 0, 2.2, 0, p); mesh(new THREE.CylinderGeometry(3.45, 3.45, 0.5, 18), E(0x5ab0ff, 0.7), 0, 3.4, 0, p); const d = mesh(new THREE.SphereGeometry(1.2, 12, 6, 0, TAU, 0, Math.PI / 2), S, 1.6, 5.2, 0, p); d.rotation.x = -0.7; },
+      solaire: p => { for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) { mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.6, 6), D, x, 0.8, z, p); const pn = mesh(new THREE.BoxGeometry(4.2, 0.1, 3.4), M(0x1b2a4e, { metalness: 0.6, roughness: 0.25, emissive: 0x0a1630, emissiveIntensity: 0.3 }), x, 1.7, z, p); pn.rotation.x = -0.5; } },
+      fission: p => { mesh(new THREE.CylinderGeometry(2.6, 2.8, 5, 18), W, 0, 2.5, 0, p); mesh(new THREE.SphereGeometry(2.6, 18, 8, 0, TAU, 0, Math.PI / 2), W, 0, 5, 0, p); mesh(new THREE.CylinderGeometry(2.85, 2.85, 0.6, 18), M(0xf2c230), 0, 1.4, 0, p); for (let n = 0; n < 4; n++) { const a = n * Math.PI / 2, f = mesh(new THREE.BoxGeometry(0.15, 3.5, 3), W, Math.cos(a) * 4, 2.2, Math.sin(a) * 4, p); f.rotation.y = -a; } },
+      pad: p => { mesh(new THREE.CylinderGeometry(4.8, 5, 0.35, 32), M(0x2e3238, { roughness: 0.9 }), 0, 0.17, 0, p); mesh(new THREE.TorusGeometry(4.1, 0.12, 6, 40), M(0xf2f4f7), 0, 0.37, 0, p).rotation.x = Math.PI / 2; for (const [w, d, x] of [[0.5, 3.6, -1.2], [0.5, 3.6, 1.2], [2.4, 0.5, 0]]) mesh(new THREE.BoxGeometry(w, 0.05, d), M(0xf2c230), x, 0.38, 0, p); for (let n = 0; n < 8; n++) { const a = n / 8 * TAU; mesh(new THREE.SphereGeometry(0.22, 8, 6), E(0x7fffb0, 1.6), Math.cos(a) * 4.6, 0.45, Math.sin(a) * 4.6, p); } },
+      garage: p => { const h = mesh(new THREE.CylinderGeometry(3.6, 3.6, 8, 18, 1, false, Math.PI / 2, Math.PI), M(0xc9d2de, { side: THREE.DoubleSide }), 0, 0, 0, p); h.rotation.x = Math.PI / 2; mesh(new THREE.BoxGeometry(5, 3, 0.2), D, 0, 1.5, 4, p); mesh(new THREE.BoxGeometry(5.2, 0.25, 0.25), E(0xffd27a, 1), 0, 3.2, 4.05, p); },
+      radio: p => { for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const l = mesh(new THREE.CylinderGeometry(0.1, 0.14, 14, 5), S, x * 0.8, 7, z * 0.8, p); l.rotation.z = -x * 0.06; l.rotation.x = z * 0.06; } for (let y = 2; y < 14; y += 2.5) mesh(new THREE.BoxGeometry(1.8 - y * 0.06, 0.08, 1.8 - y * 0.06), S, 0, y, 0, p); const d = mesh(new THREE.SphereGeometry(1.8, 14, 7, 0, TAU, 0, Math.PI / 2.6), W, 0, 14.4, 0.5, p); d.rotation.x = -1.1; mesh(new THREE.SphereGeometry(0.25, 8, 6), E(0xff3030, 2), 0, 15.8, 0, p); },
+      mine: p => { for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const l = mesh(new THREE.CylinderGeometry(0.15, 0.2, 10.5, 5), M(0xc9862e), x * 0.55, 5, z * 0.55, p); l.rotation.z = -x * 0.11; l.rotation.x = z * 0.11; } mesh(new THREE.CylinderGeometry(0.4, 0.4, 7, 8), D, 0, 3.5, 0, p); mesh(new THREE.ConeGeometry(2.2, 2, 10), M(0x6a5040, { roughness: 1 }), 3, 1, 2.5, p); mesh(new THREE.BoxGeometry(4, 0.3, 0.8), D, 1.5, 1.8, 1.2, p).rotation.y = -0.7; },
+      silo: p => { for (const x of [-2, 2]) { mesh(new THREE.CylinderGeometry(1.8, 1.8, 7, 16), S, x, 3.5, 0, p); mesh(new THREE.SphereGeometry(1.8, 16, 8, 0, TAU, 0, Math.PI / 2), S, x, 7, 0, p); } },
+      parc: p => { mesh(new THREE.SphereGeometry(4.5, 20, 10, 0, TAU, 0, Math.PI / 2), GL, 0, 0, 0, p); mesh(new THREE.CylinderGeometry(4.3, 4.3, 0.15, 20), M(0x4f9a4a, { roughness: 1 }), 0, 0.1, 0, p); for (let n = 0; n < 5; n++) { const x = Math.cos(n * 1.3) * 2.3, z = Math.sin(n * 1.3) * 2.3; mesh(new THREE.CylinderGeometry(0.12, 0.15, 1, 5), M(0x6b4a2e), x, 0.6, z, p); mesh(new THREE.ConeGeometry(0.9, 2.2, 7), M(0x2f8a45), x, 2.1, z, p); } },
+      route: p => { mesh(new THREE.BoxGeometry(10, 0.12, 10), M(0x55595f, { roughness: 1 }), 0, 0.06, 0, p); mesh(new THREE.BoxGeometry(0.3, 0.13, 6), M(0xe6e6e6), 0, 0.07, 0, p); },
+      cata: p => { for (const x of [-1.4, 1.4]) mesh(new THREE.BoxGeometry(0.4, 0.5, 40), S, x, 1.3, 15, p); mesh(new THREE.BoxGeometry(3.6, 0.6, 40), D, 0, 0.5, 15, p); for (let n = 0; n < 9; n++) mesh(new THREE.TorusGeometry(2.2, 0.28, 8, 20), E(0x46d0ff, 1.3), 0, 1.8, n * 4.6, p);
+        const ramp = mesh(new THREE.BoxGeometry(3.6, 0.6, 9), D, 0, 3.4, 37.5, p); ramp.rotation.x = -0.55; mesh(new THREE.BoxGeometry(3, 2.4, 3), M(0x8a95a5), 4, 1.2, 0, p); mesh(new THREE.BoxGeometry(1.2, 0.8, 1.2), E(0x46d0ff, 0.9), 4, 2.8, 0, p); } };
+    const gen = p => { mesh(new THREE.BoxGeometry(7, 3.5, 7), M(0xb8c0cc), 0, 1.75, 0, p); };
+    for (const it of c.layout) { const p = new THREE.Group(); p.position.copy(node(it)); p.rotation.y = (it.r || 0) * Math.PI / 2 * (it.k === 'cata' ? 0 : 1); g.add(p);
+      if (it.k !== 'route' && it.k !== 'cata' && it.k !== 'pad') mesh(new THREE.CylinderGeometry(4.9, 5.2, 3.2, 20), M(0x6d727a, { roughness: 1 }), 0, -1.5, 0, p);
+      (B[it.k] || gen)(p); }
+    // la population habite de petits modules autour des habitats
+    let pop = Math.min(24, c.pop || 0); for (let r = 1; r <= H && pop > 0; r++) for (let i = -r; i <= r && pop > 0; i++) for (let j = -r; j <= r && pop > 0; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r || occupied(c, i, j) || (i === SHIP[0] && j === SHIP[1])) continue;
+      if (!(c.layout || []).some(it => it.k === 'hab' && Math.abs(it.i - i) <= 1 && Math.abs(it.j - j) <= 1)) continue; for (let q = 0; q < Math.min(pop, 3); q++) { mesh(new THREE.BoxGeometry(2.4, 2.2, 2.4), M(0xd8c9b0, { emissive: 0xffd27a, emissiveIntensity: 0.35 }), i * CELL + (q - 1) * 3, 1.1 + hAt(i * CELL), j * CELL + (q % 2) * 2.5); } pop -= 3; }
+    // couloirs pressurisés : arbre couvrant minimal entre les bâtiments habitables et le vaisseau
+    const nodes = (c.layout || []).filter(it => (pieceOf(it.k) || {}).conn).map(it => node(it)); nodes.push(new THREE.Vector3(SHIP[0] * CELL, hAt(SHIP[0] * CELL), SHIP[1] * CELL));
+    if (nodes.length > 1) { const inT = [0], left = nodes.map((_, i) => i).slice(1), tubeM = M(0xe9edf2, { metalness: 0.3, roughness: 0.35 }), ringM = M(0x9aa4b2);
+      while (left.length) { let best = null; for (const a of inT) for (const b of left) { const d = nodes[a].distanceTo(nodes[b]); if (!best || d < best.d) best = { a, b, d }; } inT.push(best.b); left.splice(left.indexOf(best.b), 1); if (best.d > 46) continue;
+        const A = nodes[best.a], Bv = nodes[best.b], mid = A.clone().add(Bv).multiplyScalar(0.5), L = Math.max(0.5, best.d - 8), tb = mesh(new THREE.CylinderGeometry(1.05, 1.05, L, 12), tubeM, mid.x, 1.4 + mid.y, mid.z); tb.rotation.z = Math.PI / 2; tb.rotation.y = -Math.atan2(Bv.z - A.z, Bv.x - A.x); tb.rotation.order = 'YZX';
+        for (let s = -1; s <= 1; s += 2) { const rg = mesh(new THREE.TorusGeometry(1.1, 0.12, 6, 14), ringM, 0, 0, 0); const dir = Bv.clone().sub(A).normalize(); rg.position.copy(mid).addScaledVector(dir, s * L * 0.3); rg.position.y += 1.4; rg.lookAt(rg.position.clone().add(dir)); } } }
+    // lampadaires entre les bâtiments
+    const occupiedXZ = (x, z) => !!occupied(c, Math.round(x / CELL), Math.round(z / CELL));
+    for (let n = 0; n < Math.min(14, 4 + c.layout.length); n++) { const a = n * 2.399 + seed, d = 22 + (n % 4) * 12, lx = Math.cos(a) * d, lz = Math.sin(a) * d, ly = hAt(lx); if (occupiedXZ(lx, lz)) continue; mesh(new THREE.CylinderGeometry(0.15, 0.2, 5, 6), D, lx, 2.5 + ly, lz); mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffd08a, emissiveIntensity: 0.9 }), lx, 5.2 + ly, lz); }
+    g.traverse(o => { if (o.material && o.material.emissiveIntensity) o.material.userData.e0 = o.material.emissiveIntensity; });
+    const lamp = new THREE.PointLight(0xffd9a0, 1.2, 140, 2); lamp.position.y = 14; g.add(lamp); g.userData.lamp = lamp; return g; };
+
+  /* ---------- Éditeur de plan ---------- */
+  let tool = 'hab';
+  window.openBasePlan = function (v, opt) { opt = opt || {}; const c = ensureLayout(v); if (!c) { toast('Ce vaisseau ne peut pas devenir une base (il faut un équipage ou un module d\'habitat posé sur un autre monde).'); return; }
+    const b = BODIES[v.body], R = rates(v, c), airless = !b.atmo || b.rho0 < 0.1, keys = PIECE_KEYS(), cs = 25;
+    const pal = keys.map(k => { const p = pieceOf(k), dis = k === 'cata' && !airless; return `<button data-pk="${k}" class="${tool === k ? 'btn-accent' : ''}" ${dis ? 'disabled' : ''} title="${esc(p.d)}" style="padding:4px 7px;font-size:12px;margin:2px">${p.ic} ${esc(p.n)}<small style="display:block;opacity:.7">${fx(p.met * (opt.eva ? 0.8 : 1), 1)} t</small></button>`; }).join('') + `<button data-pk="del" class="${tool === 'del' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🗑 Retirer<small style="display:block;opacity:.7">rend 50 %</small></button><button data-pk="rot" class="${tool === 'rot' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🔄 Tourner<small style="display:block;opacity:.7">gratuit</small></button>`;
+    const P = pieceOf(tool);
+    const h = `<p class="muted" style="font-size:12px;margin:0 0 6px">${opt.eva ? '🧑‍🚀 Construction sur place : −20 % de métaux. ' : ''}Choisis une pièce puis touche une case. Les bâtiments habitables se relient tout seuls par des couloirs pressurisés. La ligne centrale (en surbrillance) est l'axe de vol : une aire d'atterrissage placée dessus guide le pilote auto pile au centre.</p>
+      <canvas id="bpC" width="${N * cs}" height="${N * cs}" style="width:100%;max-width:${N * cs * 1.4}px;display:block;margin:auto;border-radius:10px;touch-action:none;background:#111"></canvas>
+      <div class="mono" style="font-size:12px;margin:6px 0">🔩 Stock ${fx(c.met, 1)}/${metCap(c)} t${resTotal(v, 'MET') > 0.01 ? ' (+ ' + fx(resTotal(v, 'MET'), 1) + ' t à bord)' : ''} · ⚡ ${fx(R.ec, 1)}/s maintenant (${fx(R.ecDay)}/s au soleil) · ⛏ ${fx(R.met, 1)} t/j · 🔬 ${fx(R.sci, 1)}/j · 🏗 ${c.layout.length} bâtiment(s)</div>
+      <div id="bpTool" style="font-size:12px;margin:4px 0;color:#ffd24a">${tool === 'del' ? '🗑 Touche un bâtiment pour le retirer.' : tool === 'rot' ? '🔄 Touche un bâtiment pour le tourner.' : P ? P.ic + ' <b>' + esc(P.n) + '</b> — ' + esc(P.d) : ''}</div>
+      <div style="display:flex;flex-wrap:wrap">${pal}</div>${count(c, 'cata') ? '<button id="bpCata" class="btn-cyan" style="width:100%;margin-top:8px">🎯 Utiliser la catapulte</button>' : ''}`;
+    sheet('🏗 Plan de ' + esc(v.name) + ' · ' + esc(b.name), h, B => { const cv = B.querySelector('#bpC'), x = cv.getContext('2d'), bc = b.col || [150, 150, 150];
+      const draw = () => { x.fillStyle = `rgb(${bc[0] * 0.55 | 0},${bc[1] * 0.55 | 0},${bc[2] * 0.55 | 0})`; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = 'rgba(255,210,74,.12)'; x.fillRect(0, H * cs, cv.width, cs);
+        x.strokeStyle = 'rgba(255,255,255,.08)'; for (let n = 0; n <= N; n++) { x.beginPath(); x.moveTo(n * cs, 0); x.lineTo(n * cs, N * cs); x.stroke(); x.beginPath(); x.moveTo(0, n * cs); x.lineTo(N * cs, n * cs); x.stroke(); }
+        const cen = (i, j) => [(i + H) * cs + cs / 2, (j + H) * cs + cs / 2], conn = c.layout.filter(it => (pieceOf(it.k) || {}).conn).map(it => cen(it.i, it.j)); conn.push(cen(SHIP[0], SHIP[1]));
+        if (conn.length > 1) { const inT = [0], left = conn.map((_, i) => i).slice(1); x.strokeStyle = '#e9edf2'; x.lineWidth = 4; while (left.length) { let be = null; for (const a of inT) for (const q of left) { const d = Math.hypot(conn[a][0] - conn[q][0], conn[a][1] - conn[q][1]); if (!be || d < be.d) be = { a, q, d }; } inT.push(be.q); left.splice(left.indexOf(be.q), 1); if (be.d > cs * 4.6) continue; x.beginPath(); x.moveTo(...conn[be.a]); x.lineTo(...conn[be.q]); x.stroke(); } x.lineWidth = 1; }
+        x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = (cs * 0.66) + 'px sans-serif';
+        for (const it of c.layout) { const p = pieceOf(it.k); if (!p) continue; if (it.k === 'cata') { x.fillStyle = 'rgba(70,208,255,.35)'; x.fillRect((it.i + H) * cs + 3, (it.j + H) * cs + 3, cs - 6, cs * 4 - 6); }
+          else { x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.45, 0, TAU); x.fill(); } x.fillText(p.ic, ...cen(it.i, it.j)); }
+        x.fillText('🚀', ...cen(SHIP[0], SHIP[1])); };
+      draw();
+      cv.onclick = ev => { const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left) / r.width * N) - H, j = Math.floor((ev.clientY - r.top) / r.height * N) - H; if (Math.abs(i) > H || Math.abs(j) > H) return; const at = occupied(c, i, j);
+        if (tool === 'del') { if (!at) return; const p = pieceOf(at.k); c.layout.splice(c.layout.indexOf(at), 1); if (p.mod && c.mods[at.k] > 0) c.mods[at.k]--; c.met = Math.min(metCap(c), (c.met || 0) + p.met * 0.5); logEvent('🗑 ' + v.name + ' : ' + p.n + ' démonté'); save(); openBasePlan(v, opt); return; }
+        if (tool === 'rot') { if (at) { at.r = ((at.r || 0) + 1) % 4; save(); draw(); } return; }
+        const p = pieceOf(tool); if (!p) return; const it = { k: tool, i, j, r: 0 };
+        for (const [a, q] of cellsOf(it)) if (Math.abs(a) > H || Math.abs(q) > H || occupied(c, a, q) || (a === SHIP[0] && q === SHIP[1])) { toast('Place occupée ou hors du terrain.'); return; }
+        if (!payMet(v, c, p.met, opt.eva)) return; c.layout.push(it); if (p.mod) c.mods[tool] = (c.mods[tool] || 0) + 1;
+        if (opt.eva) for (const id of (activeV() || {}).crew || []) { const k = G.crew.find(q => q.id === id); if (k) k.xp = (k.xp || 0) + 1; }
+        if (c.layout.length >= 5) completeMission('base5'); if (c.layout.length >= 20) completeMission('base20'); (G.stats = G.stats || {}).built = ((G.stats || {}).built || 0) + 1;
+        logEvent('🏗 ' + v.name + ' : ' + p.n + ' construit'); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); openBasePlan(v, opt); };
+      B.querySelectorAll('[data-pk]').forEach(bt => bt.onclick = () => { tool = bt.dataset.pk; openBasePlan(v, opt); });
+      const cb = B.querySelector('#bpCata'); if (cb) cb.onclick = () => openCatapult(v); }); };
+
+  // Liste des bases + infrastructures de Terra
+  window.openBases = function () { const bases = live().filter(v => v.landed && v.kind === 'ship' && v.body !== 'terra' && (G.col && G.col[v.id] || (() => { try { return colonyCand(v); } catch (e) { return false; } })()));
+    let h = '<p class="muted" style="font-size:12px">Dessine tes bases case par case : habitats, serres, énergie, mines, aires d\'atterrissage, catapultes… Tout apparaît en 3D autour de ton vaisseau, relié par des couloirs.</p>';
+    h += bases.length ? bases.map(v => { const c = G.col && G.col[v.id]; return `<div class="apg"><div class="grow"><b>${esc(v.name)}</b> · ${esc(BODIES[v.body].name)}<br><small class="muted">${c && c.layout ? c.layout.length + ' bâtiment(s) · 🔩 ' + fx(c.met || 0, 1) + ' t' : 'pas encore de plan'}${c ? ' · 👥 ' + (c.pop || 0) : ''}</small></div><button data-bp="${v.id}" class="btn-accent">🏗 Plan</button></div>`; }).join('') : '<div class="card"><p class="muted">Aucune base. Pose un vaisseau habité (3 places ou plus) ou un module d\'habitat sur un autre monde.</p></div>';
+    h += `<div class="sec">♻ Infrastructures de Terra</div><div class="apg"><div class="grow">🚢 <b>Barge de récupération</b><br><small class="muted">Récupère aussi les étages sans jambes ni parachutes (filet géant, 55 %) et améliore les retours propulsés (95 %).</small></div>${G.barge ? '<span class="tag ok">En service</span>' : `<button id="bgBuy" class="btn-cyan">${usesFunds() ? money(500000) : 'Construire'}</button>`}</div>`;
+    h += '<button id="bpFab" style="width:100%;margin-top:8px">🏭 Usines orbitales</button>';
+    sheet('🏗 Bases et infrastructures', h, B => { B.querySelectorAll('[data-bp]').forEach(b => b.onclick = () => openBasePlan(vById(+b.dataset.bp)));
+      const bg = B.querySelector('#bgBuy'); if (bg) bg.onclick = () => { if (usesFunds()) { if (G.funds < 500000) { toast('Fonds insuffisants.'); return; } G.funds -= 500000; } G.barge = U().t; logEvent('🚢 La barge de récupération entre en service'); save(); openBases(); };
+      B.querySelector('#bpFab').onclick = () => openFactories(); }); };
+  // la construction en sortie ouvre directement le plan, avec la remise « sur place »
+  window.openEvaBuild = function (e) { const c = live().find(o => o !== e && o.landed && o.body === e.body && o.kind === 'ship' && Math.hypot(o.x - e.x, o.y - e.y) < 200 && (G.col && G.col[o.id] || (() => { try { return colonyCand(o); } catch (er) { return false; } })())); if (!c) { toast('Approche-toi à moins de 200 m d\'une base.'); return; } openBasePlan(c, { eva: true }); };
+
+  /* ---------- Aires d'atterrissage : cibles du pilote auto ---------- */
+  const _xo = window.apExtraOpts; window.apExtraOpts = function (v) { const out = _xo ? _xo(v) : []; try { for (const id in G.col || {}) { const b = vById(+id), c = G.col[id]; if (!b || b.dead || !b.landed || !c.layout) continue; const B = BODIES[b.body]; if (B.sys !== BODIES[v.body].sys) continue;
+      c.layout.filter(it => it.k === 'pad').forEach((it, n) => { const th = Math.atan2(b.y, b.x) + (SHIP[0] * CELL - it.i * CELL) / B.R; out.push({ g: '🛬 Se poser sur une aire', label: b.name + ' · aire ' + (n + 1) + (it.j ? ' (à côté de l\'axe)' : ''), goal: { type: 'land', body: b.body, near: { body: b.body, th, name: 'aire de ' + b.name }, label: 'posé sur l\'aire de ' + b.name } }); }); } } catch (e) { } return out; };
+
+  /* ---------- Catapulte électromagnétique ---------- */
+  function containerFor(res, amt) { let best = null; for (const id in PARTS) { const d = PARTS[id]; if (!d.r || !(d.r[res] > 0) || d.radial || d.cat === 'cmd') continue; const sc = (d.r[res] >= amt ? 0 : 100) + d.m; if (!best || sc < best.sc) best = { id, sc }; } return best && best.id; }
+  function cataFire(v, c, res, amt, to, auto) { const b = BODIES[v.body]; if (resTotal(v, 'EC') < 100 && !sandbox()) { if (!auto) toast('La catapulte a besoin de 100 ⚡ (ajoute des champs solaires ou un réacteur).'); return false; }
+    const have = res === 'MET' ? (c.met || 0) + resTotal(v, 'MET') : resTotal(v, res); amt = Math.min(amt, have); if (amt < 0.05) { if (!auto) toast('Pas assez de ' + res + ' dans la base.'); return false; }
+    if (res === 'MET') { const a = Math.min(c.met || 0, amt); c.met -= a; if (amt - a > 0) resDraw(v, 'MET', amt - a); } else resDraw(v, res, amt); if (!sandbox()) resDraw(v, 'EC', 100);
+    let msg; if (to) { const free = Math.max(0, resCap(to, res) - resTotal(to, res)), put = Math.min(free, amt); resAdd(to, res, put); msg = '🎯 Capsule de ' + fx(put, 1) + ' t (' + res + ') livrée à ' + to.name + (put < amt - 0.01 ? ' (le reste est perdu : soutes pleines)' : ''); }
+    else { const pid = containerFor(res, amt); if (!pid) { toast('Aucun conteneur pour cette ressource.'); return false; } const th = Math.atan2(v.y, v.x), r = b.R + Math.max(lowAlt(b), (b.hmax || 0) + 8000), vc = Math.sqrt(b.mu / r);
+      const parts = mkParts([{ id: pid, rad: [] }]); for (const p of parts) for (const k in p.r || {}) p.r[k] = 0; const cap = newVessel({ kind: 'ship', name: '🎯 Capsule ' + res + ' de ' + v.name, body: v.body, x: Math.cos(th) * r, y: Math.sin(th) * r, vx: -Math.sin(th) * vc, vy: Math.cos(th) * vc, a: th + Math.PI / 2, parts, crew: [], flew: true, t0: U().t }); resAdd(cap, res, amt);
+      msg = '🎯 Capsule de ' + fx(amt, 1) + ' t (' + res + ') en orbite de ' + b.name + ' : rejoins-la pour récupérer son contenu.'; }
+    completeMission('catapult'); logEvent(msg); if (!auto) { note(msg, true); try { Snd.clack(); Hap.tick(30); } catch (e) { } } save(); return true; }
+  window.openCatapult = function (v) { const c = ensureLayout(v), b = BODIES[v.body], st = live().filter(o => o.body === v.body && !o.landed && o.kind === 'ship' && !isAst(o));
+    const RES = [['MET', '🔩 Métaux', (c.met || 0) + resTotal(v, 'MET')], ['LF', '⛽ Ergol', resTotal(v, 'LF')], ['PRT', '⚙ Pièces', resTotal(v, 'PRT')], ['ICE', '🧊 Glace', resTotal(v, 'ICE')]].filter(x => x[2] > 0.01);
+    const h = `<p class="muted" style="font-size:12px">Le rail accélère une capsule jusqu'à la vitesse orbitale de ${esc(b.name)} (${fx(Math.sqrt(b.mu / (b.R + lowAlt(b))))} m/s) avec de l'électricité seulement (100 ⚡ par tir).</p>` +
+      (RES.length ? `<div class="rform"><label>Cargaison <select id="ctR">${RES.map(r => `<option value="${r[0]}">${r[1]} (${fx(r[2], 1)} t)</option>`).join('')}</select></label><label>Quantité <select id="ctA"><option>1</option><option>2</option><option selected>5</option></select> t</label>
+        <label>Vers <select id="ctT"><option value="">Capsule en orbite basse</option>${st.map(o => `<option value="${o.id}">🛰 ${esc(o.name)}</option>`).join('')}</select></label></div>
+        <button id="ctGo" class="btn-accent" style="width:100%">🎯 Tirer !</button><label class="apg" style="margin-top:8px"><div class="grow">🔁 Tir automatique tous les 10 jours vers la cible choisie</div><input type="checkbox" id="ctAuto" ${c.cataAuto ? 'checked' : ''}></label>` : '<p>La base n\'a rien à envoyer pour l\'instant.</p>');
+    sheet('🎯 Catapulte de ' + esc(v.name), h, B => { const go = B.querySelector('#ctGo'); if (!go) return; const val = () => ({ res: B.querySelector('#ctR').value, amt: +B.querySelector('#ctA').value, to: +B.querySelector('#ctT').value || 0 });
+      go.onclick = () => { const o = val(); if (cataFire(v, c, o.res, o.amt, o.to ? vById(o.to) : null)) openCatapult(v); };
+      B.querySelector('#ctAuto').onchange = e => { const o = val(); if (e.target.checked) { if (!o.to) { toast('Choisis une station comme cible pour le tir automatique.'); e.target.checked = false; return; } c.cataAuto = Object.assign(o, { next: U().t + 10 * DAY }); } else c.cataAuto = null; save(); }; }); };
+
+  /* ---------- Usines orbitales : métaux → pièces → vaisseaux complets ---------- */
+  const isYard = v => v && v.kind === 'ship' && !v.landed && !isAst(v) && partFlag(v, 'yard');
+  setInterval(() => { try { const t = U().t; for (const y of live().filter(isYard)) { forEachInst(y.parts, p => { if (p.id === 'yard' && p.r.PRT == null) p.r.PRT = 0; }); const dd = Math.min(10, Math.max(0, (t - (y._fabT || t)) / DAY)); y._fabT = t; if (!y.fabOn || !dd) continue; const m = Math.min(resTotal(y, 'MET'), 1 * dd, Math.max(0, resCap(y, 'PRT') - resTotal(y, 'PRT'))); if (m > 0.001) { resDraw(y, 'MET', m); resAdd(y, 'PRT', m); } }
+      for (const q of (G.fabQ || []).slice()) { if (t < q.ready) continue; G.fabQ.splice(G.fabQ.indexOf(q), 1); const y = vById(q.yard); if (!y || y.dead) continue; const s = stateAt(y, t), sp = Math.hypot(s[2], s[3]) || 1, parts = mkParts(q.design);
+        const nv = newVessel({ kind: 'ship', name: q.name, body: y.body, pl: y.pl || null, x: s[0] - s[2] / sp * 150, y: s[1] - s[3] / sp * 150, vx: s[2], vy: s[3], a: Math.atan2(s[3], s[2]), parts, crew: [], flew: true, t0: t, design: q.design, yardBorn: y.id }); nv.sasT = nv.a;
+        completeMission('factory1'); logEvent('🏭 ' + q.name + ' est sorti de l\'usine ' + y.name); note('🏭 <b>' + esc(q.name) + '</b> est sorti de l\'usine orbitale ' + esc(y.name) + ' (' + BODIES[y.body].name + '). Ouvre la station de suivi pour le piloter.', true); save(); } } catch (e) { } }, 3000);
+  window.openFactories = function () { const Y = live().filter(isYard), designs = Object.assign({}, ...TEMPLATES.map(t => ({ ['📐 ' + t.name]: t.parts })), ...Object.keys(G.designs || {}).map(n => ({ ['🚀 ' + n]: G.designs[n] }))), mines = live().filter(v => v.kind === 'ship' && v.parts.some(p => p.ast));
+    let h = '<p class="muted" style="font-size:12px">Une station avec un <b>Chantier orbital Forge</b> devient une usine : elle transforme ses métaux 🔩 en pièces ⚙ (1 t/jour), puis assemble des vaisseaux entiers en orbite, sans décoller de Terra. Les remorqueurs de la ceinture minière peuvent la ravitailler en métaux.</p>';
+    if (!Y.length) h += '<div class="card"><p class="muted">Aucune usine. Recherche « Chantiers orbitaux », puis mets en orbite un vaisseau avec la pièce « Chantier orbital Forge ».</p></div>';
+    for (const y of Y) { const Q = (G.fabQ || []).filter(q => q.yard === y.id);
+      h += `<div class="sec">🏭 ${esc(y.name)} · ${esc(BODIES[y.body].name)}</div><div class="card" style="padding:8px 10px"><div class="mono" style="font-size:12px">🔩 ${fx(resTotal(y, 'MET'), 1)}/${fx(resCap(y, 'MET'))} t · ⚙ ${fx(resTotal(y, 'PRT'), 1)}/${fx(resCap(y, 'PRT'))} t</div>
+        <label class="apg"><div class="grow">⚙ Fabrication automatique de pièces (1 t/jour)</div><input type="checkbox" data-fab="${y.id}" ${y.fabOn ? 'checked' : ''}></label>
+        <div class="rform"><select data-fd="${y.id}">${Object.keys(designs).map(n => `<option>${esc(n)}</option>`).join('')}</select><button data-fo="${y.id}" class="btn-accent">Commander</button></div><small class="muted" data-fi="${y.id}"></small>
+        ${Q.map(q => `<div style="font-size:13px;margin-top:4px">🔧 ${esc(q.name)} : prêt dans ${fmtT(q.ready - U().t)}</div>`).join('')}
+        ${mines.length ? `<div class="rform" style="margin-top:6px">🚛 <select data-tm="${y.id}">${mines.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button data-ta="${y.id}">Remorqueur de métaux (${usesFunds() ? money(150000) : 'gratuit'})</button></div>` : ''}</div>`; }
+    sheet('🏭 Usines orbitales', h, B => {
+      const info = id => { const sel = B.querySelector(`[data-fd="${id}"]`), d = designs[sel.value], gm = geom(mkParts(d)), prt = Math.ceil(gm.M / 2), days = Math.max(1, gm.M * 0.4); B.querySelector(`[data-fi="${id}"]`).textContent = `${fx(gm.M, 1)} t · coûte ${prt} t de pièces ⚙ · ${fx(days, 1)} jours d'assemblage`; return { d, prt, days, name: sel.value.replace(/^\S+\s/, '') }; };
+      B.querySelectorAll('[data-fd]').forEach(s => { s.onchange = () => info(+s.dataset.fd); info(+s.dataset.fd); });
+      B.querySelectorAll('[data-fab]').forEach(x => x.onchange = () => { const y = vById(+x.dataset.fab); y.fabOn = x.checked; save(); });
+      B.querySelectorAll('[data-fo]').forEach(x => x.onclick = () => { const y = vById(+x.dataset.fo), o = info(y.id); if (!sandbox() && resTotal(y, 'PRT') < o.prt) { toast('Il faut ' + o.prt + ' t de pièces ⚙ (stock : ' + fx(resTotal(y, 'PRT'), 1) + ' t). Active la fabrication automatique.'); return; } if (!sandbox()) resDraw(y, 'PRT', o.prt);
+        (G.fabQ = G.fabQ || []).push({ yard: y.id, name: o.name, design: JSON.parse(JSON.stringify(o.d)), ready: U().t + o.days * DAY }); logEvent('🏭 Commande : ' + o.name + ' à l\'usine ' + y.name); save(); toast('🔧 Assemblage lancé : ' + o.name + ' (' + fx(o.days, 1) + ' jours).'); openFactories(); });
+      B.querySelectorAll('[data-ta]').forEach(x => x.onclick = () => { const y = vById(+x.dataset.ta), m = +B.querySelector(`[data-tm="${y.id}"]`).value; if (usesFunds()) { if (G.funds < 150000) { toast('Fonds insuffisants.'); return; } G.funds -= 150000; } (G.tugs = G.tugs || []).push({ from: m, to: y.id, next: U().t + DAY }); save(); toast('🚛 Remorqueur en route.'); openFactories(); }); }); };
+
+  /* ---------- Barge de récupération ---------- */
+  const _dc = decouple; decouple = function (v) { const q0 = (G.recovQ || []).length, n0 = RT.debris.length; _dc(v); try { if (!G.barge || v.body !== 'terra') return; const Q = G.recovQ || [];
+      if (Q.length > q0) { const e = Q[Q.length - 1]; if (e.how === 'au moteur') { e.val = Math.round(e.val * 1.08); e.how = 'sur la barge'; } return; }
+      if (RT.debris.length <= n0) return; const d = RT.debris[RT.debris.length - 1]; let val = 0, eng = false, fuel = 0; forEachInst(d.parts, (p, dd) => { val += (dd.cost || 0) * (p.n || 1); if (dd.thrust && !(dd.r && dd.r.SF)) eng = true; fuel += (p.r && p.r.LF) || 0; });
+      if (!eng) return; const ret = Math.round(val * 0.55); if (ret < 50) return; (G.recovQ = G.recovQ || []).push({ t: U().t + 600, val: ret, name: v.name, how: 'dans le filet de la barge' }); note('🚢 La barge rattrapera l\'étage au filet : ~' + money(ret) + ' récupérés dans 10 min.'); } catch (e) { } };
+
+  /* ---------- Boutons ---------- */
+  const grid = document.querySelector('.hub-grid'), opt = grid && grid.querySelector('[data-go="options"]');
+  if (grid) for (const [ic, t, d, fn] of [['🏗', 'Bases et infrastructures', 'Plans, catapultes, barge', () => openBases()], ['🏭', 'Usines orbitales', 'Vaisseaux faits en orbite', () => openFactories()]]) {
+    const b = document.createElement('button'); b.className = 'fac'; b.innerHTML = `<span class="ic" style="display:flex;align-items:center;justify-content:center;font-size:22px">${ic}</span><span class="t">${t}</span><span class="d">${d}</span>`; b.onclick = fn; grid.insertBefore(b, opt || null); }
+})();

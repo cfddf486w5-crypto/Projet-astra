@@ -50,7 +50,7 @@
   /* ================= A3. Bouclier : jauge et réparation ================= */
   function shieldOf(v) { if (!v || v.kind !== 'ship') return null; const L = v.parts[v.parts.length - 1]; return L && PARTS[L.id].shield ? L : null; }
   function shieldTick(dd) { for (const v of U().vessels) { if (v.dead || v.kind !== 'ship') continue; const sh = shieldOf(v); if (!sh || !(sh.wear > 0)) continue;
-      const eng = (v.crew || []).some(id => (G.crew.find(k => k.id === id) || {}).role === 'ing'), dockSt = typeof isStation === 'function' && isStation(v), yard = partFlag(v, 'yard');
+      const eng = (v.crew || []).some(id => (G.crew.find(k => k.id === id) || {}).role === 'ingenieur'), dockSt = typeof isStation === 'function' && isStation(v), yard = partFlag(v, 'yard');
       const rate = (eng ? 0.08 : 0) + (dockSt ? 0.1 : 0) + (yard ? 0.4 : 0); if (!rate || (BODIES[v.body].atmo && altOf(v) < BODIES[v.body].atmo)) continue;
       const need = Math.min(sh.wear, rate * dd); if (resTotal(v, 'MET') >= need * 0.2) { resDraw(v, 'MET', need * 0.2); sh.wear -= need; } else if (eng) sh.wear -= need * 0.5; if (sh.wear < 1e-4) sh.wear = 0; } }
   TICKS.push(shieldTick);
@@ -136,7 +136,7 @@
 
   /* ================= D1. Colonies en 3D ================= */
   const COLG = {};
-  function colMesh(c, seed) { const g = new THREE.Group(), M = c.mods || {}, mk = (geo, col, em) => new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.2, emissive: em || 0x000000, emissiveIntensity: em ? 0.9 : 0 }));
+  function colMesh(c, seed) { if (c.layout && window.colMeshLayout) return window.colMeshLayout(c, seed); const g = new THREE.Group(), M = c.mods || {}, mk = (geo, col, em) => new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.2, emissive: em || 0x000000, emissiveIntensity: em ? 0.9 : 0 }));
     let n = 0; const place = (o, r) => { const a = n * 2.399 + seed, d = 18 + Math.sqrt(n) * 14; o.position.set(Math.cos(a) * d, r || 0, Math.sin(a) * d); g.add(o); n++; };
     for (let i = 0; i < (M.hab || 0) + 1; i++) { const d = mk(new THREE.SphereGeometry(7, 20, 10, 0, TAU, 0, Math.PI / 2), 0xdfe6ee); place(d); const w = mk(new THREE.CylinderGeometry(7.05, 7.05, 0.6, 20), 0x334455, 0xffc46b); w.position.copy(d.position); w.position.y = 1.2; g.add(w); }
     for (let i = 0; i < (M.serre || 0); i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(6, 18, 9, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7fe0a0, transparent: true, opacity: 0.55, roughness: 0.1, emissive: 0x1d6b33, emissiveIntensity: 0.5 })); place(d); }
@@ -148,7 +148,7 @@
     g.traverse(o => { if (o.material && o.material.emissiveIntensity) o.material.userData.e0 = o.material.emissiveIntensity; });
     const lamp = new THREE.PointLight(0xffd9a0, 1.2, 120, 2); lamp.position.y = 12; g.add(lamp); g.userData.lamp = lamp; return g; }
   function colony3DTick() { if (!sceneOK()) return; const a = activeV(), keep = {};
-    if (a && inFlight() && G.col) for (const id in G.col) { const b = vById(+id); if (!b || b.dead || !b.landed || b.body !== a.body) continue; const c = G.col[id], key = JSON.stringify(c.mods) + '|' + Math.min(30, c.pop || 0);
+    if (a && inFlight() && G.col) for (const id in G.col) { const b = vById(+id); if (!b || b.dead || !b.landed || b.body !== a.body) continue; const c = G.col[id], key = JSON.stringify(c.mods) + '|' + Math.min(30, c.pop || 0) + '|' + JSON.stringify(c.layout || 0);
       let e = COLG[id]; if (!e || e.key !== key) { if (e) GFX.F.sc.remove(e.g); e = COLG[id] = { key, g: colMesh(c, +id) }; GFX.F.sc.add(e.g); }
       let s = [b.x, b.y, 0, 0], dz = 0; if (b.pl !== a.pl && typeof rebase === 'function') { const rb = rebase(s, b.pl, a.pl); s = rb.s; dz = rb.z; } const dx = s[0] - a.x, dy = s[1] - a.y;
       if (Math.hypot(dx, dy) > 40000) { e.g.visible = false; keep[id] = 1; continue; } const th = Math.atan2(b.y, b.x), sr = surfaceAt(BODIES[b.body], th, b.pl).r;
@@ -178,9 +178,9 @@
     for (const [id, e] of GFX.F.vmeshes) { const o = vById(id); if (!o || o.kind !== 'eva' || !e.obj) continue; if (!e.obj.userData.tag) { const k = G.crew.find(x => x.id === o.crew[0]); if (!k) continue; const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = 'rgba(10,16,28,.75)'; c.fillRect(0, 8, 256, 48); c.fillStyle = '#fff'; c.font = 'bold 28px system-ui'; c.textAlign = 'center'; c.fillText((ROLES[k.role] ? ROLES[k.role].ic + ' ' : '') + k.name, 128, 43);
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); sp.scale.set(2.4, 0.6, 1); sp.position.y = 1.6; e.obj.add(sp); e.obj.userData.tag = sp; }
       const inner = e.obj.children[0]; if (inner && !o.landed) inner.position.y = Math.sin(t * 1.3 + id) * 0.04; } }
-  const ROLES = { pil: { ic: '🧑‍✈️', n: 'Pilote', d: 'Atterrissages plus tolérants (+30 % de vitesse d\'impact encaissée).' }, ing: { ic: '🔧', n: 'Ingénieur·e', d: 'Répare le bouclier thermique en vol et foreuses +25 %.' }, sci: { ic: '🔬', n: 'Scientifique', d: '+20 % de science sur les expériences.' } };
-  const _sb = sciBonus; sciBonus = function (v) { let s = _sb(v); if (v && v.crew && v.crew.some(id => (G.crew.find(k => k.id === id) || {}).role === 'sci')) s *= 1.2; return s; };
-  const _lt = legTol; legTol = function (v) { let l = _lt(v); if (v && v.crew && v.crew.some(id => (G.crew.find(k => k.id === id) || {}).role === 'pil')) l *= 1.3; return l; };
+  const ROLES = { pilote: { ic: '🧑‍✈️', n: 'Pilote', d: 'Atterrissages plus tolérants (+30 % de vitesse d\'impact encaissée).' }, ingenieur: { ic: '🔧', n: 'Ingénieur·e', d: 'Répare le bouclier thermique en vol et foreuses +25 %.' }, scientifique: { ic: '🔬', n: 'Scientifique', d: '+20 % de science sur les expériences.' } };
+  const _sb = sciBonus; sciBonus = function (v) { let s = _sb(v); if (v && v.crew && v.crew.some(id => (G.crew.find(k => k.id === id) || {}).role === 'scientifique')) s *= 1.2; return s; };
+  const _lt = legTol; legTol = function (v) { let l = _lt(v); if (v && v.crew && v.crew.some(id => (G.crew.find(k => k.id === id) || {}).role === 'pilote')) l *= 1.3; return l; };
   function rolesSheet() { const L = G.crew.filter(k => k.status !== 'dead'); sheet('🎖 Carrières de l\'équipage', '<p class="muted" style="font-size:12px">Choisis une spécialité pour chaque astronaute. Elle agit quand la personne est à bord.</p>' + Object.values(ROLES).map(r => `<div style="font-size:12px">${r.ic} <b>${r.n}</b> — ${r.d}</div>`).join('') + '<div style="height:8px"></div>' +
     L.map(k => `<div class="apg"><div class="grow">${esc(k.name)}<br><small class="muted">${k.status === 'flight' ? 'en mission' : 'au sol'} · XP ${k.xp || 0}</small></div>${Object.keys(ROLES).map(r => `<button data-rl="${k.id}:${r}" class="${k.role === r ? 'btn-accent' : ''}">${ROLES[r].ic}</button>`).join('')}</div>`).join(''),
     B => B.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { const [id, r] = b.dataset.rl.split(':'), k = G.crew.find(x => String(x.id) === id); if (k) { k.role = k.role === r ? null : r; save(); rolesSheet(); } })); }
