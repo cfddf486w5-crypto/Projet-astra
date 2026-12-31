@@ -12,10 +12,10 @@ function labParts(v) { const L = []; if (v.kind === 'ship') forEachInst(v.parts,
 function labLoc(v) {
   const b = BODIES[v.body], sit = situation(v), s = (b.sci && b.sci[sit]) || 1, mult = v.body === 'terra' ? s : 1 + 0.5 * s;
   const biome = (sit === 'sol' || sit === 'eau') ? biomeOf(b, Math.atan2(v.y, v.x), v.pl) : null;
-  return { key: v.body + '.' + sit + (biome ? '.' + biome : ''), mult, max: 40 * mult, label: b.name + ' · ' + SITS[sit] + (biome ? ' · ' + biome : '') };
+  return { key: v.body + '.' + sit + (biome ? '.' + biome : ''), mult, max: 120 * mult, label: b.name + ' · ' + SITS[sit] + (biome ? ' · ' + biome : '') };
 }
 function labPool(L) { G.labPool = G.labPool || {}; const P = G.labPool[L.key]; if (!P) return { left: L.max, t: U().t };
-  const left = Math.min(L.max, P.left + (U().t - P.t) / DAY * L.max * 0.01); return { left, t: U().t }; }
+  const left = Math.min(L.max, P.left + (U().t - P.t) / DAY * L.max * 0.03); return { left, t: U().t }; }
 function labRateOf(v) {
   let r = 0; const crew = crewOf(v), sci = crew.filter(k => k.role === 'scientifique'), best = sci.reduce((m, k) => Math.max(m, stars(k.xp)), -1);
   for (const { p, d } of labParts(v)) { const f = d.lab.auto ? 1 : crew.length ? 1 + 0.3 * sci.length + (best >= 0 ? 0.05 * (best + 1) : 0) : 0; r += d.lab.rate * p.n * f; }

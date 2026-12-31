@@ -178,12 +178,15 @@
   let SPK = null;
   function sparksInit() { const F = GFX.F; if (!F || SPK) return; const N = 160, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = new THREE.PointsMaterial({ size: 0.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    const dc = document.createElement('canvas'); dc.width = dc.height = 32; { const c = dc.getContext('2d'), gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 32, 32); }
+    const m = new THREE.PointsMaterial({ size: 0.7, map: new THREE.CanvasTexture(dc), alphaTest: 0.02, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    // forme ronde calculée dans le shader : jamais de carrés, même si la texture ne se charge pas (iPhone)
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }'); };
     const pts = new THREE.Points(g, m); pts.frustumCulled = false; F.sc.add(pts);
     const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; F.sc.add(glow);
     SPK = { N, pos, col, g, pts, glow, P: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, l: 0 })) }; }
-  function sparksTick(dt) { if (!SPK) { sparksInit(); if (!SPK) return; } const v = activeV(), on = screen === 'flight' && !RT.map && v && v.kind === 'ship' && !v.dead && (RT.flux || 0) > 0.006 && RT.warp <= 3;
-    const k = on ? clamp((RT.flux - 0.006) * 9, 0, 1) : 0, sp = v ? Math.hypot(v.vx, v.vy) || 1 : 1, ux = v ? v.vx / sp : 0, uy = v ? v.vy / sp : 1, gm = on ? geom(v.parts) : null;
+  function sparksTick(dt) { if (!SPK) { sparksInit(); if (!SPK) return; } const v = activeV(), on = screen === 'flight' && !RT.map && v && v.kind === 'ship' && !v.dead && (RT.flux || 0) > 0.02 && RT.warp <= 3;
+    const k = on ? clamp((RT.flux - 0.02) * 9, 0, 1) : 0, sp = v ? Math.hypot(v.vx, v.vy) || 1 : 1, ux = v ? v.vx / sp : 0, uy = v ? v.vy / sp : 1, gm = on ? geom(v.parts) : null;
     for (const p of SPK.P) { if (p.l <= 0 && on && Math.random() < k * 0.9) { const r = gm.wmax * 0.55, a = Math.random() * TAU; // naissance sur le bord du bouclier, face au vent
         p.x = ux * gm.H * 0.45 - uy * Math.cos(a) * r; p.y = uy * gm.H * 0.45 + ux * Math.cos(a) * r; p.z = Math.sin(a) * r; const s = 25 + Math.random() * 60 * k;
         p.vx = -ux * s + (Math.random() - 0.5) * 8; p.vy = -uy * s + (Math.random() - 0.5) * 8; p.vz = (Math.random() - 0.5) * 8; p.l = 0.35 + Math.random() * 0.6; }

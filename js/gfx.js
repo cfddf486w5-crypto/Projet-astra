@@ -861,7 +861,7 @@ const GFX = { ready: false };
     const tex = glowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
     const m = new T.ShaderMaterial({ uniforms: { uTex: { value: tex }, uScale: { value: 400 } }, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending,
       vertexShader: LOG_V + 'attribute float size; attribute vec4 color; varying vec4 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=clamp(size*uScale/-mv.z,0.0,512.0); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
-      fragmentShader: LOG_F + 'uniform sampler2D uTex; varying vec4 vC; void main(){ vec4 t=texture2D(uTex,gl_PointCoord); gl_FragColor=vec4(vC.rgb,vC.a*t.a);\n#include <logdepthbuf_fragment>\n}' });
+      fragmentShader: LOG_F + 'varying vec4 vC; void main(){ vec2 q=gl_PointCoord-0.5; float d=length(q)*2.0; float a=1.0-smoothstep(0.0,1.0,d); a*=a; if(a<0.004) discard; gl_FragColor=vec4(vC.rgb,vC.a*a);\n#include <logdepthbuf_fragment>\n}' });
     const pts = new T.Points(geo, m); pts.frustumCulled = false; pts.userData = { max, pos, col, size, list: [] }; return pts;
   }
   function emit(ps, p) { const L = ps.userData.list; if (L.length >= ps.userData.max) L.shift(); L.push(p); }
@@ -1372,7 +1372,7 @@ const GFX = { ready: false };
     const sh = up.dot(sunDir), day = clamp((sh + 0.22) / 0.34, 0, 1), set = clamp((sh + 0.3) / 0.32, 0, 1) * (1 - clamp((sh - 0.02) / 0.38, 0, 1));
     _fc.set(P[1]).lerp(_fc2.set(P[0]), 0.3).lerp(_fc2.set(P[2]), set * 0.45).multiplyScalar((0.03 + 0.97 * day * day) * 0.88); _fc.convertSRGBToLinear();
     if (!F.sc.fog) F.sc.fog = new T.FogExp2(0, 0); F.sc.fog.color.copy(_fc); F.sc.fog.density = rho > 0.002 ? P[5] * Math.sqrt(rho) : 0;
-    F.smokeL = lit ? 0.3 + 0.7 * day : 0.12;
+    F.smokeL = lit ? 0.5 + 0.5 * day : 0.3; // jamais noire : la fumée diffuse la lumière du ciel
   }
   function updateFlameLike(m, t) { m.material.uniforms.uT.value = t; m.material.uniforms.uA.value = 0.8; m.rotation.x = Math.PI; }
   function flightParticles(act, dt, b, rho) {
@@ -1569,7 +1569,7 @@ const GFX = { ready: false };
     const rt = () => new T.WebGLRenderTarget(4, 4, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: false, stencilBuffer: false });
     const cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new T.Scene(), quad = new T.Mesh(new T.PlaneGeometry(2, 2)); quad.frustumCulled = false; sc.add(quad);
     const mk = (u, f) => new T.ShaderMaterial({ uniforms: u, vertexShader: PV, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false });
-    const bright = mk({ tD: { value: null }, uTh: { value: 0.72 } }, 'uniform sampler2D tD; uniform float uTh; varying vec2 vUv; void main(){ vec3 c=texture2D(tD,vUv).rgb; float l=dot(c,vec3(0.2126,0.7152,0.0722)); float w=smoothstep(uTh,uTh+0.08,l); gl_FragColor=vec4(c*w,1.0); }');
+    const bright = mk({ tD: { value: null }, uTh: { value: 0.72 } }, 'uniform sampler2D tD; uniform float uTh; varying vec2 vUv; void main(){ vec3 c=texture2D(tD,vUv).rgb; c=vec3(c.r<1e4&&c.r>=0.0?c.r:0.0,c.g<1e4&&c.g>=0.0?c.g:0.0,c.b<1e4&&c.b>=0.0?c.b:0.0); c=min(c,vec3(24.0)); float l=dot(c,vec3(0.2126,0.7152,0.0722)); float w=smoothstep(uTh,uTh+0.08,l); gl_FragColor=vec4(c*w,1.0); }');
     const blur = mk({ tD: { value: null }, uDir: { value: new T.Vector2() } }, 'uniform sampler2D tD; uniform vec2 uDir; varying vec2 vUv; void main(){ vec3 c=texture2D(tD,vUv).rgb*0.227027; c+=texture2D(tD,vUv+uDir*1.3846).rgb*0.316216; c+=texture2D(tD,vUv-uDir*1.3846).rgb*0.316216; c+=texture2D(tD,vUv+uDir*3.2308).rgb*0.07027; c+=texture2D(tD,vUv-uDir*3.2308).rgb*0.07027; gl_FragColor=vec4(c,1.0); }');
     const fin = mk({ tS: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, uPx: { value: new T.Vector2() }, uAsp: { value: 1 }, uBloom: { value: 0.8 }, uVig: { value: 0.32 }, uT: { value: 0 },
       uAA: { value: ms ? 0 : 1 }, uCA: { value: 0 }, uSun: { value: new T.Vector3(0, 0, 0) }, uHz: { value: new T.Vector4(0, 0, 0, 0) }, uHz2: { value: new T.Vector3(0, 0, 0) }, uSat: { value: 1.06 }, uCon: { value: 1.05 } }, `
@@ -1583,7 +1583,7 @@ const GFX = { ready: false };
         if(uHz.w>0.0){ vec2 a=uHz.xy, ax=uHz.zw*0.0+uHz2.xy; vec2 p=(uv-a)*vec2(uAsp,1.0); vec2 dn=normalize(ax*vec2(uAsp,1.0)+1e-5); float L=length(ax*vec2(uAsp,1.0))+1e-4; float al=dot(p,dn), ac=dot(p,vec2(-dn.y,dn.x));
           float m=smoothstep(-0.02,0.12*L,al)*(1.0-smoothstep(0.5*L,1.4*L,al))*exp(-pow(ac/(0.1*L+0.25*max(al,0.0)+0.004),2.0));
           uv+=m*uHz.w*vec2(sin(al*140.0-uT*38.0)+sin(ac*170.0+uT*29.0),cos(al*120.0-uT*33.0))*0.0035; }
-        vec3 c=uAA>0.5?fxaa(uv):texture2D(tS,uv).rgb;
+        vec3 c=uAA>0.5?fxaa(uv):texture2D(tS,uv).rgb; c=vec3(c.r<1e4&&c.r>=0.0?c.r:0.0,c.g<1e4&&c.g>=0.0?c.g:0.0,c.b<1e4&&c.b>=0.0?c.b:0.0);
         if(uCA>0.0){ vec2 o=(uv-0.5)*uCA; c.r=mix(c.r,texture2D(tS,uv+o).r,0.85); c.b=mix(c.b,texture2D(tS,uv-o).b,0.85); }
         vec3 bl=texture2D(tB1,uv).rgb*0.6+texture2D(tB2,uv).rgb*0.5+texture2D(tB3,uv).rgb*0.32; c+=bl*uBloom;
         if(uSun.z>0.0){ vec2 s=uSun.xy; float v=0.0; for(int i=0;i<5;i++){ vec2 o=vec2(float(i-2)*0.004,float(i-2)*0.004*uAsp*(i==2?0.0:1.0)); vec3 q=texture2D(tS,s+o).rgb; v+=step(0.8,max(q.r,max(q.g,q.b))); } v=v/5.0*uSun.z;

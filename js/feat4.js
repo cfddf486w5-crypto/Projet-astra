@@ -4,6 +4,9 @@
    constellations, survols rasants, records) et nouveaux jalons.
    ===================================================================== */
 (function () {
+  /* Points ronds partout : si une texture de particule ne se charge pas (vu sur iPhone), on garde un disque au lieu d'un carré. */
+  if (typeof THREE !== 'undefined' && THREE.PointsMaterial) THREE.PointsMaterial.prototype.onBeforeCompile = function (sh) { if (!this.sizeAttenuation && this.size < 3) return;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }'); };
   const de = b => (b.type === 'star' ? 'd\'' : 'de ');
   const TN = ['Mme Lavoie', 'M. Bouchard', 'Mme Gagnon', 'M. Côté', 'Mme Pelletier', 'M. Roy', 'Mme Morin', 'M. Gauthier', 'la famille Tremblay', 'un groupe d\'étudiants'];
 

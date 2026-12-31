@@ -25,15 +25,15 @@ function addRep(x) { G.rep = clamp((G.rep || 0) + x, -1000, 1000); }
 function partCount(design) { let n = 0; for (const e of design) { n++; for (const g of e.rad || []) n += g.n; } return n; }
 
 /* ---------------- Recherche en laboratoire ---------------- */
-function labOn(v) { return labParts(v).some(x => !x.d.lab.auto) && crewOf(v).some(k => k.role === 'scientifique'); }
+function labOn(v) { return labParts(v).some(x => !x.d.lab.auto) && crewOf(v).length > 0; }
 function labResearch(v, dt) {
   if (v.kind === 'ship') passiveLab(v, dt);
   if (v.kind !== 'ship' || !(v.labPts > 0) || !labOn(v)) return;
-  let rate = 0; for (const k of crewOf(v)) if (k.role === 'scientifique') rate += 3 * (stars(k.xp) + 1);
+  let rate = 0; for (const k of crewOf(v)) rate += k.role === 'scientifique' ? 8 * (stars(k.xp) + 1) : 3; if (partFlagId(v, 'labHypatie')) rate *= 2; rate *= 1 + 0.25 * Math.max(0, labParts(v).filter(x => !x.d.lab.auto).length - 1);
   rate *= v._heatEff == null ? 1 : v._heatEff; const p = Math.min(v.labPts, rate * dt / DAY); v.labPts -= p; v.labSci = (v.labSci || 0) + p;
 }
-function labAnalyze(v, d) { if (!labOn(v)) return 'Il faut un laboratoire habité et un·e scientifique à bord.'; if ((v.labPts || 0) > 750) return 'Le laboratoire est plein (750 points en attente).';
-  v.labPts = (v.labPts || 0) + d.cap * 1.5; v.data = v.data.filter(x => x !== d); freeExpFor(v, d); return null; }
+function labAnalyze(v, d) { if (!labOn(v)) return 'Il faut un laboratoire habité (au moins un·e astronaute) à bord.'; if ((v.labPts || 0) > 3000) return 'Le laboratoire est plein (3 000 points en attente).';
+  v.labPts = (v.labPts || 0) + d.cap * 2.5; v.data = v.data.filter(x => x !== d); freeExpFor(v, d); return null; }
 function labTransmit(v) { if (!v.signal) return 'Aucune liaison radio avec Terra.'; const s = v.labSci || 0; if (s < 0.1) return 'Aucun résultat à transmettre.'; if (usesScience()) G.science += s; v.labSci = 0; completeMission('firstSci'); return s; }
 
 /* ---------------- Contrats ---------------- */

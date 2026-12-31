@@ -947,12 +947,18 @@ function availableExps(v) {
     for (const o of loadedSet(v)) { const A = o !== v && o.kind === 'ship' && astPart(o); if (A && Math.hypot(o.x - v.x, o.y - v.y) < A.ast.R + 25) { const s = subjectOf('astSample', v); if (s) { s.sub = 'astSample@' + (A.astName || o.name).split(' ')[0]; s.title = 'Échantillon de l\'astéroïde ' + (A.astName || o.name); out.push({ exp: 'astSample', s, src: null }); } break; } }
     return out; }
   if (v.crew.length && seats(v)) { const s = subjectOf('crew', v); if (s) out.push({ exp: 'crew', s, src: null }); }
-  const have = new Set();
-  const add = (e, src, bay) => { const why = expBlock(v, e), s = why ? null : subjectOf(e, v); out.push({ exp: e, s, src, bay, why: why || (s ? null : 'Inutilisable ' + SITS[situation(v)]) }); };
-  forEachInst(v.parts, (p, d) => { if (!d.exp || have.has(d.exp)) return; have.add(d.exp); add(d.exp, p); });
-  for (const p of bayParts(v)) { const B = bayFill(p); for (const e in B) { if (have.has(e)) continue; have.add(e); add(e, B[e], p); } }
+  // chaque appareil identique mène sa propre expérience (le 2e rapporte 80 %, les suivants 60 %)
+  const seen = [];
+  for (const e of expList(v)) { const C = expCopies(v, e), why = expBlock(v, e), s0 = why ? null : subjectOf(e, v);
+    C.forEach((c, j) => { const k = j + 1; let s = s0; if (s0 && k > 1) s = Object.assign({}, s0, { sub: s0.sub + '#' + k, cap: s0.cap * (k === 2 ? 0.8 : 0.6), title: s0.title + ' · appareil ' + k });
+      out.push({ exp: e, s, src: c.src, bay: c.bay, part: c.part, k, n: C.length, why: why || (s ? null : 'Inutilisable ' + SITS[situation(v)]) }); }); }
   return out;
 }
+/* Liste des instruments (sans doublon) puis de chaque exemplaire. */
+function expList(v) { const L = []; forEachInst(v.parts, (p, d) => { if (d.exp && !L.includes(d.exp)) L.push(d.exp); }); for (const p of bayParts(v)) for (const e in bayFill(p)) if (!L.includes(e)) L.push(e); return L; }
+function copySrc(g, j) { if (j === 0) return g; return { get used() { return !!(g.uk && g.uk[j]); }, set used(x) { (g.uk = g.uk || {})[j] = x; } }; }
+function expCopies(v, e) { const C = []; forEachInst(v.parts, (p, d) => { if (d.exp !== e) return; const n = Math.max(1, p.n || 1); for (let j = 0; j < n; j++) C.push({ src: copySrc(p, j), part: p }); });
+  for (const p of bayParts(v)) { const B = bayFill(p); if (B[e]) C.push({ src: B[e], bay: p, part: p }); } return C; }
 function runExp(v, item) {
   if (!item.s) return 'Cette expérience ne fonctionne pas dans la situation actuelle.';
   if (item.src && item.src.used) return 'Expérience déjà utilisée : transmets ou jette ses données, ou réinitialise-la (scientifique).';
@@ -960,9 +966,9 @@ function runExp(v, item) {
   if (item.bay && !item.bay.open && PARTS[item.bay.id].shape === 'sciBay') { baySet(v, true); note('🚪 Portes de la soute ouvertes.'); }
   const E = EXPS[item.exp];
   if ((v.runs || []).some(r => r.sub === item.s.sub)) return 'Cette expérience est déjà en cours.';
-  if (E.dur) { (v.runs = v.runs || []).push({ sub: item.s.sub, title: item.s.title, cap: item.s.cap, tx: E.tx, exp: item.exp, t0: U().t, end: U().t + E.dur * DAY, sit: item.s.sit, body: item.s.body });
+  if (E.dur) { (v.runs = v.runs || []).push({ k: item.k, sub: item.s.sub, title: item.s.title, cap: item.s.cap, tx: E.tx, exp: item.exp, t0: U().t, end: U().t + E.dur * DAY, sit: item.s.sit, body: item.s.body });
     if (item.src) item.src.used = true; return null; }
-  v.data.push({ sub: item.s.sub, title: item.s.title, cap: item.s.cap, tx: E.tx, exp: item.exp, bio: item.exp === 'bio' });
+  v.data.push({ k: item.k, sub: item.s.sub, title: item.s.title, cap: item.s.cap, tx: E.tx, exp: item.exp, bio: item.exp === 'bio' });
   if (item.src) item.src.used = true;
   if (item.src && v.crew.length && item.exp !== 'bio') item.src.used = false; // l'équipage range les données dans la capsule
   return null;
@@ -973,7 +979,7 @@ function runsStep(v) {
   for (const r of v.runs.slice()) { const E = EXPS[r.exp];
     const broke = (E.kind === 'crew' && !v.crew.length) || v.body !== r.body || (situation(v) !== r.sit && !(E.kind === 'crew' && E.sits.includes(situation(v))));
     if (broke) { v.runs.splice(v.runs.indexOf(r), 1); freeExpFor(v, r); if (v.id === U().active) note('⚠ Expérience interrompue : ' + r.title); continue; }
-    if (t >= r.end) { v.runs.splice(v.runs.indexOf(r), 1); v.data.push({ sub: r.sub, title: r.title, cap: r.cap, tx: r.tx, exp: r.exp });
+    if (t >= r.end) { v.runs.splice(v.runs.indexOf(r), 1); v.data.push({ k: r.k, sub: r.sub, title: r.title, cap: r.cap, tx: r.tx, exp: r.exp });
       note('🔬 Expérience terminée sur ' + v.name + ' : ' + r.title, v.id === U().active); } }
 }
 function txCost(v) { return Math.round(10 / Math.max(0.2, v.sigQ == null ? 1 : v.sigQ)); }
@@ -985,8 +991,8 @@ function transmit(v, d) {
   const g = sciCommit(d.sub, d.cap, d.tx, sciBonus(v)); v.data = v.data.filter(x => x !== d); freeExpFor(v, d);
   return g;
 }
-function freeExpFor(v, d) { if (d.bio) return; forEachInst(v.parts, (p, def) => { if (def.exp === d.exp) p.used = false; }); for (const p of bayParts(v)) if (p.bay && p.bay[d.exp]) p.bay[d.exp].used = false; }
-function resetExps(v) { forEachInst(v.parts, (p, d) => { if (d.exp) p.used = false; }); for (const p of bayParts(v)) for (const e in (p.bay || {})) p.bay[e].used = false; }
+function freeExpFor(v, d) { if (d.bio) return; if (d.k) { const c = expCopies(v, d.exp)[d.k - 1]; if (c) { c.src.used = false; return; } } forEachInst(v.parts, (p, def) => { if (def.exp === d.exp) p.used = false; }); for (const p of bayParts(v)) if (p.bay && p.bay[d.exp]) p.bay[d.exp].used = false; }
+function resetExps(v) { forEachInst(v.parts, (p, d) => { if (d.exp) { p.used = false; p.uk = {}; } }); for (const p of bayParts(v)) for (const e in (p.bay || {})) p.bay[e].used = false; }
 
 /* ---------------- Missions ---------------- */
 function completeMission(id) {
