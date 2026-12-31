@@ -305,12 +305,19 @@ const STEP = {
     const b = BODIES[v.body], alt = Math.hypot(v.x, v.y) - b.R;
     if (v.landed) { v.throttle = 0; return true; }
     v.throttle = 0; if (Math.hypot(v.vx, v.vy) > 2) apPoint(v, Math.atan2(-v.vy, -v.vx));
-    if (alt > b.atmo * 1.05) { apWarpTo(U().t + 1e9); return false; }
+    if (alt > b.atmo * 1.05) { // correction de trajectoire : viser une périapse dans la haute atmosphère
+      const e = orbitElems(v.x, v.y, v.vx, v.vy, b.mu), hi = b.R + b.atmo * 0.62, lo = b.R + b.atmo * 0.22, tg = b.R + b.atmo * 0.42;
+      if (!st.fixOff && (e.rp > hi || e.rp < lo)) { const sp = Math.hypot(v.vx, v.vy), pro = Math.atan2(v.vy, v.vx), dir = e.rp > hi ? pro + Math.PI : pro; apPoint(v, dir); if (RT.warp > PHYS_MAX) setWarp(PHYS_MAX, true);
+        st.fixT = st.fixT || U().t; if (U().t - st.fixT > 3600 || (sp < 1)) { st.fixOff = true; return false; }
+        v.throttle = Math.abs(angDiff(v.a, dir)) < 0.08 ? clamp(Math.abs(e.rp - tg) / Math.max(2e5, b.R * 0.05), 0.04, 1) : 0; if (v.throttle > 0) v.ignited = true; return false; }
+      st.fixT = 0; apWarpTo(U().t + 1e9); return false; }
     if (RT.warp > PHYS_MAX) setWarp(PHYS_MAX, true);
     const pl = stagePlan(v), hasCh = pl.some(p => p.t === 'chute');
     if (!st.sep) { if (pl.length && pl[0].t !== 'chute' && hasCh) { if (!st.lt || U().t - st.lt > 1.5) { doStage(v); st.lt = U().t; } } else st.sep = true; }
     if (st.sep && v.chute === 'stowed' && hasCh && alt < b.atmo * 0.45) doStage(v);
     if (alt < 3000 && RT.warp) setWarp(0, true);
+    // freinage final aux rétrofusées si le parachute ne suffit pas et qu'il reste de l'ergol
+    { const r = Math.hypot(v.x, v.y), agl = aglOf(v), vs = -(v.x * v.vx + v.y * v.vy) / r, tol = legTol(v); if (agl < 260 && vs > tol * 0.6) { const T = apThrust(v); if (T.F > 0) { apPoint(v, Math.atan2(v.y, v.x)); const need = (vs * vs - (tol * 0.35) ** 2) / (2 * Math.max(agl - 2, 4)) + b.mu / (r * r); v.throttle = clamp(need * T.m / T.F, 0, 1); v.ignited = true; if (!st.retroN) { st.retroN = 1; note('🔥 Rétrofusées : freinage final avant le contact.'); } } } }
     return false;
   },
   rdv(v, st) {
@@ -420,7 +427,7 @@ function apStep(v) {
   const st = ap.steps[0]; if (!st) { apDone(v); return; } RT.rot = 0;
   // train et pièces déployables gérés par le pilote
   { const b0 = BODIES[v.body]; if (st.k === 'ascent' && !v.landed && aglOf(v) > 300) setGear(v, false, true);
-    if ((st.k === 'deorbit' || st.k === 'reentry' || st.k === 'escape' && st.reentry) && b0.atmo) setDeploy(v, false);
+    if ((st.k === 'deorbit' || st.k === 'reentry' || st.k === 'escape' && st.reentry) && b0.atmo && altOf(v) < b0.atmo * 2 + 30000 && v.x * v.vx + v.y * v.vy < 0) setDeploy(v, false);
     if (st.k === 'descent' || (st.k === 'reentry' && aglOf(v) < 8000)) setGear(v, true); }
   // le vaisseau n'est pas (ou plus) autour de l'astre prévu pour cette étape (capture manquée, sortie de SOI) : on replanifie depuis la situation réelle
   if (st.at && v.body !== st.at && !v.node) {

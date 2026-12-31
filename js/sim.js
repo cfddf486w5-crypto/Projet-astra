@@ -274,6 +274,9 @@ function depAero(v, q, isActive) {
 function depAuto(v) {
   if (v.kind !== 'ship' || v.dead) return; const b = BODIES[v.body], inA = v.landed || (b.atmo ? altOf(v) < b.atmo : false);
   if (v._inA === true && !inA && (typeof UIP === 'undefined' || UIP.autoDep !== false) && !depOn(v) && hasDep(v)) setDeploy(v, true);
+  if (v._inA === false && inA && !v.landed && b.atmo && (typeof UIP === 'undefined' || UIP.autoDep !== false) && depOn(v) && hasDep(v)) setDeploy(v, false);
+  // sécurité énergie : dans le vide, batterie sous 25 % → on redéploie les panneaux (pas en approche d'une atmosphère)
+  if (!inA && !depOn(v) && (v._dpk = (v._dpk || 0) + 1) % 90 === 0 && (typeof UIP === 'undefined' || UIP.autoDep !== false) && hasDep(v) && altOf(v) > (b.atmo ? b.atmo * 2 + 30000 : 0) && resTotal(v, 'EC') < 0.25 * resCap(v, 'EC')) setDeploy(v, true);
   v._inA = inA;
 }
 /* Bases : les modules posés reliés par câble partagent leurs ressources. */

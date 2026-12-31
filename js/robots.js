@@ -43,13 +43,13 @@
   function goStep(v) { const a = ANOMS.find(x => x.id === v.roverGoal); if (!a || a.body !== v.body || !v.landed) { v.roverGoal = null; return; } const t = U().t; if (t < (v.goNext || 0)) return;
     if (resTotal(v, 'EC') < 4 && !sandbox()) return; resDraw(v, 'EC', 3); v.goNext = t + 0.2 * DAY * speedOf(v); const b = BODIES[v.body], th0 = Math.atan2(v.y, v.x), d = angDiff(a.th, th0), dist = Math.abs(d) * b.R;
     const step = Math.min(dist, 4000), th = dist <= 4000 ? a.th + 120 / b.R * Math.sign(d || 1) * -1 : th0 + Math.sign(d) * step / b.R, S = surfaceAt(b, th, v.pl); if (S.water) { v.roverGoal = null; note('🌊 ' + esc(v.name) + ' : de l\'eau bloque la route vers ' + esc(a.name) + '.'); return; }
-    const r = S.r + 1.2; v.x = Math.cos(th) * r; v.y = Math.sin(th) * r; v.vx = 0; v.vy = 0; v.roverKm = (v.roverKm || 0) + step / 1000;
+    const r = S.r + 1.2; v.x = Math.cos(th) * r; v.y = Math.sin(th) * r; v.vx = 0; v.vy = 0; v.roverKm = (v.roverKm || 0) + step / 1000; (v.trail = v.trail || []).push(th); if (v.trail.length > 400) v.trail.shift();
     if (dist <= 4000) { v.roverGoal = null; G.robo = G.robo || {}; note('🚙 ' + esc(v.name) + ' est arrivé à destination sur ' + esc(b.name) + '.', true); logEvent('🚙 ' + v.name + ' arrive à ' + (G.anom && G.anom[a.id] ? a.name : 'la zone d\'intérêt')); } }
 
   /* ---------- Échantillons rapportés sur Terra ---------- */
   function sampleReturn(v) { const L = []; forEachInst(v.parts, p => { if (p.smp && p.smp.length) { L.push(...p.smp); p.smp = []; } }); if (!L.length) return; G.robo = G.robo || {}; G.smpBodies = G.smpBodies || {}; let sci = 0, funds = 0;
     for (const s of L) { const b = BODIES[s.b], first = !G.smpBodies[s.b + '|' + s.bi]; G.smpBodies[s.b + '|' + s.bi] = 1; const base = 15 + 12 * (b.xp || 1); sci += Math.round(base * (first ? 3 : 1)); funds += 20000 * (b.xp || 1); stage(s.b, 'sample'); }
-    if (usesScience()) G.science += sci; if (usesFunds()) G.funds += funds; completeMission('sampleRet'); note('🧪 <b>' + L.length + ' échantillon(s) rapporté(s) sur Terra</b> par ' + esc(v.name) + ' : +' + sci + ' 🔬' + (usesFunds() ? ' · +' + money(funds) : '') + ' (×3 pour chaque nouvelle région).', true); logEvent('🧪 Retour d\'échantillons : ' + L.map(s => BODIES[s.b].name).join(', ')); save(); }
+    if (usesScience()) G.science += sci; if (usesFunds()) G.funds += funds; completeMission('sampleRet'); if (L.some(x => x.b === 'selene')) completeMission('mReturn'); note('🧪 <b>' + L.length + ' échantillon(s) rapporté(s) sur Terra</b> par ' + esc(v.name) + ' : +' + sci + ' 🔬' + (usesFunds() ? ' · +' + money(funds) : '') + ' (×3 pour chaque nouvelle région).', true); logEvent('🧪 Retour d\'échantillons : ' + L.map(s => BODIES[s.b].name).join(', ')); save(); }
 
   /* ---------- Programme robotique : étapes par astre ---------- */
   const STG = [['orb', '🛰', 'Orbiteur'], ['land', '🛬', 'Atterrisseur'], ['rover', '🚙', 'Rover'], ['sample', '🧪', 'Échantillons'], ['base', '🏗', 'Base robotisée'], ['human', '🧑‍🚀', 'Humains']];
@@ -103,7 +103,7 @@
         if (v.roverGoal) acts.push(['stop', '⏹ Arrêter le trajet', 'Le rover reste sur place']); } }
     const smp = samplesOf(v); if (smp.length) h += `<p style="font-size:13px">🧪 À bord : ${smp.map(s => esc(s.bi) + ' (' + esc(BODIES[s.b].name) + ')').join(', ')} — rapporte-les sur Terra (×3 pour chaque nouvelle région).</p>`;
     h += acts.length ? acts.map(([k, l, d]) => `<button data-ra="${k}" class="apg" style="width:100%;text-align:left" ${ok && !(J && k !== 'plan' && !k.startsWith('go')) ? '' : 'disabled'}><div class="grow"><b>${l}</b><br><small class="muted">${esc(d)}</small></div></button>`).join('') : '<p class="muted">Rien à faire ici : pose le vaisseau sur un autre monde avec un bras constructeur, un conteneur d\'échantillons, des roues ou un rotor.</p>';
-    if (v.roverGoal) { const a = ANOMS.find(x => x.id === v.roverGoal); h += `<p style="font-size:12px;color:#9fe0ff">🚙 En route vers ${esc(G.anom && G.anom[a.id] ? a.name : 'la zone d\'intérêt')}${v.id === U().active ? ' : le rover part dès que tu quittes son bord (Centre spatial ou autre vaisseau).' : ''}</p>`; }
+    if (v.roverGoal) { const a = ANOMS.find(x => x.id === v.roverGoal); h += `<p style="font-size:12px;color:#9fe0ff">🚙 En route vers ${esc(G.anom && G.anom[a.id] ? a.name : 'la zone d\'intérêt')}${v.id === U().active ? ' : il roule en direct sous tes yeux (accélère le temps pour aller plus vite).' : ''}</p>`; }
     h += '<button id="roProg" style="width:100%;margin-top:8px">📋 Programme robotique de toutes les planètes</button>';
     sheet('🤖 ' + esc(v.name), h, B => { B.querySelector('#roProg').onclick = () => openRoboProg();
       B.querySelectorAll('[data-ra]').forEach(x => x.onclick = () => { const k = x.dataset.ra;
@@ -114,6 +114,7 @@
         if (k.startsWith('go:')) { v.roverGoal = k.slice(3); v.autoRover = false; v.goNext = U().t + (rob ? sigDelay(v) : 0); save(); toast('🚙 Trajet programmé.'); }
         openRobot(v); }); }); };
 
+  window.__robo = { job, finishJob, canOf, canRoom, samplesOf, speedOf, uncrewed, stage, hasD };
   window.openRoboProg = function () { const sys = ['helios', 'astree', 'ondine', 'rubis'].filter(s => BODY_ORDER.some(id => BODIES[id] && BODIES[id].sys === s));
     const R = G.robo || {}, nDone = Object.values(R).reduce((s, x) => s + Object.keys(x).length, 0);
     let h = `<p class="muted" style="font-size:12px">Comme les vraies agences spatiales : orbiteur, atterrisseur, rover, retour d'échantillons, base robotisée… puis les humains. Chaque étape rapporte, et une base bâtie par des robots accueille les premiers équipages avec vivres, air et énergie. Sans équipage, tout prend 2,5× plus de temps.</p>
