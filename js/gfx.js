@@ -27,9 +27,8 @@ const GFX = { ready: false };
   function surfColor(b, h, n, lat) {
     const id = b.id, hm = Math.max(1, b.hmax);
     if (id === 'terra') {
-      if (h < 0) return mix3([18, 58, 120], [40, 110, 170], clamp(1 + h / 900, 0, 1));
-      let c; if (h < 12) c = [194, 178, 128];
-      else if (h < 500) c = mix3([66, 122, 52], [92, 140, 60], n);
+      if (h < 0) { const d = mix3([14, 48, 108], [36, 104, 166], clamp(1 + h / 900, 0, 1)); return h > -160 ? mix3(d, [52, 150, 170], (1 + h / 160) * 0.7) : d; }
+      let c; if (h < 500) { c = mix3([66, 122, 52], [92, 140, 60], n); if (h < 60) c = mix3([150, 142, 104], c, h / 60); }
       else if (h < 1000) c = mix3([92, 120, 58], [122, 104, 72], (h - 500) / 500);
       else c = mix3([122, 104, 72], [150, 140, 130], clamp((h - 1000) / 600, 0, 1));
       if (Math.abs(lat) > 1.15 || h > 1500) c = mix3(c, [236, 242, 248], clamp((Math.abs(lat) - 1.15) * 6 + (h > 1500 ? 1 : 0), 0, 1));
@@ -59,12 +58,12 @@ const GFX = { ready: false };
   }
   GFX.surfColor = surfColor;
   GFX.mat = n => mat(n);
-  function texSize(b) { const q = QL() > 0; return b.id === 'terra' ? (q ? [1024, 512] : [512, 256]) : (q ? [512, 256] : [256, 128]); }
+  function texSize(b) { const q = QL() > 0; return b.id === 'terra' || (b.type === 'gas' && QL() > 1) ? (q ? [1024, 512] : [512, 256]) : (q ? [512, 256] : [256, 128]); }
   const texCache = {};
   function planetTexture(b) {
     if (texCache[b.id]) return texCache[b.id];
     const [W, H] = texSize(b), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
-    const s = b.seed || 1; let craters = [];
+    const s = b.seed || 1; let craters = []; const solid = b.type !== 'star' && b.type !== 'gas', HB = solid ? new Uint8ClampedArray(W * H) : null, RG = solid && b.sea ? new Uint8ClampedArray(W * H) : null, NL = b.id === 'terra' ? c.createImageData(W, H) : null, hs = Math.max(1500, b.hmax || 0) * 2.2;
     if (!b.atmo || b.id === 'rubra') for (let i = 0; i < 70; i++) { const a = hash3(i, 1, 2, s) * TAU, z = hash3(i, 3, 4, s) * 2 - 1, rr = Math.sqrt(1 - z * z); craters.push([rr * Math.cos(a), rr * Math.sin(a), z, 0.02 + Math.pow(hash3(i, 5, 6, s), 3) * 0.16]); }
     for (let j = 0; j < H; j++) {
       const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
@@ -73,22 +72,41 @@ const GFX = { ready: false };
         let col;
         if (b.type === 'star') { const n = fbm(px * 6, py * 6, pz * 6, s, 4); col = b.col[2] > b.col[0] ? mix3([110, 150, 255], [235, 245, 255], n) : mix3([255, 150, 40], [255, 240, 190], n); }
         else if (b.type === 'gas') {
-          const n = fbm(px * 3, py * 3, pz * 3, s, 4), band = Math.sin(lat * 18 + n * 3.5) * 0.5 + 0.5;
+          const wx = fbm(px * 5 + 3, py * 5, pz * 5, s + 3, 4) - 0.5, n = fbm(px * 3 + wx * 1.5, py * 3, pz * 3 + wx, s, 5), fine = Math.sin(lat * 70 + n * 9 + wx * 6) * 0.5 + 0.5;
+          const band = clamp((Math.sin(lat * 18 + n * 3.5 + wx * 2.2) * 0.5 + 0.5) * 0.82 + fine * 0.18, 0, 1);
           const C = b.col, dk = b.id === 'jovis' ? [150, 110, 70] : C.map(c => c * 0.62), lt = b.id === 'jovis' ? [236, 214, 176] : C.map(c => c + (255 - c) * 0.45);
-          col = mix3(dk, lt, band); if (b.id === 'jovis') { const spot = Math.hypot(lat + 0.35, angDiff(th, 2.2) * 0.5); if (spot < 0.12) col = mix3(col, [200, 90, 60], 1 - spot / 0.12); }
+          col = mix3(dk, lt, band); for (let q = 0; q < 6; q++) { const sl2 = (hash3(q, 2, 3, s) - 0.5) * 1.6, st = hash3(q, 4, 5, s) * TAU, sr2 = 0.03 + hash3(q, 6, 7, s) * 0.05, dd = Math.hypot((lat - sl2) * 2.2, angDiff(th, st) * Math.cos(sl2)); if (dd < sr2) { const k2 = 1 - dd / sr2, sw = Math.sin(dd / sr2 * 9 + n * 4) * 0.5 + 0.5; col = mix3(col, q % 2 ? lt : dk.map(x => x * 0.85), k2 * (0.55 + 0.35 * sw)); } } if (b.id === 'jovis') { const spot = Math.hypot(lat + 0.35, angDiff(th, 2.2) * 0.5); if (spot < 0.12) col = mix3(col, [200, 90, 60], 1 - spot / 0.12); }
         } else {
           const n = fbm(px * 2.2, py * 2.2, pz * 2.2, s, 5), w = Math.exp(-((lat / 0.08) ** 2));
           let h = w * terrainRaw(b, th) + (1 - w) * ((n - 0.5) * 2 * Math.max(1, b.hmax) * 1.6 + (b.sea ? -250 : b.hmax * 0.3));
           for (const [cx, cy, cz, cr] of craters) { const d = Math.acos(clamp(px * cx + py * cy + pz * cz, -1, 1)); if (d < cr * 1.25) { const q = d / cr; h += q < 1 ? -b.hmax * 0.5 * (1 - q * q) : b.hmax * 0.4 * (1.25 - q) * 4; } }
           col = surfColor(b, h, fbm(px * 9, py * 9, pz * 9, s + 5, 3), lat);
-          if (b.id === 'glacia') { const cr = Math.abs(fbm(px * 4, py * 4, pz * 4, s + 9, 4) - 0.5); if (cr < 0.02) col = mix3(col, [120, 90, 70], 0.6); }
+          const pi = j * W + i, wet = b.sea && h < 0; HB[pi] = wet ? 128 : clamp(128 + h / hs * 127, 0, 255); if (RG) RG[pi] = wet ? 60 : 235;
+          if (NL && !wet && Math.abs(lat) < 1.1) { const cn = fbm(px * 14, py * 14, pz * 14, s + 21, 3), dot = hash3(i, j, 7, s); const coast = h < (b.hmax || 4000) * 0.25 ? 1 : 0.35;
+            if (cn > 0.58 && dot < (cn - 0.58) * 1.4 * coast) { const q = (j * W + i) * 4, v = 150 + dot * 400; NL.data[q] = 255; NL.data[q + 1] = Math.min(255, v * 0.72); NL.data[q + 2] = Math.min(255, v * 0.35); NL.data[q + 3] = 255; } }
+          if (b.id === 'glacia') { const cr = Math.abs(fbm(px * 4, py * 4, pz * 4, s + 9, 4) - 0.5); if (cr < 0.02) col = mix3(col, [150, 110, 95], 0.38 * (1 - cr / 0.02)); }
         }
         D[k] = col[0]; D[k + 1] = col[1]; D[k + 2] = col[2]; D[k + 3] = 255;
       }
     }
     c.putImageData(img, 0, 0);
-    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; texCache[b.id] = t; return t;
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; texCache[b.id] = t;
+    const gray = (A, fn) => { const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const x2 = c2.getContext('2d'), im = x2.createImageData(W, H); for (let k = 0; k < W * H; k++) { const v = A[k]; im.data[k * 4] = im.data[k * 4 + 1] = im.data[k * 4 + 2] = v; im.data[k * 4 + 3] = 255; } x2.putImageData(im, 0, 0); return new T.CanvasTexture(c2); };
+    if (HB) { texCache[b.id + ':bump'] = gray(HB); texCache[b.id + ':bumpS'] = hs * 2.5; } if (RG) texCache[b.id + ':rough'] = gray(RG);
+    if (NL) { const c3 = document.createElement('canvas'); c3.width = W; c3.height = H; c3.getContext('2d').putImageData(NL, 0, 0); const nt = new T.CanvasTexture(c3); nt.encoding = T.sRGBEncoding; texCache[b.id + ':night'] = nt; }
+    return t;
   }
+  /* Relief, océans brillants et lumières des villes (côté nuit uniquement). */
+  const _sv = new T.Vector3(), _sp = new T.Vector3();
+  function planetDetail(sph, m, b) { if (!QL()) return; const bump = texCache[b.id + ':bump'], rough = texCache[b.id + ':rough'], night = texCache[b.id + ':night'];
+    if (bump) { m.bumpMap = bump; m.bumpScale = texCache[b.id + ':bumpS']; }
+    if (rough) { m.roughnessMap = rough; m.roughness = 1; m.metalness = 0; }
+    if (night) { m.emissiveMap = night; m.emissive = new T.Color(1, 0.9, 0.75); m.emissiveIntensity = 1.3; const U2 = { value: new T.Vector3(1, 0, 0) }; let light;
+      m.onBeforeCompile = sh => { sh.uniforms.uSunN = U2; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSunN;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= smoothstep(0.02, -0.22, dot(normalize(vNormal), uSunN));'); };
+      sph.onBeforeRender = (rd, scene, cam) => { if (light === undefined) { light = null; scene.traverse(o => { if (!light && (o.isDirectionalLight || o.isPointLight)) light = o; }); }
+        sph.getWorldPosition(_sp); const sg = sph.userData.sunG; if (sg) { sg.getWorldPosition(_sv); _sv.sub(_sp); } else if (light && light.isDirectionalLight) { _sv.copy(light.position).sub(light.target.position); } else if (light) { light.getWorldPosition(_sv); _sv.sub(_sp); } else _sv.set(1, 0, 0);
+        U2.value.copy(_sv).normalize().transformDirection(cam.matrixWorldInverse); }; }
+    m.needsUpdate = true; }
   function cloudTexture() {
     if (texCache.clouds) return texCache.clouds; const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
     for (let j = 0; j < H; j++) { const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
@@ -215,12 +233,24 @@ const GFX = { ready: false };
     const g = new T.Group(), r = d.w / 2, h = d.h, hh = h / 2;
     switch (d.shape) {
       case 'capsule': {
-        g.add(new T.Mesh(lathe([[0, -hh], [r * 0.98, -hh], [r, -hh + h * 0.08], [r * 0.42, hh - h * 0.04], [r * 0.36, hh], [0, hh]]), mat('white')));
-        g.add(cyl(r * 1.0, r * 1.0, h * 0.08, 'dark', -hh + h * 0.04));
-        const band = cyl(r * 0.52, r * 0.55, h * 0.06, 'orange', hh - h * 0.2); g.add(band);
-        const nw = Math.min(3, d.crew || 1);
-        for (let i = 0; i < nw; i++) { const a = -Math.PI / 2 + (i - (nw - 1) / 2) * 0.55, rr = r * 0.66; const w = new T.Mesh(new T.CircleGeometry(r * 0.13, 20), mat('glass')); w.position.set(Math.cos(a) * rr * 1.01, h * 0.02, Math.sin(a) * rr * 1.01); w.lookAt(Math.cos(a) * 5, h * 0.02 + 1.4, Math.sin(a) * 5); g.add(w); }
-        const hatch = new T.Mesh(new T.CircleGeometry(r * 0.2, 20), mat('silver')); hatch.position.set(0, h * 0.0, r * 0.7); hatch.lookAt(0, 1.2, 5); g.add(hatch);
+        const yb = -hh + h * 0.1, yt = hh - h * 0.09, rb = r * 0.985, rt = r * 0.44, S = Math.atan2(rb - rt, yt - yb), rAt = y => rb + (rt - rb) * clamp((y - yb) / (yt - yb), 0, 1);
+        g.add(new T.Mesh(lathe([[0, -hh], [r * 0.96, -hh], [r, -hh + h * 0.05], [rb, yb], [rt, yt], [r * 0.4, hh - h * 0.04], [r * 0.37, hh], [0, hh]], 40), mat('white')));
+        g.add(new T.Mesh(lathe([[0, -hh - h * 0.035], [r * 0.8, -hh - h * 0.028], [r * 1.008, -hh + h * 0.012], [r * 1.008, -hh + h * 0.055], [0, -hh + h * 0.055]], 40), mat('heat')));
+        g.add(cyl(r * 1.012, r * 1.012, h * 0.012, 'silver', -hh + h * 0.06, 40));
+        const yB = hh - h * 0.22; g.add(cyl(rAt(yB + h * 0.03) * 1.012, rAt(yB - h * 0.03) * 1.012, h * 0.06, 'orange', yB, 40));
+        g.add(cyl(r * 0.36, r * 0.38, h * 0.05, 'dark', hh - h * 0.015, 32)); g.add(boltRing(r * 0.37, hh - h * 0.035, 14, Math.min(0.02, r * 0.03)));
+        const onCone = (o, a, y, lift) => { const rr = rAt(y) + (lift || 0.004), n = new T.Vector3(Math.cos(a) * Math.cos(S), Math.sin(S), Math.sin(a) * Math.cos(S)); o.position.set(Math.cos(a) * rr, y, Math.sin(a) * rr); o.lookAt(o.position.clone().add(n)); return o; };
+        const nw = Math.min(3, d.crew || 1), yw = h * 0.04, rw = r * 0.12;
+        for (let k = 0; k < nw; k++) { const a = -Math.PI / 2 + (k - (nw - 1) / 2) * 0.62; g.add(onCone(new T.Mesh(new T.CircleGeometry(rw, 24), mat('glass')), a, yw, 0.006)); }
+        // écoutille avec cadre et poignée
+        const ht = onCone(new T.Group(), Math.PI / 2, -h * 0.05, 0.006); const hp = new T.Mesh(new T.CircleGeometry(r * 0.2, 28), mat('silver')); ht.add(hp);
+        const hf = new T.Mesh(new T.TorusGeometry(r * 0.2, r * 0.018, 6, 28), mat('dark')); ht.add(hf); const hd = box(r * 0.14, r * 0.025, r * 0.03, 'dark', 0, 0, r * 0.015); ht.add(hd); const hw = new T.Mesh(new T.CircleGeometry(r * 0.05, 16), mat('glass')); hw.position.set(0, r * 0.1, 0.002); ht.add(hw); g.add(ht);
+        // blocs RCS
+        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, q = onCone(new T.Group(), a, hh - h * 0.36, 0.0); q.add(box(r * 0.14, r * 0.14, r * 0.06, 'dark', 0, 0, r * 0.03));
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) { const nz = cyl(r * 0.012, r * 0.022, r * 0.05, 'silver', 0, 8); nz.rotation.z = dx ? -dx * Math.PI / 2 : 0; nz.position.set(dx * r * 0.09, dy * r * 0.09, r * 0.03); q.add(nz); } g.add(q); }
+        // antennes et marquage
+        for (const a of [0.3, 3.4]) { const an = onCone(new T.Group(), a, hh - h * 0.14, 0); an.add(cyl(r * 0.008, r * 0.008, r * 0.18, 'silver', 0, 6)); an.children[0].rotation.x = Math.PI / 2; an.children[0].position.z = r * 0.09; g.add(an); }
+        const fl = onCone(new T.Mesh(new T.PlaneGeometry(r * 0.22, r * 0.14), new T.MeshStandardMaterial({ map: flagTexture(), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })), Math.PI, h * 0.02, 0.006); g.add(fl);
         break; }
       case 'probe': { const b = cyl(r, r, h * 0.7, 'gold', -h * 0.15, 8); g.add(b); g.add(cyl(r * 0.7, r * 0.9, h * 0.3, 'dark', hh - h * 0.15, 8));
         g.add(cyl(0.02, 0.02, h * 0.8, 'silver', hh + h * 0.2, 6)); g.add(sph(0.05, 'white', 0, hh + h * 0.6, 0)); break; }
@@ -417,8 +447,18 @@ const GFX = { ready: false };
         g.add(box(d.w * 0.93, h * 0.08, d.w * 0.93, 'orange', 0, h * 0.3, 0)); break; }
       default: g.add(cyl(r, r, h, 'white'));
     }
+    detailPass(g, d, r, h);
     return g;
   }
+  /* Détails communs : cadre sombre autour de chaque hublot, mains courantes et prises EVA sur les modules habitables. */
+  const RAILS = { hab: 1, lab: 1, stationHab: 1, stationCore: 1, baseHab: 1 };
+  function detailPass(g, d, r, h) { const glass = mat('glass'), add = [];
+    g.traverse(o => { if (o.isMesh && o.material === glass && o.geometry.type === 'CircleGeometry') { const rw = o.geometry.parameters.radius, f = new T.Mesh(new T.TorusGeometry(rw * 1.04, rw * 0.13, 6, 24), mat('dark')); f.position.copy(o.position); f.quaternion.copy(o.quaternion); add.push([o.parent, f]); } });
+    for (const [p, f] of add) p.add(f);
+    if (RAILS[d.shape] && r > 0.4) { const n = 6, L = Math.min(h * 0.55, 1.6), rr = r * 1.07;
+      for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * TAU, y0 = (k % 2 ? 0.18 : -0.2) * h, rail = box(0.035, L, 0.035, 'yellow', Math.cos(a) * rr, y0, Math.sin(a) * rr); g.add(rail);
+        for (const t of [-0.45, 0, 0.45]) g.add(box(0.025, 0.025, 0.06, 'yellow', Math.cos(a) * (rr - 0.035), y0 + t * L, Math.sin(a) * (rr - 0.035)).rotateY(-a)); }
+      const gf = cyl(0.14, 0.14, 0.04, 'dark', 0, 12); gf.rotation.z = Math.PI / 2; gf.position.set(r * 1.02, h * 0.3, 0); g.add(gf); const pin = cyl(0.03, 0.03, 0.18, 'silver', 0, 6); pin.rotation.z = Math.PI / 2; pin.position.set(r * 1.1, h * 0.3, 0); g.add(pin); } }
   /* Pièce radiale : fixée en x = 0 (surface), s'étend vers +x. */
   function buildRadialPart(d) {
     const g = new T.Group(), h = d.h, hh = h / 2, w = d.w;
@@ -760,7 +800,7 @@ const GFX = { ready: false };
     const g = new T.Group(), seg = b.id === 'terra' ? 160 : 96;
     const geo = new T.SphereGeometry(1, seg, seg / 2);
     const m = b.type === 'star' ? starMat(b) : new T.MeshStandardMaterial({ map: planetTexture(b), roughness: b.id === 'terra' ? 0.75 : 0.95, metalness: 0 });
-    const s = new T.Mesh(geo, m); s.rotation.x = Math.PI / 2; const rr = b.R + (b.sea ? 0 : (TERR[b.id + 'Base'] || 0) * 0.7 - 250); s.scale.setScalar(rr); s.userData.rr = rr; g.add(s);
+    const s = new T.Mesh(geo, m); s.rotation.x = Math.PI / 2; if (b.type !== 'star' && b.type !== 'gas') planetDetail(s, m, b); const rr = b.R + (b.sea ? 0 : (TERR[b.id + 'Base'] || 0) * 0.7 - 250); s.scale.setScalar(rr); s.userData.rr = rr; g.add(s);
     let clouds = null, atmo = null;
     if (b.id === 'terra') { clouds = new T.Mesh(new T.SphereGeometry(1, 128, 64), new T.MeshStandardMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, roughness: 1 })); clouds.rotation.x = Math.PI / 2; clouds.scale.setScalar(b.R + 4500); g.add(clouds); }
     if (b.atmo || b.type === 'gas') { atmo = new T.Mesh(new T.SphereGeometry(1, 64, 32), atmoMat(b.id === 'terra' ? [90, 160, 255] : b.col)); atmo.scale.setScalar(b.R + b.atmo * 1.25); g.add(atmo); }
@@ -795,10 +835,11 @@ const GFX = { ready: false };
     const atm = b.atmo || b.type === 'gas', col = b.id === 'terra' ? [0.35, 0.6, 1.0] : b.id === 'thalassa' ? [0.4, 0.75, 0.9] : [b.col[0] / 255, b.col[1] / 255, b.col[2] / 255];
     const m = s.material, rough = oceanRough(b); if (rough) { m.roughnessMap = rough; m.roughness = 1; m.metalness = 0; }
     if (!atm) return;
-    m.onBeforeCompile = sh => { sh.uniforms.uSunV = { value: new T.Vector3(1, 0, 0) }; sh.uniforms.uAtm = { value: new T.Vector3(...col) }; m.userData.sh = sh;
+    const pc0 = m.onBeforeCompile, pr0 = s.onBeforeRender, base = T.Material.prototype.onBeforeCompile;
+    m.onBeforeCompile = sh => { if (pc0 && pc0 !== base) pc0(sh); sh.uniforms.uSunV = { value: new T.Vector3(1, 0, 0) }; sh.uniforms.uAtm = { value: new T.Vector3(...col) }; m.userData.sh = sh;
       sh.fragmentShader = 'uniform vec3 uSunV; uniform vec3 uAtm;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
         'float fr=1.0-abs(dot(normalize(vNormal),normalize(vViewPosition))); float dl=clamp(dot(normalize(vNormal),uSunV)*1.6+0.35,0.0,1.0); vec3 hz=mix(vec3(1.0,0.5,0.25),uAtm,smoothstep(0.1,0.6,dl)); gl_FragColor.rgb+=hz*(pow(fr,2.5)*0.75+0.06)*dl;\n#include <dithering_fragment>'); };
-    s.onBeforeRender = function (r, sc, cam) { const u = m.userData.sh; if (!u) return; const sg = this.userData.sunG;
+    s.onBeforeRender = function (r, sc, cam) { if (pr0) pr0.call(this, r, sc, cam); const u = m.userData.sh; if (!u) return; const sg = this.userData.sunG;
       if (sg) { sg.getWorldPosition(_hzA); this.getWorldPosition(_hzB); _hzA.sub(_hzB).normalize(); } else _hzA.set(-1, 0.3, 0.6).normalize();
       u.uniforms.uSunV.value.copy(_hzA).transformDirection(cam.matrixWorldInverse); };
   }
@@ -901,8 +942,9 @@ const GFX = { ready: false };
         const gr = hash3(i, j, 3, 77), band = Math.exp(-((b / (0.14 + 0.06 * n1)) ** 2)) * (0.25 + 0.75 * n1) * (0.5 + 0.8 * core ** 3) * (0.6 + 0.4 * gr);
         const dust = 1 - 0.75 * clamp((n2 - 0.45) * 4, 0, 1) * Math.exp(-((b / 0.06) ** 2));
         let r = band * dust * (0.6 + 0.2 * core), g = band * dust * (0.6 + 0.12 * core), bl = band * dust * (0.68);
-        const neb = clamp((fbm(x * 2.2 + 1, y * 2.2, z * 2.2 + 7, 13, 4) - 0.64) * 3, 0, 1) ** 2 * 0.6;
-        const hue = fbm(x * 1.3, y * 1.3, z * 1.3, 14, 2); r += neb * (0.32 * hue + 0.04); g += neb * 0.05; bl += neb * (0.3 * (1 - hue) + 0.1);
+        const nb = fbm(x * 2.2 + 1, y * 2.2, z * 2.2 + 7, 13, 5), neb = clamp((nb - 0.58) * 3.2, 0, 1) ** 1.6 * 1.5, fil = clamp(1 - Math.abs(fbm(x * 6, y * 6, z * 6 + 3, 15, 4) - 0.5) * 9, 0, 1) * neb;
+        const hue = fbm(x * 1.3, y * 1.3, z * 1.3, 14, 2), dark = clamp((fbm(x * 4 + 9, y * 4, z * 4, 16, 4) - 0.55) * 5, 0, 1) * neb;
+        r += neb * (0.9 * hue + 0.1) + fil * 0.8; g += neb * (0.25 * (1 - hue)) + fil * 0.35; bl += neb * (0.8 * (1 - hue) + 0.25) + fil * 0.5; r *= 1 - dark * 0.7; g *= 1 - dark * 0.7; bl *= 1 - dark * 0.7;
         D[k] = clamp(r * 70, 0, 255); D[k + 1] = clamp(g * 72, 0, 255); D[k + 2] = clamp(bl * 84, 0, 255); D[k + 3] = 255; } }
     c.putImageData(img, 0, 0); const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; texCache.milky = t; return t;
   }
@@ -918,7 +960,7 @@ const GFX = { ready: false };
   }
   function envSetup() {
     if (!QL()) return; try {
-      GFX.envDay = envNeutral(0.5, 1.0); GFX.envSpace = envNeutral(0.16, 2.2); GFX.env = envMap(1.0);
+      GFX.envDay = envNeutral(0.5, 1.0); GFX.envSpace = envNeutral(0.16, 2.2); GFX.env = envMap(0.6);
       F.sc.environment = GFX.envSpace; HG3.sc.environment = GFX.env; MN.sc.environment = GFX.envSpace; MP.sc.environment = null;
       // les astres ne prennent pas l'éclairage d'ambiance (face nocturne bien noire)
       for (const sc of [F.bodies, MN && { a: MN.terra, b: MN.sel }]) if (sc) for (const k in sc) { const sp = sc[k].userData.sphere; if (sp && sp.material.isMeshStandardMaterial) sp.material.envMapIntensity = 0; const cl = sc[k].userData.clouds; if (cl) cl.material.envMapIntensity = 0; }
@@ -1118,9 +1160,11 @@ const GFX = { ready: false };
     R.count = n; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; plantTrees(b, thC); }
   /* Forêts procédurales sur Terra (troncs + feuillages instanciés). */
   let TREES = null;
+  function mergeGeo(list) { const P = [], Nn = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); P.push(...g.attributes.position.array); Nn.push(...g.attributes.normal.array); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(Nn, 3)); return g; }
   function makeTrees() {
-    const N = QL() > 1 ? 1100 : 650, fg = new T.ConeGeometry(1, 1, 7); fg.translate(0, 0.5, 0); const tg = new T.CylinderGeometry(0.06, 0.09, 1, 5); tg.translate(0, 0.5, 0);
-    const fol = new T.InstancedMesh(fg, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), N), tr = new T.InstancedMesh(tg, new T.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.95 }), N);
+    const N = QL() > 1 ? 1100 : 650, fg = mergeGeo([[1, 0.5, 0], [0.8, 0.45, 0.28], [0.58, 0.42, 0.58]].map(([w, h, y]) => { const c = new T.ConeGeometry(w, h, 8, 1, true); c.translate(0, y + h / 2, 0); return c; })); const tg = new T.CylinderGeometry(0.06, 0.09, 1, 5); tg.translate(0, 0.5, 0);
+    const fol = new T.InstancedMesh(fg, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true, side: T.DoubleSide }), N), tr = new T.InstancedMesh(tg, new T.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.95 }), N);
     fol.setColorAt(0, new T.Color(1, 1, 1));
     for (const o of [fol, tr]) { o.count = 0; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.instanceMatrix.setUsage(T.DynamicDrawUsage); }
     TREES = { fol, tr, N }; F.patch.add(fol); F.patch.add(tr); }
@@ -1137,7 +1181,7 @@ const GFX = { ready: false };
         _q.setFromUnitVectors(_e2.set(0, 1, 0), up); _q.multiply(_q2.setFromAxisAngle(_e2, z0 * 9));
         _m4.compose(_v.addScaledVector(up, hh * 0.28), _q, _s.set(w, hh * 0.78, w)); fol.setMatrixAt(n, _m4);
         _v.addScaledVector(up, -hh * 0.28); _m4.compose(_v, _q, _s.set(w * 1.2, hh * 0.3, w * 1.2)); tr.setMatrixAt(n, _m4);
-        const g = 0.6 + 0.4 * thash(j * 11 + a, s + 5); _c.setRGB(0.05 * g, 0.16 * g, 0.05 * g); fol.setColorAt(n, _c); n++; } }
+        const g = 0.65 + 0.45 * thash(j * 11 + a, s + 5), hu = thash(a * 5 + j, s + 6); _c.setRGB((0.04 + 0.05 * hu) * g, (0.15 + 0.06 * hu) * g, 0.05 * g); fol.setColorAt(n, _c); n++; } }
     fol.count = tr.count = n; fol.instanceMatrix.needsUpdate = tr.instanceMatrix.needsUpdate = true; if (fol.instanceColor) fol.instanceColor.needsUpdate = true; }
   const _e2 = new T.Vector3(), _q2 = new T.Quaternion(), _up = new T.Vector3();
   /* Complexe de lancement. Repère local : Y = vertical (Terra au point θ = π/2), X = horizontal. */
@@ -1165,9 +1209,12 @@ const GFX = { ready: false };
     // routes
     const road = box(1600, 0.3, 12, 'concreteDark', 0, 0.1, 40); road.receiveShadow = true; g.add(road); g.add(box(12, 0.3, 300, 'concreteDark', 320, 0.12, -100));
     // arbres
-    const tgeo = new T.ConeGeometry(3.5, 12, 7), tm = mat('tree');
+    const tgeo = mergeGeo([[1, 0.5, 0.08], [0.8, 0.45, 0.33], [0.58, 0.42, 0.6]].map(([w, h, y]) => { const c = new T.ConeGeometry(w * 3.6, h * 12, 9, 1, true); c.translate(0, (y + h / 2) * 12 - 6, 0); return c; })), tk = new T.CylinderGeometry(0.35, 0.5, 3, 6);
+    const tm = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true, side: T.DoubleSide }), TI = new T.InstancedMesh(tgeo, tm, 160), TK = new T.InstancedMesh(tk, new T.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.95 }), 160); let ni = 0; const M4 = new T.Matrix4(), Q = new T.Quaternion(), C = new T.Color();
     for (let i = 0; i < 160; i++) { const x = (hash3(i, 1, 1, 4) * 2 - 1) * 850, z = (hash3(i, 2, 1, 4) * 2 - 1) * 600; if (Math.abs(x) < 80 && Math.abs(z) < 80) continue; if (Math.abs(z - 40) < 20) continue; if (x > 250 && x < 400 && z < -40) continue;
-      const t = new T.Mesh(tgeo, tm); const s = 0.7 + hash3(i, 3, 1, 4) * 0.8; t.scale.setScalar(s); t.position.set(x, 6 * s, z); t.castShadow = true; g.add(t); }
+      const sc = 0.7 + hash3(i, 3, 1, 4) * 0.8, hu = hash3(i, 5, 1, 4); Q.setFromAxisAngle(new T.Vector3(0, 1, 0), hu * 6); M4.compose(new T.Vector3(x, 6 * sc + 1.2 * sc, z), Q, new T.Vector3(sc, sc, sc)); TI.setMatrixAt(ni, M4);
+      M4.compose(new T.Vector3(x, 1.5 * sc, z), Q, new T.Vector3(sc, sc, sc)); TK.setMatrixAt(ni, M4); C.setRGB(0.06 + 0.06 * hu, 0.2 + 0.08 * hash3(i, 6, 1, 4), 0.07); TI.setColorAt(ni, C); ni++; }
+    TI.count = TK.count = ni; TI.castShadow = TK.castShadow = true; g.add(TI); g.add(TK);
     g.userData.lamp = lamp; return g;
   }
 
@@ -1300,6 +1347,7 @@ const GFX = { ready: false };
       let cu = up.clone().addScaledVector(n, -up.dot(n)); if (cu.lengthSq() < 0.01) cu = Z.clone(); cu.normalize();
       F.cam.position.copy(n).multiplyScalar(top).addScaledVector(cu, 0.25 + (F.panY || 0) * 0.1); F.cam.up.copy(cu); const look = F.cam.position.clone().addScaledVector(n, 100).addScaledVector(cu, Math.tan(clamp(F.pitch - 0.6, -1.2, 1.2)) * 100).addScaledVector(new T.Vector3().crossVectors(n, cu), Math.tan((F.yaw - Math.PI) * 0.5) * 100); F.cam.lookAt(look); }
     F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
+    { const mw = F.stars.userData.mw, sy = typeof vSys === 'function' ? vSys(act) : 'helios'; if (mw && mw.userData.sys !== sy) { mw.userData.sys = sy; const C = { helios: [1, 1, 1, 0], astree: [1.25, 0.72, 0.95, 2.1], ondine: [0.6, 1.15, 1.1, 4.2] }[sy] || [1, 1, 1, 0]; mw.material.color.setRGB(C[0], C[1], C[2]); mw.rotation.set(C[3] * 0.4, C[3], C[3] * 0.2); } }
     { const pm = F.patch.material, sh = pm.userData.sh; if (sh) { sh.uniforms.uTime.value = F.t; sh.uniforms.uVar.value = pm.userData.uVar == null ? 0.6 : pm.userData.uVar; } }
     F.sc.environment = QL() > 0 ? (rho > 0.05 && lit ? GFX.envDay : GFX.envSpace) : null;
     F.cam.near = GFX.cockpit ? 0.05 : clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
@@ -1413,8 +1461,8 @@ const GFX = { ready: false };
   function initHangar() {
     const sc = new T.Scene(); sc.background = new T.Color(0x0a0f1a); sc.fog = new T.Fog(0x0a0f1a, 60, 160);
     const cam = new T.PerspectiveCamera(42, W / H, 0.05, 2000);
-    sc.add(new T.HemisphereLight(0xbcd4ff, 0x2a2d36, 0.9));
-    const key = new T.DirectionalLight(0xffffff, 1.6); key.position.set(-20, 40, 30); key.castShadow = QL() > 0; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -20, right: 20, top: 40, bottom: -5, near: 1, far: 120 }); sc.add(key);
+    sc.add(new T.HemisphereLight(0xbcd4ff, 0x2a2d36, 0.5));
+    const key = new T.DirectionalLight(0xfff6ea, 1.35); key.position.set(-20, 40, 30); key.castShadow = QL() > 0; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -20, right: 20, top: 40, bottom: -5, near: 1, far: 120 }); sc.add(key);
     const rim = new T.DirectionalLight(0x8fc8ff, 0.9); rim.position.set(25, 15, -30); sc.add(rim);
     const warm = new T.PointLight(0xffa860, 0.6, 60); warm.position.set(8, 3, 10); sc.add(warm);
     // sol
