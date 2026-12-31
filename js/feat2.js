@@ -225,6 +225,69 @@
     pb.appendChild(d); d.querySelector('#oAutoQ').onclick = () => { UIP.autoQ = UIP.autoQ === false; uipSave(); if (UIP.autoQ === false) { AQ.lvl = 1; GFX.prScale = 1; GFX.resize(); } d.remove(); optInject(); }; }
   setTimeout(() => { const pb = $('#pBody'); if (pb) new MutationObserver(optInject).observe(pb, { childList: true }); }, 0);
 
+  /* ================= 6. PROGRESSION : campagne, agences rivales, succès, statistiques, sauvegardes ================= */
+  const CHAPTERS = [
+    { id: 'c1', t: 'Chapitre 1 — Le premier pas', brief: 'Le Programme Astra vient de naître. Le monde regarde : il faut prouver qu\'on sait quitter l\'atmosphère et en revenir.', m: ['launch', 'alt10', 'space', 'orbit', 'rescue'], f: 60000, s: 40 },
+    { id: 'c2', t: 'Chapitre 2 — La course à Séléné', brief: 'Les agences rivales visent la Lune. Envoie des sondes, puis des humains, et ramène-les sains et saufs.', m: ['sat', 'soi', 'mOrbit', 'mLand', 'mFlag', 'mReturn'], f: 250000, s: 150 },
+    { id: 'c3', t: 'Chapitre 3 — Habiter l\'espace', brief: 'Rester là-haut : amarrages, stations, laboratoires. L\'espace devient un lieu de travail.', m: ['dock', 'station', 'lab1', 'station4', 'permStation'], f: 500000, s: 250 },
+    { id: 'c4', t: 'Chapitre 4 — Les planètes', brief: 'Cap sur Vespera et Rubra. Les distances changent tout : relais, réserves, patience.', m: ['helio', 'vespera', 'rubra', 'rubraLand', 'rubraCrew'], f: 1200000, s: 500 },
+    { id: 'c5', t: 'Chapitre 5 — Vivre de la terre', brief: 'Extraire, raffiner, produire sur place : sans industrie, impossible d\'aller plus loin.', m: ['mine1', 'isru', 'metal1', 'colony1', 'route1'], f: 2000000, s: 700 },
+    { id: 'c6', t: 'Chapitre 6 — Les confins', brief: 'Jovis, ses lunes, puis le bord du système. Les géantes cachent des trésors.', m: ['jovis', 'thalassa', 'neveeLand', 'eolys', 'nyxLand', 'mapFull'], f: 4000000, s: 1200 },
+    { id: 'c7', t: 'Chapitre 7 — Au-delà des étoiles', brief: 'Le moteur Hypérion ouvre une autre galaxie. Éden attend ses premiers habitants.', m: ['jump1', 'eden', 'edenLand', 'crystal', 'edenColony', 'jumpHome'], f: 10000000, s: 3000 },
+    { id: 'c8', t: 'Chapitre 8 — Le signal', brief: 'Un signal venu des profondeurs. Bâtis une porte, décode le message et va voir qui l\'a envoyé.', m: ['gate1', 'gateJump', 'signal', 'ondine', 'mirageLand', 'vestige'], f: 25000000, s: 8000 },
+  ];
+  function chapState() { if (!G.chap) { G.chap = {}; for (const C of CHAPTERS) if (C.m.every(id => G.missions[id])) G.chap[C.id] = U().t; } let cur = null; for (const C of CHAPTERS) { const done = C.m.filter(id => G.missions[id]).length; if (done >= C.m.length && !G.chap[C.id]) { G.chap[C.id] = U().t; reward(C.f, C.s, '📖 ' + C.t + ' terminé !'); logEvent(C.t + ' terminé'); }
+      if (!G.chap[C.id] && !cur) cur = C; } return cur; }
+  // Agences rivales : calendrier fixe et connu d'avance (aucun hasard)
+  const RIVALS = [
+    { id: 'boreal', name: 'Agence Boréale', ic: '🟦', plan: [['orbit', 45], ['soi', 160], ['mLand', 320], ['station', 420], ['rubra', 620], ['rubraLand', 900], ['jovis', 1300]] },
+    { id: 'aurora', name: 'Consortium Aurora', ic: '🟪', plan: [['space', 25], ['sat', 70], ['mOrbit', 210], ['mReturn', 480], ['vespera', 560], ['colony1', 1100], ['eolys', 1700]] },
+    { id: 'meridien', name: 'Institut Méridien', ic: '🟩', plan: [['dock', 260], ['lab1', 300], ['isru', 700], ['rubraCrew', 1250], ['nyxLand', 2100], ['jump1', 3200], ['signal', 4500]] },
+  ];
+  function rivalTick() { const day = U().t / DAY; if (!G.firsts) { G.firsts = {}; for (const R of RIVALS) for (const [mid, d] of R.plan) if (G.missions[mid]) G.firsts[mid] = 'astra'; else if (day >= d) G.firsts[mid] = R.id; }
+    for (const R of RIVALS) for (const [mid, d] of R.plan) { if (G.firsts[mid]) continue; const m = MISSIONS.find(x => x.id === mid); if (!m) continue;
+      if (G.missions[mid]) { G.firsts[mid] = 'astra'; addRep(Math.round(15 + m.sci / 4)); if (usesFunds()) G.funds += Math.round(m.funds * 0.25); note('🥇 Premier au monde : « ' + m.name + ' » avant ' + R.name + ' ! Prime de prestige.', true); }
+      else if (day >= d) { G.firsts[mid] = R.id; note(R.ic + ' ' + R.name + ' a réussi « ' + m.name + ' » la première. La course continue !'); logEvent(R.name + ' : ' + m.name); } } }
+  // Statistiques et succès
+  function st() { return G.stats || (G.stats = { launches: 0, maxAlt: 0, maxSp: 0, dist: 0, flightS: 0, bodies: {}, evas: 0, jumps: 0 }); }
+  const _lv3 = launchVessel; launchVessel = function () { const v = _lv3.apply(this, arguments); st().launches++; return v; };
+  let stP = null;
+  function statTick(dt) { const v = activeV(), S = st(); if (!v || v.dead || v.kind === 'flag') { stP = null; return; } if (!v.landed) S.flightS += dt;
+    const a = altOf(v), sp = Math.hypot(v.vx, v.vy); if (v.body === 'terra') S.maxAlt = Math.max(S.maxAlt, a); S.maxSp = Math.max(S.maxSp, sp);
+    S.dist += sp * dt; if (v.landed && v.body !== 'terra') S.bodies[v.body] = 1; if (v.kind === 'eva' && stP !== v.id) { S.evas++; } stP = v.id; }
+  const ACH = [
+    ['🚀', 'Allumage', 'Faire 10 lancements', () => st().launches >= 10], ['🛰', 'Flotte', 'Faire 50 lancements', () => st().launches >= 50],
+    ['📏', 'Haut perché', 'Dépasser 1 000 km d\'altitude au-dessus de Terra', () => st().maxAlt >= 1e6], ['⚡', 'Bolide', 'Dépasser 15 km/s', () => st().maxSp >= 15000],
+    ['🧭', 'Grand voyageur', 'Parcourir 1 milliard de km', () => st().dist >= 1e12], ['⏱', 'Vieux loup', '100 jours de vol cumulés', () => st().flightS >= 100 * DAY],
+    ['🌍', 'Touriste', 'Se poser sur 5 mondes', () => Object.keys(st().bodies).length >= 5], ['🌌', 'Globe-trotteur', 'Se poser sur 12 mondes', () => Object.keys(st().bodies).length >= 12],
+    ['🛡', 'Bouclier d\'or', 'Réussir le retour de Séléné', () => !!G.missions.mReturn], ['🗺', 'Cartographe', 'Cartographier 3 astres à 97 %', () => Object.values(G.covR || {}).filter(x => x >= 4).length >= 3],
+    ['🥇', 'Pionnier', 'Battre les rivaux sur 5 premières', () => Object.values(G.firsts || {}).filter(x => x === 'astra').length >= 5], ['🏆', 'Légende', 'Battre les rivaux sur 12 premières', () => Object.values(G.firsts || {}).filter(x => x === 'astra').length >= 12],
+    ['📖', 'Conteur', 'Terminer 4 chapitres', () => Object.keys(G.chap || {}).length >= 4], ['✨', 'Saga complète', 'Terminer les 8 chapitres', () => Object.keys(G.chap || {}).length >= 8],
+    ['🏗', 'Bâtisseur', 'Lancer depuis un chantier orbital', () => !!G.missions.yard1], ['🔁', 'Logisticien', 'Faire 10 livraisons par route éprouvée', () => (G.proutes || []).reduce((a, r) => a + (r.n || 0), 0) >= 10],
+    ['🌀', 'Passe-muraille', 'Traverser une porte de saut', () => !!G.missions.gateJump], ['💎', 'Joaillier', 'Extraire 10 t de cristaux', () => tallyOf('mine:CRY') >= 10],
+    ['📡', 'À l\'écoute', 'Décoder le signal', () => !!G.sig3], ['🏛', 'Le Vestige', 'Atteindre l\'arche de Nacre', () => !!G.missions.vestige],
+  ];
+  function achTick() { if (!G.ach) { G.ach = {}; for (const a of ACH) { try { if (a[3]()) G.ach[a[1]] = U().t; } catch (e) { } } } for (const [ic, n, d, f] of ACH) { if (G.ach[n]) continue; let ok = false; try { ok = f(); } catch (e) { } if (ok) { G.ach[n] = U().t; note(ic + ' Succès débloqué : <b>' + n + '</b> — ' + d, true); try { Hap.tick(30); } catch (e) { } } } }
+  // Sauvegardes automatiques : 3 emplacements tournants
+  const BK = 'astra_bk_';
+  function backup() { try { const i = ((+localStorage.getItem(BK + 'i')) + 1) % 3; localStorage.setItem(BK + i, JSON.stringify({ at: Date.now(), g: G })); localStorage.setItem(BK + 'i', i); } catch (e) { } }
+  function backups() { const L = []; for (let i = 0; i < 3; i++) { try { const o = JSON.parse(localStorage.getItem(BK + i) || 'null'); if (o && o.g) L.push({ i, at: o.at, day: Math.floor((o.g.u.t || 0) / DAY) + 1, funds: Math.round(o.g.funds || 0), ves: (o.g.u.vessels || []).filter(v => !v.dead).length }); } catch (e) { } } return L.sort((a, b) => b.at - a.at); }
+  function restore(i) { try { const o = JSON.parse(localStorage.getItem(BK + i)); if (!o || !o.g) return; localStorage.setItem(SAVE_KEY, JSON.stringify(o.g)); location.reload(); } catch (e) { toast('Restauration impossible.'); } }
+  function progSheet(tab) { tab = tab || 'camp'; const cur = chapState(), S = st(); let h = `<div class="segs" style="display:flex;gap:6px;margin-bottom:10px">${[['camp', '📖 Campagne'], ['riv', '🏁 Rivaux'], ['ach', '🏆 Succès'], ['bk', '💾 Sauvegardes']].map(([k, l]) => `<button data-pt="${k}" class="${k === tab ? 'btn-accent' : ''}" style="flex:1">${l}</button>`).join('')}</div>`;
+    if (tab === 'camp') h += CHAPTERS.map(C => { const done = !!G.chap[C.id], n = C.m.filter(id => G.missions[id]).length, open = C === cur;
+      return `<div class="card" style="margin-bottom:8px;${open ? 'border:1px solid var(--accent,#ff8a3d)' : done ? 'opacity:.75' : 'opacity:.5'}"><b>${done ? '✅ ' : open ? '▶ ' : '🔒 '}${esc(C.t)}</b> <small class="muted">${n}/${C.m.length}</small>${open || done ? `<p class="prose" style="font-size:12.5px;margin:4px 0">${esc(C.brief)}</p>` : ''}${open ? '<div style="font-size:12px">' + C.m.map(id => { const m = MISSIONS.find(x => x.id === id); return (G.missions[id] ? '✔ ' : '○ ') + (m ? esc(m.name) : id); }).join('<br>') + `</div><small class="muted">Récompense : ${usesFunds() ? money(C.f) + ' · ' : ''}${C.s} 🔬</small>` : ''}</div>`; }).join('');
+    if (tab === 'riv') { const day = U().t / DAY; h += '<p class="muted" style="font-size:12px">Trois agences suivent un calendrier fixe, connu d\'avance. Réussis une étape avant elles pour une prime de prestige.</p>';
+      h += RIVALS.map(R => `<div class="card" style="margin-bottom:8px"><b>${R.ic} ${R.name}</b><div style="font-size:12px;margin-top:4px">${R.plan.map(([mid, d]) => { const m = MISSIONS.find(x => x.id === mid), w = (G.firsts || {})[mid]; return (w === 'astra' ? '🥇 ' : w ? R.ic + ' ' : '⏳ ') + (m ? esc(m.name) : mid) + ' <span class="muted">— ' + (w === 'astra' ? 'gagné par Astra' : w ? (w === R.id ? 'réussi par eux' : 'pris par ' + RIVALS.find(x => x.id === w).name) : 'prévu jour ' + d + (d - day > 0 ? ' (dans ' + Math.ceil(d - day) + ' j)' : '')) + '</span>'; }).join('<br>')}</div></div>`).join(''); }
+    if (tab === 'ach') { const got = ACH.filter(a => G.ach[a[1]]).length; h += `<div class="card" style="margin-bottom:8px;font-size:12.5px"><b>Statistiques</b><br>🚀 ${S.launches} lancements · ⏱ ${fmtT(S.flightS)} de vol · 🧭 ${fmtD(S.dist)} parcourus<br>📏 record d'altitude (Terra) ${fmtD(S.maxAlt)} · ⚡ record de vitesse ${fmtV(S.maxSp)} · 🌍 ${Object.keys(S.bodies).length} monde(s) foulé(s)</div><div class="sec">${got} / ${ACH.length} succès</div>`;
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' + ACH.map(([ic, n, d]) => `<div class="card" style="padding:8px;${G.ach[n] ? '' : 'opacity:.45;filter:grayscale(1)'}"><div style="font-size:20px">${ic}</div><b style="font-size:12.5px">${esc(n)}</b><div class="muted" style="font-size:11px">${esc(d)}</div></div>`).join('') + '</div>'; }
+    if (tab === 'bk') { const L = backups(); h += '<p class="muted" style="font-size:12px">Le jeu garde automatiquement tes 3 dernières sauvegardes (toutes les 5 minutes et à chaque retour au centre spatial). Restaurer remplace la partie en cours.</p>';
+      h += (L.length ? L.map(b => `<div class="apg"><div class="grow">${new Date(b.at).toLocaleString('fr-CA')}<br><small class="muted">Jour ${b.day} · ${b.ves} vaisseau(x)${usesFunds() ? ' · ' + money(b.funds) : ''}</small></div><button data-bk="${b.i}">Restaurer</button></div>`).join('') : '<p class="muted">Aucune sauvegarde automatique pour l\'instant.</p>') + '<button id="bkNow" style="margin-top:8px">💾 Sauvegarder maintenant</button>'; }
+    sheet('🏆 Progression', h, B => { B.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => progSheet(b.dataset.pt));
+      B.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => modal('<h2>Restaurer cette sauvegarde ?</h2><p>La partie en cours sera remplacée.</p>', [{ label: 'Annuler' }, { label: 'Restaurer', cls: 'btn-accent', fn: () => restore(+b.dataset.bk) }]));
+      const bn = B.querySelector('#bkNow'); if (bn) bn.onclick = () => { save(); backup(); toast('💾 Sauvegarde faite.'); progSheet('bk'); }; }); }
+  let bkT = performance.now();
+  if (typeof refreshHub === 'function') { const _rh = refreshHub; refreshHub = function () { _rh(); try { const c = chapState(), el = $('#facProg'); if (el) el.textContent = c ? c.t.replace(/^Chapitre (\d+) — /, 'Ch. $1 · ') : 'Saga terminée !'; if (performance.now() - bkT > 60000) { bkT = performance.now(); backup(); } } catch (e) { } }; }
+
   /* ================= boucle v24 ================= */
   let lastT = null, n = 0;
   // (TICKS déclaré plus haut)
@@ -233,14 +296,16 @@
       if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); if (n % 30 === 0) { gateTick(); milestoneTick(); snapTick(); landedProven(); } }
       if (dG > 0) { lastT = t; for (const f of TICKS) f(dG / DAY, dG); }
       const now = performance.now(), rdt = Math.min(0.1, (now - (loop.p || now)) / 1000); loop.p = now; sparksTick(rdt); autoQTick(); if (n % 15 === 0) recTick();
+      if (n % 120 === 0) { rivalTick(); achTick(); chapState(); } statTick(rdt * Math.max(1, (typeof WARPS !== 'undefined' && WARPS[RT.warp]) || 1)); if (performance.now() - bkT > 300000) { bkT = performance.now(); backup(); }
       if (n % 20 === 0) { const v = activeV(), cb = $('#bCock'); if (cb) cb.classList.toggle('hidden', !(screen === 'flight' && !RT.map && v && v.kind === 'ship')); if (GFX.cockpit && (screen !== 'flight' || RT.map || !v || v.kind !== 'ship' || v.dead)) cockpitSet(false); }
     } catch (e) { console.error(e); } }
   function initUI() {
     const mt = $('#mapTools'); if (mt && !$('#bCarto')) { const b = document.createElement('button'); b.id = 'bCarto'; b.textContent = '🛰 Carto'; b.onclick = cartoSheet; mt.appendChild(b); }
     if (mt && !$('#bGal')) { const b = document.createElement('button'); b.id = 'bGal'; b.textContent = '🌌 Galaxies'; b.onclick = astreeSheet; mt.appendChild(b); }
     const side = $('#sideBtns'); if (side && !$('#bCock')) { const b = document.createElement('button'); b.id = 'bCock'; b.setAttribute('aria-label', 'Vue cockpit'); b.textContent = '👁'; b.onclick = () => cockpitSet(!GFX.cockpit); side.appendChild(b); }
+    const grid = document.querySelector('.hub-grid'); if (grid && !$('#facProgB')) { const b = document.createElement('button'); b.className = 'fac'; b.id = 'facProgB'; b.innerHTML = '<span class="ic">🏆</span><span class="t">Campagne & succès</span><span class="d" id="facProg">Chapitres, rivaux, records</span>'; b.onclick = () => progSheet(); grid.insertBefore(b, grid.querySelector('[data-go="archives"]')); }
     if (mt && !$('#bReplay')) { const b = document.createElement('button'); b.id = 'bReplay'; b.textContent = '🎞 Replay'; b.onclick = replaySheet; mt.appendChild(b); }
     requestAnimationFrame(loop); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI); else initUI();
-  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll, astreeSheet, sigTick, gateTick, milestoneTick, cockpitSet, replaySheet, REC, AQ, yards };
+  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll, astreeSheet, sigTick, gateTick, milestoneTick, cockpitSet, replaySheet, REC, AQ, yards, progSheet, chapState, rivalTick, achTick, backup, backups, CHAPTERS, RIVALS, ACH };
 })();
