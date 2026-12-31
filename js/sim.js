@@ -245,6 +245,7 @@ function surfaceProduction(v, dt, powered) {
 function partFlag(v, k) { let f = false; forEachInst(v.parts, (p, d) => { if (d[k]) f = true; }); return f; }
 /* ---------------- Pièces déployables (panneaux, antennes, voiles) et train d'atterrissage ---------------- */
 const DEP_SHAPES = { solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, sail: 1, arm: 1 };
+const SH_CAP = 9; // capacité d'ablation d'un bouclier de 1,25 m (unités de flux·s)
 function isDep(d) { return !!DEP_SHAPES[d.shape] || !!d.depDrill || (d.shape === 'radiator' && (d.panel || 0) >= 2); }
 function isLeg(d) { return d.shape === 'leg'; }
 function depOn(v) { return v.dep !== false; }
@@ -427,7 +428,9 @@ function physStep(v, dt, isActive) {
     const S = wingArea(v); if (S > 0 && sp > 2) { const aoa = angDiff(v.a, Math.atan2(v.vy, v.vx)), cl = 1.1 * Math.sin(2 * clamp(aoa, -0.7, 0.7)), L = 0.5 * rho * sp * sp * S * cl / 1000 / m, di = Math.abs(L) * 0.25;
       ax += -v.vy / sp * L - v.vx / sp * di; ay += v.vx / sp * L - v.vy / sp * di; if (isActive) RT.lift = L; }
     flux = rho * sp * sp * sp * 1.6e-10; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
-    if (last && PARTS[last.id].shield && (dx * v.vx + dy * v.vy) / sp < -0.6) flux *= 0.12;
+    if (last && PARTS[last.id].shield && (dx * v.vx + dy * v.vy) / sp < -0.6) { // bouclier ablatif : il s'use à chaque rentrée
+      const w = last.wear || 0, raw = flux; flux *= w >= 1 ? 0.7 : 0.12; last.wear = Math.min(1, w + raw * dt / (SH_CAP * (PARTS[last.id].w || 1.3) / 1.3));
+      if (isActive && w < 0.5 && last.wear >= 0.5) note('🛡 Bouclier thermique usé à 50 %.'); if (isActive && w < 0.9 && last.wear >= 0.9) note('🔥 Bouclier presque épuisé (90 %) : la protection va chuter !', true); }
   }
   v.heat = Math.max(0, v.heat + (flux - 0.05 * v.heat) * dt); if (isActive) RT.flux = flux;
   if (v.heat > 1) { destroyVessel(v, '🔥 ' + v.name + ' s\'est désintégré dans la rentrée atmosphérique. Garde le bouclier face au vent (SAS RÉTRO).'); return; }

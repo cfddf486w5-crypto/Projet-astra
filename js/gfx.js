@@ -871,7 +871,7 @@ const GFX = { ready: false };
     GFX.resize(); initFlight(); initMap(); initHangar(); initMenu(); envSetup(); GFX.ready = true;
   };
   GFX.resize = function () {
-    [W, H] = appSize(); if (!R) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, [1.25, 2, 2.5][QL()])); if (PP) ppResize(); R.setSize(W, H, false);
+    [W, H] = appSize(); if (!R) return; R.setPixelRatio(Math.max(0.75, Math.min(devicePixelRatio || 1, [1.25, 2, 2.5][QL()]) * (GFX.prScale || 1))); if (PP) ppResize(); R.setSize(W, H, false);
     for (const c of [F && F.cam, MP && MP.cam, HG3 && HG3.cam, MN && MN.cam]) if (c) { c.aspect = W / H; c.updateProjectionMatrix(); }
     if (F) { F.smoke.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; F.fire.material.uniforms.uScale.value = H * R.getPixelRatio() * 0.6; }
   };
@@ -1223,10 +1223,14 @@ const GFX = { ready: false };
     if (agl < 3 * base && act.kind !== 'flag') { // éviter de passer sous le sol
       const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x), act.pl).r + 1.5;
       if (pr < sr) { const k = sr - pr; F.cam.position.addScaledVector(up, k); F.cam.lookAt(panV); } }
+    if (GFX.cockpit && act.kind === 'ship' && !act.dead) { // vue cockpit : depuis le nez, regard vers l'avant
+      const n = new T.Vector3(Math.cos(act.a) * Math.cos(act.na || 0), Math.sin(act.a) * Math.cos(act.na || 0), Math.sin(act.na || 0)), top = (gmA.comT || gmA.H / 2) + 0.4;
+      let cu = up.clone().addScaledVector(n, -up.dot(n)); if (cu.lengthSq() < 0.01) cu = Z.clone(); cu.normalize();
+      F.cam.position.copy(n).multiplyScalar(top).addScaledVector(cu, 0.25 + (F.panY || 0) * 0.1); F.cam.up.copy(cu); const look = F.cam.position.clone().addScaledVector(n, 100).addScaledVector(cu, Math.tan(clamp(F.pitch - 0.6, -1.2, 1.2)) * 100).addScaledVector(new T.Vector3().crossVectors(n, cu), Math.tan((F.yaw - Math.PI) * 0.5) * 100); F.cam.lookAt(look); }
     F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
     { const pm = F.patch.material, sh = pm.userData.sh; if (sh) { sh.uniforms.uTime.value = F.t; sh.uniforms.uVar.value = pm.userData.uVar == null ? 0.6 : pm.userData.uVar; } }
     F.sc.environment = QL() > 0 ? (rho > 0.05 && lit ? GFX.envDay : GFX.envSpace) : null;
-    F.cam.near = clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
+    F.cam.near = GFX.cockpit ? 0.05 : clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
     // ombres : caméra d'ombre centrée sur le vaisseau
     F.sun.castShadow = QL() > 0 && agl < 400 && lit;
     R.autoClear = false; R.clear(); R.render(F.bg, F.cam); R.clearDepth(); R.render(F.sc, F.cam); R.autoClear = true;

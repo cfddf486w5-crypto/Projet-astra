@@ -385,3 +385,10 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 #jumpFlash.go{animation:jf 2.2s ease-out}
 @keyframes jf{0%{opacity:0;transform:scale(.2)}12%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(3)}}
 @media(prefers-reduced-motion:reduce){#jumpFlash.go{animation:none}}
+/* v24 : vue cockpit */
+#cockpitOv{position:absolute;inset:0;pointer-events:none;display:none;
+  background:radial-gradient(ellipse 72% 62% at 50% 46%,transparent 62%,rgba(8,12,20,.55) 72%,rgba(6,9,15,.96) 82%),
+  linear-gradient(90deg,transparent 49.6%,rgba(14,20,30,.9) 49.6%,rgba(14,20,30,.9) 50.4%,transparent 50.4%);}
+#cockpitOv.on{display:block}
+#cockpitOv.on::after{content:'';position:absolute;left:8%;right:8%;bottom:0;height:16%;border-radius:40% 40% 0 0/60% 60% 0 0;background:linear-gradient(#1a2332,#0b1018);box-shadow:inset 0 2px 0 rgba(255,255,255,.08)}
+#bCock.on{background:var(--accent,#ff8a3d);color:#000}

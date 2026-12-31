@@ -171,17 +171,76 @@
     const redraw = () => { const bx = pb.querySelector('#provBox'); if (bx) { bx.innerHTML = provenHTML(); provenWire(bx, redraw); } }; provenWire(d, redraw); }
   setTimeout(() => { const pb = $('#pBody'); if (pb) new MutationObserver(provenInject).observe(pb, { childList: true }); }, 0);
 
+  /* ================= 5. SENSATIONS : rentrée, cockpit, replay, qualité auto ================= */
+  // --- étincelles et lueur de rentrée ---
+  let SPK = null;
+  function sparksInit() { const F = GFX.F; if (!F || SPK) return; const N = 160, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({ size: 0.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; F.sc.add(pts);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; F.sc.add(glow);
+    SPK = { N, pos, col, g, pts, glow, P: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, l: 0 })) }; }
+  function sparksTick(dt) { if (!SPK) { sparksInit(); if (!SPK) return; } const v = activeV(), on = screen === 'flight' && !RT.map && v && v.kind === 'ship' && !v.dead && (RT.flux || 0) > 0.006 && RT.warp <= 3;
+    const k = on ? clamp((RT.flux - 0.006) * 9, 0, 1) : 0, sp = v ? Math.hypot(v.vx, v.vy) || 1 : 1, ux = v ? v.vx / sp : 0, uy = v ? v.vy / sp : 1, gm = on ? geom(v.parts) : null;
+    for (const p of SPK.P) { if (p.l <= 0 && on && Math.random() < k * 0.9) { const r = gm.wmax * 0.55, a = Math.random() * TAU; // naissance sur le bord du bouclier, face au vent
+        p.x = ux * gm.H * 0.45 - uy * Math.cos(a) * r; p.y = uy * gm.H * 0.45 + ux * Math.cos(a) * r; p.z = Math.sin(a) * r; const s = 25 + Math.random() * 60 * k;
+        p.vx = -ux * s + (Math.random() - 0.5) * 8; p.vy = -uy * s + (Math.random() - 0.5) * 8; p.vz = (Math.random() - 0.5) * 8; p.l = 0.35 + Math.random() * 0.6; }
+      if (p.l > 0) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; } }
+    for (let i = 0; i < SPK.N; i++) { const p = SPK.P[i], j = i * 3, f = Math.max(0, Math.min(1, p.l / 0.6)); SPK.pos[j] = p.x; SPK.pos[j + 1] = p.y; SPK.pos[j + 2] = p.z; SPK.col[j] = f; SPK.col[j + 1] = f * (0.45 + 0.4 * f); SPK.col[j + 2] = f * 0.15; }
+    SPK.g.attributes.position.needsUpdate = true; SPK.g.attributes.color.needsUpdate = true; SPK.pts.visible = on || SPK.P.some(p => p.l > 0);
+    const hk = v && !v.dead ? clamp((v.heat || 0) * 2.2, 0, 1) : 0; SPK.glow.visible = on && hk > 0.05;
+    if (SPK.glow.visible) { SPK.glow.position.set(ux * gm.H * 0.42, uy * gm.H * 0.42, 0); const s = gm.wmax * (0.55 + 0.25 * hk); SPK.glow.scale.set(s, s, s); SPK.glow.material.opacity = 0.25 + 0.55 * hk; SPK.glow.material.color.setRGB(1, 0.35 + 0.45 * hk, 0.12 + 0.5 * hk * hk); } }
+  // --- vue cockpit ---
+  function cockpitSet(on) { GFX.cockpit = !!on; let ov = document.getElementById('cockpitOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'cockpitOv'; const sf = $('#scr-flight'); if (sf) sf.insertBefore(ov, sf.firstChild); else document.body.appendChild(ov); }
+    ov.classList.toggle('on', GFX.cockpit); const b = $('#bCock'); if (b) b.classList.toggle('on', GFX.cockpit); if (on) toast('👁 Vue cockpit : glisse pour regarder autour. Touche 👁 pour revenir.'); }
+  // --- enregistreur de vol et replay ---
+  const REC = { vid: null, s: [] };
+  function recTick() { const v = activeV(); if (!v || v.kind !== 'ship' || v.dead || screen !== 'flight') return; if (REC.vid !== v.id) { REC.vid = v.id; REC.name = v.name; REC.s = []; }
+    const b = BODIES[v.body], last = REC.s[REC.s.length - 1], t = U().t; if (last && t - last.t < Math.max(2, RT.warp > 3 ? 60 : 2)) return;
+    REC.s.push({ t, b: v.body, x: v.x, y: v.y, alt: altOf(v), sp: Math.hypot(v.vx, v.vy), th: v.throttle || 0, heat: v.heat || 0 }); if (REC.s.length > 3000) REC.s.splice(0, REC.s.length - 3000); void b; }
+  function replaySheet() { if (REC.s.length < 3) { toast('Rien à revoir : pilote un vaisseau un moment, puis reviens ici.'); return; }
+    sheet('🎞 Revoir le vol — ' + esc(REC.name || ''), `<canvas id="rpCv" width="640" height="420" style="width:100%;border-radius:10px;background:#050a14"></canvas>
+      <div class="row" style="gap:8px;margin-top:6px"><button id="rpPlay" class="btn-accent">⏸</button><input id="rpPos" type="range" min="0" max="${REC.s.length - 1}" value="0" class="grow"><span id="rpTxt" class="mono" style="font-size:12px;min-width:120px"></span></div>
+      <p class="muted" style="font-size:12px">Trajectoire autour de chaque astre traversé, avec altitude (bleu), vitesse (orange) et échauffement (rouge).</p>`, B => {
+      const cv = B.querySelector('#rpCv'), c = cv.getContext('2d'), S = REC.s.slice(), pos = B.querySelector('#rpPos'), txt = B.querySelector('#rpTxt'), W = cv.width, H = cv.height; let i = 0, play = true;
+      const maxA = Math.max(...S.map(s => s.alt)), maxS = Math.max(...S.map(s => s.sp)), maxH = Math.max(0.05, ...S.map(s => s.heat));
+      function draw() { const s = S[i], b = BODIES[s.b], seg = S.filter(q => q.b === s.b), R = Math.max(b.R, ...seg.map(q => Math.hypot(q.x, q.y))), k = (H * 0.62 / 2 - 8) / R, cx = W / 2, cy = H * 0.33;
+        c.fillStyle = '#050a14'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgb(' + b.col.join(',') + ')'; c.beginPath(); c.arc(cx, cy, Math.max(2, b.R * k), 0, TAU); c.fill();
+        if (b.atmo) { c.strokeStyle = 'rgba(120,180,255,.35)'; c.beginPath(); c.arc(cx, cy, (b.R + b.atmo) * k, 0, TAU); c.stroke(); }
+        c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); seg.forEach((q, j) => { const X = cx + q.x * k, Y = cy - q.y * k; j ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke();
+        c.fillStyle = '#ffd35a'; c.beginPath(); c.arc(cx + s.x * k, cy - s.y * k, 5, 0, TAU); c.fill();
+        const gy = H * 0.7, gh = H * 0.27, gx = (j) => 10 + (W - 20) * j / (S.length - 1);
+        for (const [key, mx, col] of [['alt', maxA, '#6fb6ff'], ['sp', maxS, '#ff9a3c'], ['heat', maxH, '#ff4a3a']]) { c.strokeStyle = col; c.beginPath(); S.forEach((q, j) => { const Y = gy + gh - gh * (q[key] / (mx || 1)); j ? c.lineTo(gx(j), Y) : c.moveTo(gx(j), Y); }); c.stroke(); }
+        c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(gx(i), gy); c.lineTo(gx(i), gy + gh); c.stroke();
+        txt.textContent = b.name + ' · ' + fmtD(s.alt) + ' · ' + Math.round(s.sp) + ' m/s'; pos.value = i; }
+      pos.oninput = () => { i = +pos.value; draw(); }; B.querySelector('#rpPlay').onclick = e => { play = !play; e.target.textContent = play ? '⏸' : '▶'; if (play && i >= S.length - 1) i = 0; };
+      const step = () => { if (!document.body.contains(cv)) return; if (play) { i = Math.min(S.length - 1, i + Math.max(1, Math.round(S.length / 600))); if (i >= S.length - 1) { play = false; B.querySelector('#rpPlay').textContent = '▶'; } } draw(); requestAnimationFrame(step); }; step(); }); }
+  // --- qualité automatique (iPhone) ---
+  const AQ = { fr: 0, t0: performance.now(), lvl: 1 };
+  function autoQTick() { AQ.fr++; const now = performance.now(), el = now - AQ.t0; if (el < 3000) return; const fps = AQ.fr * 1000 / el; AQ.fr = 0; AQ.t0 = now;
+    if (UIP.autoQ === false || document.hidden || screen === 'boot') return; const cap = UIP.fps === '30' ? 30 : 60, lo = cap * 0.72, hi = cap * 0.93; let L = AQ.lvl;
+    if (fps < lo && L > 0.55) L = Math.max(0.55, L - 0.15); else if (fps > hi && L < 1) L = Math.min(1, L + 0.05); if (Math.abs(L - AQ.lvl) > 1e-3) { AQ.lvl = L; GFX.prScale = L; GFX.resize(); } AQ.fps = Math.round(fps); }
+  function optInject() { const pb = $('#pBody'), tt = $('#pTitle'); if (!pb || !tt || !/Options/.test(tt.textContent) || pb.querySelector('#oAutoQ')) return; const d = document.createElement('div'); d.className = 'card'; d.style.marginTop = '12px';
+    d.innerHTML = `<b style="font-family:var(--f-display)">v24</b><div class="row"><div class="grow">Qualité automatique<div class="muted" style="font-size:12px">Baisse la résolution quand l'iPhone peine (${AQ.fps || '…'} i/s, ${Math.round(AQ.lvl * 100)} %), la remonte quand tout va bien.</div></div><button id="oAutoQ">${UIP.autoQ === false ? 'Non' : 'Oui'}</button></div>`;
+    pb.appendChild(d); d.querySelector('#oAutoQ').onclick = () => { UIP.autoQ = UIP.autoQ === false; uipSave(); if (UIP.autoQ === false) { AQ.lvl = 1; GFX.prScale = 1; GFX.resize(); } d.remove(); optInject(); }; }
+  setTimeout(() => { const pb = $('#pBody'); if (pb) new MutationObserver(optInject).observe(pb, { childList: true }); }, 0);
+
   /* ================= boucle v24 ================= */
   let lastT = null, n = 0;
   // (TICKS déclaré plus haut)
   function loop() { requestAnimationFrame(loop);
-    try { if (!window.G || !G.u) return; const t = U().t; if (lastT == null || t < lastT) lastT = t; const dG = t - lastT;
+    try { if (typeof G === 'undefined' || !G.u) return; const t = U().t; if (lastT == null || t < lastT) lastT = t; const dG = t - lastT;
       if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); if (n % 30 === 0) { gateTick(); milestoneTick(); snapTick(); landedProven(); } }
-      if (dG > 0) { lastT = t; for (const f of TICKS) f(dG / DAY, dG); } } catch (e) { console.error(e); } }
+      if (dG > 0) { lastT = t; for (const f of TICKS) f(dG / DAY, dG); }
+      const now = performance.now(), rdt = Math.min(0.1, (now - (loop.p || now)) / 1000); loop.p = now; sparksTick(rdt); autoQTick(); if (n % 15 === 0) recTick();
+      if (n % 20 === 0) { const v = activeV(), cb = $('#bCock'); if (cb) cb.classList.toggle('hidden', !(screen === 'flight' && !RT.map && v && v.kind === 'ship')); if (GFX.cockpit && (screen !== 'flight' || RT.map || !v || v.kind !== 'ship' || v.dead)) cockpitSet(false); }
+    } catch (e) { console.error(e); } }
   function initUI() {
     const mt = $('#mapTools'); if (mt && !$('#bCarto')) { const b = document.createElement('button'); b.id = 'bCarto'; b.textContent = '🛰 Carto'; b.onclick = cartoSheet; mt.appendChild(b); }
     if (mt && !$('#bGal')) { const b = document.createElement('button'); b.id = 'bGal'; b.textContent = '🌌 Galaxies'; b.onclick = astreeSheet; mt.appendChild(b); }
+    const side = $('#sideBtns'); if (side && !$('#bCock')) { const b = document.createElement('button'); b.id = 'bCock'; b.setAttribute('aria-label', 'Vue cockpit'); b.textContent = '👁'; b.onclick = () => cockpitSet(!GFX.cockpit); side.appendChild(b); }
+    if (mt && !$('#bReplay')) { const b = document.createElement('button'); b.id = 'bReplay'; b.textContent = '🎞 Replay'; b.onclick = replaySheet; mt.appendChild(b); }
     requestAnimationFrame(loop); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI); else initUI();
-  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll, astreeSheet, sigTick, gateTick, milestoneTick };
+  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll, astreeSheet, sigTick, gateTick, milestoneTick, cockpitSet, replaySheet, REC, AQ, yards };
 })();
