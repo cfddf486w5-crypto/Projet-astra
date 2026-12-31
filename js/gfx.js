@@ -416,6 +416,11 @@ const GFX = { ready: false };
         g.userData.bay = { inst, doors, t: t0 }; bayPose(g.userData.bay); break; }
       case 'module': { const C = d.col || 'white', Rg = d.ring || 'orange', n = d.rings || 2; g.add(cyl(r, r, h * 0.9, C, 0)); g.add(cyl(r * 0.85, r, h * 0.05, 'silver', hh - h * 0.025)); g.add(cyl(r, r * 0.85, h * 0.05, 'silver', -hh + h * 0.025));
         for (let i = 0; i < n; i++) g.add(cyl(r * 1.01, r * 1.01, h * 0.05, Rg, -hh + h * (i + 1) / (n + 1))); break; }
+      case 'telescope': { g.add(cyl(r, r, h * 0.62, 'gold', -hh + h * 0.31)); g.add(cyl(r * 0.92, r * 0.92, h * 0.36, 'white', hh - h * 0.2)); g.add(cyl(r * 0.8, r * 0.8, h * 0.02, 'dark', hh - h * 0.015));
+        g.add(cyl(r * 1.02, r * 1.02, h * 0.04, 'silver', -hh + h * 0.62)); g.add(cyl(r * 1.02, r * 1.02, h * 0.04, 'silver', -hh + h * 0.02));
+        const shade = new T.Mesh(new T.CylinderGeometry(r * 0.96, r * 0.96, h * 0.3, 24, 1, true, 0, Math.PI), mat('white').clone()); shade.position.y = hh + h * 0.13; shade.material.side = T.DoubleSide; g.add(shade);
+        for (const sx of [-1, 1]) { const pn = new T.Mesh(new T.BoxGeometry(r * 1.6, h * 0.5, 0.03), mat('cell')); pn.position.set(sx * r * 1.85, -hh + h * 0.35, 0); g.add(pn); const st = cyl(0.03, 0.03, r * 0.6, 'silver', -hh + h * 0.35); st.rotation.z = Math.PI / 2; st.position.x = sx * r * 1.15; g.add(st); }
+        break; }
       case 'reactor': { g.add(cyl(r * 0.55, r * 0.55, h * 0.45, 'dark', hh - h * 0.225)); g.add(cyl(r * 0.6, r * 0.6, h * 0.04, 'yellow', hh - h * 0.1));
         g.add(new T.Mesh(lathe([[r * 0.45, -hh], [r, -hh + h * 0.08], [r * 0.95, -hh + h * 0.5], [r * 0.55, -hh + h * 0.55], [0, -hh + h * 0.55]]), mat('silver')));
         for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, f = box(0.03, h * 0.45, r * 0.5, 'white', Math.cos(a) * r * 0.75, -hh + h * 0.28, Math.sin(a) * r * 0.75); f.rotation.y = -a; g.add(f); } break; }

@@ -58,7 +58,7 @@ function apEstimate(v, steps) {
       dv += d1 + Math.sqrt(vi * vi + 2 * c.mu / rp) - Math.sqrt(c.mu / rp); cur = s.to; }
     else if (s.k === 'escape') { const P = BODIES[s.to], r0 = b.R + lowAlt(b), rp = P.R + (s.reentry ? P.atmo * 0.45 : lowAlt(P)), a = (b.orbitR + rp) / 2, va = Math.sqrt(P.mu * (2 / b.orbitR - 1 / a)), vi = Math.abs(b.omega * b.orbitR - va);
       dv += Math.sqrt(vi * vi + 2 * b.mu / r0) - Math.sqrt(b.mu / r0); if (!s.reentry) { const vpe = Math.sqrt(P.mu * (2 / rp - 1 / a)); dv += vpe - Math.sqrt(P.mu / rp); } cur = s.to; }
-    else if (s.k === 'interp') { const P = b, Q = BODIES[s.to], H = BODIES.helios, a = (P.orbitR + Q.orbitR) / 2, vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / a)), vi = Math.abs(vp - P.omega * P.orbitR), r0 = P.R + lowAlt(P);
+    else if (s.k === 'interp') { const P = b, Q = BODIES[s.to], H = BODIES[P.parent] || BODIES.helios, a = (P.orbitR + Q.orbitR) / 2, vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / a)), vi = Math.abs(vp - P.omega * P.orbitR), r0 = P.R + lowAlt(P);
       const vq = Math.sqrt(H.mu * (2 / Q.orbitR - 1 / a)), vi2 = Math.abs(vq - Q.omega * Q.orbitR), rq = Q.R + lowAlt(Q);
       dv += Math.sqrt(vi * vi + 2 * P.mu / r0) - Math.sqrt(P.mu / r0) + Math.sqrt(vi2 * vi2 + 2 * Q.mu / rq) - Math.sqrt(Q.mu / rq) + 150; cur = s.to; }
     else if (s.k === 'descent') dv += vc(b, lowAlt(b)) * 1.12;
@@ -74,6 +74,7 @@ function apStart(v, goal) {
   if (!controllable(v)) return 'Aucun contrôle : équipage, ou sonde avec électricité et liaison radio.';
   if (goal.type === 'land' && BODIES[goal.body].type === 'gas') return 'Impossible de se poser sur une géante gazeuse.';
   const steps = apBuild(v, goal); if (!steps.length) return 'Déjà arrivé.';
+  if (goal.fast == null) goal.fast = typeof UIP === 'undefined' || UIP.apFast !== false;
   v.ap = { goal, steps, t0: U().t }; v.node = null; if (v.landed) v.throttle = 1; RT.rot = 0; return null;
 }
 /* ---------------- Poussée réelle (non instantanée) ----------------
@@ -228,42 +229,49 @@ const STEP = {
     if (apExec(v)) st.coast = true; return false;
   },
   interp(v, st) {
-    const P = BODIES[v.body], Q = BODIES[st.to], H = BODIES.helios, t = U().t;
+    const P = BODIES[v.body], Q = BODIES[st.to], H = BODIES[P.parent] || BODIES.helios, t = U().t;
     if (st.coast) {
       if (v.body === st.to) { setWarp(0, true); return true; }
-      if (v.body === 'helios' && (st.mid || 0) < 3 && t > (st.tExit || (st.tExit = t)) + (3 + 20 * (st.mid || 0)) * DAY) { st.mid = (st.mid || 0) + 1; midCourse(v, st.to, arrivePe(Q, v)); if (v.node) { st.coast = false; st.made = true; return false; } }
+      if (v.body === H.id && (st.mid || 0) < 4 && t > (st.tExit || (st.tExit = t)) + (2 + 12 * (st.mid || 0)) * DAY) { st.mid = (st.mid || 0) + 1; midCourse(v, st.to, arrivePe(Q, v)); if (v.node) { st.coast = false; st.made = true; return false; } }
       apWarpTo(t + 1e9); return false; }
     if (v.node) { if (apExec(v)) st.coast = true; return false; }
     if (st.made) { st.coast = true; return false; }
     const aT = (P.orbitR + Q.orbitR) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / H.mu), need = Math.PI - Q.omega * tH, rate = Q.omega - P.omega, syn = TAU / Math.abs(rate);
-    if (!st.tw) { const pa = bodyAbs(P, t), qa = bodyAbs(Q, t), phi0 = angN(Math.atan2(qa.y, qa.x) - Math.atan2(pa.y, pa.x)); let dt0 = ((angN(need - phi0) / rate) % syn + syn) % syn; st.tw = t + dt0; }
+    if (!st.tw) { const pa = bodyAbs(P, t), qa = bodyAbs(Q, t), phi0 = angN(Math.atan2(qa.y, qa.x) - Math.atan2(pa.y, pa.x)); let dt0 = ((angN(need - phi0) / rate) % syn + syn) % syn; st.tw = t + dt0; st.tw0 = st.tw;
+      // départ rapide : si la fenêtre économique est loin, on cherche une trajectoire plus énergique qui part dans les prochains jours (solveur de Lambert)
+      if (v.ap.goal.fast !== false && dt0 > 6 * DAY) { const F2 = fastTransfer(v, P, Q, H, t, dt0, tH); if (F2) { st.tw = F2.tD; st.vinfV = F2.vinf; st.tof = F2.tof; st.fast = F2; note('🧭 Départ rapide vers ' + Q.name + ' : ' + fmtT(F2.tof) + ' de voyage, +' + Math.round(F2.extra) + ' m/s par rapport à la fenêtre idéale (dans ' + fmtT(dt0) + ').'); } }
+      if (!st.fast) { const L = lambertRefine(P, Q, H, st.tw, tH, t + 0.1 * DAY); if (L) { st.tw = st.tw0 = L.tD; st.vinfV = L.vinf; st.tof = L.tof; } } }
     const el = apEl(v);
     if (t < st.tw - 2 * el.period) { v.throttle = 0; apWarpTo(st.tw - 2 * el.period); v.ap.wait = st.tw; return false; }
     // éjection
-    const s = stateAt(v, t), r0 = el.a, v0 = Math.sqrt(P.mu / r0), vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / aT)), vinf = vp - P.omega * P.orbitR, e = 1 + r0 * vinf * vinf / P.mu, nuInf = Math.acos(-1 / e);
-    const pv = bodyAbs(P, st.tw), asym = Math.atan2(pv.vy, pv.vx) + (vinf < 0 ? Math.PI : 0), thP = asym - nuInf, n0 = Math.sqrt(P.mu / r0 ** 3), th0 = Math.atan2(s[1], s[0]);
+    const s = stateAt(v, t), r0 = el.a, v0 = Math.sqrt(P.mu / r0), vp = Math.sqrt(H.mu * (2 / P.orbitR - 1 / aT)), vinf = st.vinfV ? Math.hypot(st.vinfV[0], st.vinfV[1]) : vp - P.omega * P.orbitR, e = 1 + r0 * vinf * vinf / P.mu, nuInf = Math.acos(-1 / e);
+    const pv = bodyAbs(P, st.tw), asym = st.vinfV ? Math.atan2(st.vinfV[1], st.vinfV[0]) : Math.atan2(pv.vy, pv.vx) + (vinf < 0 ? Math.PI : 0), thP = asym - nuInf, n0 = Math.sqrt(P.mu / r0 ** 3), th0 = Math.atan2(s[1], s[0]);
     let tb = t + ((angN(thP - th0) / n0) % el.period + el.period) % el.period; while (tb < st.tw - el.period / 2) tb += el.period; while (tb > st.tw + el.period / 2) tb -= el.period; if (tb < t + 60) tb += el.period;
     const dv0 = Math.sqrt(vinf * vinf + 2 * P.mu / r0) - v0, peT = arrivePe(Q, v); let best = null;
     const BS = burnStages(v);
-    for (let i = -18; i <= 18; i++) for (let j = -8; j <= 8; j++) { const tn = tb + i * el.period / 36, dv = dv0 * (1 + j * 0.018); if (tn < t + 60) continue; const E = ejectSim(s, t, tn, dv, P.mu, BS);
-      const sg = predictChain(E.s, P.id, E.t, { maxSeg: 3, target: Q.id }), q = sg.find(x => x.body === Q.id), hs = sg.find(x => x.body === 'helios');
-      const sc = q ? Math.abs(q.el.rp - Q.R - peT) : 1e9 + (hs && hs.closest ? hs.closest.d : 1e13); if (!best || sc < best.sc) best = { sc, tn, dv }; }
+    const dj = st.vinfV ? 0.03 : 0.018; for (let i = -18; i <= 18; i++) for (let j = -8; j <= 8; j++) { const tn = tb + i * el.period / 36, dv = dv0 * (1 + j * dj); if (tn < t + 60) continue; const E = ejectSim(s, t, tn, dv, P.mu, BS);
+      const sg = predictChain(E.s, P.id, E.t, { maxSeg: 3, target: Q.id }), q = sg.find(x => x.body === Q.id && (!st.tof || x.t0 - tn < st.tof * 1.5 + 5 * DAY)), hs = sg.find(x => x.body === 'helios');
+      const oth = sg.some(x => x.body !== P.id && x.body !== H.id && x.body !== Q.id && (!q || sg.indexOf(x) < sg.indexOf(q))) ? 1e8 : 0, sc = (q ? Math.abs(q.el.rp - Q.R - peT) : 1e9 + vMiss(hs, P, st, hs && hs.closest ? hs.closest.d : 1e13)) + oth; if (!best || sc < best.sc) best = { sc, tn, dv }; }
     // affinage autour de la meilleure solution (instant et Δv plus fins) : vise vraiment la sphère d'influence
     for (let pass = 0; pass < 2; pass++) { const c = best, ht = el.period / (pass ? 1296 : 216), hd = dv0 * (pass ? 0.0006 : 0.003);
       for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const tn = c.tn + i * ht, dv = c.dv + j * hd; if (tn < t + 60) continue; const E = ejectSim(s, t, tn, dv, P.mu, BS);
-        const sg = predictChain(E.s, P.id, E.t, { maxSeg: 3, target: Q.id }), q = sg.find(x => x.body === Q.id), hs = sg.find(x => x.body === 'helios');
-        const sc = q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e9 + (hs && hs.closest ? hs.closest.d : 1e13); if (sc < best.sc) best = { sc, tn, dv }; } }
+        const sg = predictChain(E.s, P.id, E.t, { maxSeg: 3, target: Q.id }), q = sg.find(x => x.body === Q.id && (!st.tof || x.t0 - tn < st.tof * 1.5 + 5 * DAY)), hs = sg.find(x => x.body === 'helios');
+        const oth = sg.some(x => x.body !== P.id && x.body !== H.id && x.body !== Q.id && (!q || sg.indexOf(x) < sg.indexOf(q))) ? 1e8 : 0, sc = (q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e9 + vMiss(hs, P, st, hs && hs.closest ? hs.closest.d : 1e13)) + oth; if (sc < best.sc) best = { sc, tn, dv }; } }
+    if (st.fast && !(best.sc < 1e8)) { note('🧭 Départ rapide impossible à viser proprement : retour à la fenêtre de tir idéale.'); st.fast = null; st.vinfV = null; st.tw = 0; v.ap.goal.fast = false; return false; }
     setNode(v, best.tn, best.dv, 0); st.made = true; return false;
   },
   setAlt(v, st) {
     const b = BODIES[v.body], el = apEl(v), t = U().t, rt = b.R + st.alt;
     if (v.node) { apExec(v); return false; }
     if (Math.abs(el.rp - rt) / rt < 0.04 && Math.abs(el.ra - rt) / rt < 0.04) return true;
-    if (!st.p1) { const s1 = kepler(...stateAt(v, t), 30, b.mu), r = Math.hypot(s1[0], s1[1]), big = b.atmo && rt < r && (r - rt) > rt * 0.04 && (st.n || 0) < 3, rA = big ? rt + 0.3 * (r - rt) : rt, a = (r + rA) / 2; // descente par paliers au-dessus d'une atmosphère
-      if (big) st.n = (st.n || 0) + 1; setNode(v, t + 30, Math.sqrt(b.mu * (2 / r - 1 / a)) - Math.hypot(s1[2], s1[3]), 0); st.p1 = true; return false; }
+    if (!st.p1) { const s1 = kepler(...stateAt(v, t), 30, b.mu), r = Math.hypot(s1[0], s1[1]), big = rt < r && (r - rt) > rt * 0.04 && (st.n || 0) < 6, rA = big ? rt + 0.3 * (r - rt) : rt, a = (r + rA) / 2; // descente par paliers au-dessus d'une atmosphère
+      if (big) st.n = (st.n || 0) + 1;
+      // vitesse visée : horizontale (sans composante radiale), sinon la périapside réelle finit plus bas que prévu sur une orbite elliptique
+      const vh = Math.sqrt(b.mu * (2 / r - 1 / a)), ux = s1[0] / r, uy = s1[1] / r, hs = Math.sign(s1[0] * s1[3] - s1[1] * s1[2]) || 1, tx = -uy * hs, ty = ux * hs, D = [tx * vh - s1[2], ty * vh - s1[3]], pr = proRad(s1);
+      setNode(v, t + 30, D[0] * pr.px + D[1] * pr.py, D[0] * pr.rx + D[1] * pr.ry); st.p1 = true; return false; }
     if (!st.p2) { const at = apsisTimes(el, b.mu), useAp = Math.abs(el.ra - rt) < Math.abs(el.rp - rt), tt = Math.max(30, useAp ? at.tAp : at.tPe), q = kepler(...stateAt(v, t), tt, b.mu), r = Math.hypot(q[0], q[1]);
       setNode(v, t + tt, Math.sqrt(b.mu / r) - Math.hypot(q[2], q[3]), 0); st.p2 = true; return false; }
-    if ((st.n || 0) && st.n < 3) { st.p1 = st.p2 = false; return false; }
+    if ((st.n || 0) && st.n < 6) { st.p1 = st.p2 = false; return false; }
     return true;
   },
   deorbit(v, st) {
@@ -353,7 +361,50 @@ const STEP = {
   },
 };
 /* Correction en cours de route : cherche un petit Δv qui donne la bonne périapside. */
+/* Problème de Lambert plan (variables universelles, une révolution, sens direct). */
+function stumpC(z) { return z > 1e-6 ? (1 - Math.cos(Math.sqrt(z))) / z : z < -1e-6 ? (Math.cosh(Math.sqrt(-z)) - 1) / -z : 0.5 - z / 24; }
+function stumpS(z) { if (z > 1e-6) { const q = Math.sqrt(z); return (q - Math.sin(q)) / (q * q * q); } if (z < -1e-6) { const q = Math.sqrt(-z); return (Math.sinh(q) - q) / (q * q * q); } return 1 / 6 - z / 120; }
+function lambert2(r1, r2, tof, mu) {
+  const R1 = Math.hypot(r1[0], r1[1]), R2 = Math.hypot(r2[0], r2[1]), cr = r1[0] * r2[1] - r1[1] * r2[0]; let dth = Math.acos(clamp((r1[0] * r2[0] + r1[1] * r2[1]) / (R1 * R2), -1, 1)); if (cr < 0) dth = TAU - dth;
+  if (Math.abs(1 - Math.cos(dth)) < 1e-9) return null; const A = Math.sin(dth) * Math.sqrt(R1 * R2 / (1 - Math.cos(dth)));
+  const Y = z => R1 + R2 + A * (z * stumpS(z) - 1) / Math.sqrt(stumpC(z)), TT = z => { const y = Y(z); if (y < 0) return -1; const x = Math.sqrt(y / stumpC(z)); return (x * x * x * stumpS(z) + A * Math.sqrt(y)) / Math.sqrt(mu); };
+  let lo = -4 * Math.PI * Math.PI, hi = 4 * Math.PI * Math.PI * 0.999; for (let i = 0; i < 80; i++) { const z = (lo + hi) / 2, tt = TT(z); if (tt < 0 || tt < tof) lo = z; else hi = z; }
+  const z = (lo + hi) / 2, y = Y(z); if (!(y > 0)) return null; const f = 1 - y / R1, g = A * Math.sqrt(y / mu), gd = 1 - y / R2; if (!isFinite(g) || Math.abs(g) < 1e-9) return null;
+  return { v1: [(r2[0] - f * r1[0]) / g, (r2[1] - f * r1[1]) / g], v2: [(gd * r2[0] - r1[0]) / g, (gd * r2[1] - r1[1]) / g] };
+}
+/* écart entre la vitesse d'excès obtenue et celle visée par Lambert (sert à viser quand la rencontre n'est pas encore détectée) */
+function vMiss(hs, P, st, dflt) { if (!st.vinfV || !hs) return dflt; const pr = bodyRel(P, hs.t0); return Math.hypot(hs.s0[2] - pr.vx - st.vinfV[0], hs.s0[3] - pr.vy - st.vinfV[1]) * 1e5; }
+function lambertRefine(P, Q, H, tw, tH, tMin) {
+  const H0 = bodyAbs(H, tw); let best = null; const span = Math.min(4 * DAY, 0.08 * Math.abs(TAU / (Q.omega - P.omega)));
+  for (let pass = 0; pass < 2; pass++) { const c = best, dS = pass ? span / 20 : span / 10, n = 10, tc = c ? c.tD : tw, fc = c ? c.tof : tH, fS = pass ? 0.01 : 0.04;
+    for (let i = -n; i <= n; i++) { const tD = tc + i * dS; if (tD < tMin) continue; const pa = bodyAbs(P, tD);
+      for (let k = -5; k <= 5; k++) { const tof = fc * (1 + k * fS), qa = bodyAbs(Q, tD + tof), L = lambert2([pa.x - H0.x, pa.y - H0.y], [qa.x - H0.x, qa.y - H0.y], tof, H.mu); if (!L) continue;
+        const vi = [L.v1[0] - pa.vx, L.v1[1] - pa.vy], vo = [L.v2[0] - qa.vx, L.v2[1] - qa.vy], sc = Math.hypot(vi[0], vi[1]) + Math.hypot(vo[0], vo[1]);
+        if (!best || sc < best.sc) best = { sc, tD, tof, vinf: vi }; } } }
+  return best;
+}
+function fastTransfer(v, P, Q, H, t, dt0, tH) {
+  const r0 = P.R + lowAlt(P), rq = Q.R + lowAlt(Q), dvE = vi => Math.sqrt(vi * vi + 2 * P.mu / r0) - Math.sqrt(P.mu / r0), dvC = vi => Math.sqrt(vi * vi + 2 * Q.mu / rq) - Math.sqrt(Q.mu / rq);
+  const aT = (P.orbitR + Q.orbitR) / 2, vh1 = Math.abs(Math.sqrt(H.mu * (2 / P.orbitR - 1 / aT)) - P.omega * P.orbitR), vh2 = Math.abs(Math.sqrt(H.mu * (2 / Q.orbitR - 1 / aT)) - Q.omega * Q.orbitR), hoh = dvE(vh1) + dvC(vh2);
+  let avail = 0; try { avail = stageStats(v.parts, 0).reduce((a, x) => a + x.dv, 0); } catch (e) { }
+  const rest = (v.ap.steps || []).slice(1).filter(x => x.k !== 'capture'); let after = 0; try { after = apEstimate(Object.assign({}, v, { body: Q.id, landed: false }), rest); } catch (e) { }
+  const budget = Math.max(0, avail - after - hoh) * 0.75; let best = null; const hor = Math.min(dt0 - DAY, 10 * DAY), H0 = bodyAbs(H, t);
+  for (let d = 0.25 * DAY; d <= hor; d += 0.5 * DAY) { const tD = t + d, pa = bodyAbs(P, tD);
+    for (let k = 0; k <= 16; k++) { const tof = tH * (0.45 + k * 0.06), qa = bodyAbs(Q, tD + tof), L = lambert2([pa.x - H0.x, pa.y - H0.y], [qa.x - H0.x, qa.y - H0.y], tof, H.mu); if (!L) continue;
+      const vi = [L.v1[0] - pa.vx, L.v1[1] - pa.vy], vo = [L.v2[0] - qa.vx, L.v2[1] - qa.vy], tot = dvE(Math.hypot(vi[0], vi[1])) + dvC(Math.hypot(vo[0], vo[1])), extra = tot - hoh;
+      if (extra > budget) continue; const sc = d + tof * 0.15 + extra * 1500; if (!best || sc < best.sc) best = { sc, tD, tof, vinf: vi, extra, tot }; } }
+  return best;
+}
 function midCourse(v, to, peT) {
+  { const b = BODIES[v.body], Q = BODIES[to], t = U().t; if (Q.parent === b.id) { const tn = t + 120, s1 = kepler(...stateAt(v, t), 120, b.mu), sg0 = predictChain(s1, b.id, tn, { maxSeg: 2, target: to });
+    if (!sg0.some(x => x.body === to)) { // pas de rencontre prévue : on vise directement l'astre (Lambert)
+      const aT = (Math.hypot(s1[0], s1[1]) + Q.orbitR) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / b.mu); let best = null;
+      for (let k = 0; k <= 40; k++) { const tof = tH * (0.3 + k * 0.04), qr = bodyRel(Q, tn + tof), L = lambert2([s1[0], s1[1]], [qr.x, qr.y], tof, b.mu); if (!L) continue; const dv = Math.hypot(L.v1[0] - s1[2], L.v1[1] - s1[3]); if (!best || dv < best.dv) best = { dv, L }; }
+      if (best && best.dv < 4000) { const pr = proRad(s1), D = [best.L.v1[0] - s1[2], best.L.v1[1] - s1[3]]; let p = D[0] * pr.px + D[1] * pr.py, r = D[0] * pr.rx + D[1] * pr.ry;
+        // décalage pour viser la périapside plutôt que le centre : petite recherche autour de la solution
+        const evalP = (pp, rr) => { const s2 = [s1[0], s1[1], s1[2] + pr.px * pp + pr.rx * rr, s1[3] + pr.py * pp + pr.ry * rr], sg = predictChain(s2, b.id, tn, { maxSeg: 3, target: to }), q = sg.find(x => x.body === to); return q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e12; };
+        let bs = { sc: evalP(p, r), p, r }; for (const st of [5, 1, 0.2]) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const pp = bs.p + i * st, rr = bs.r + j * st, sc = evalP(pp, rr); if (sc < bs.sc) bs = { sc, p: pp, r: rr }; }
+        setNode(v, tn, bs.p, bs.r); return; } } } }
   const b = BODIES[v.body], Q = BODIES[to], t = U().t, tn = t + 120, s1 = kepler(...stateAt(v, t), 120, b.mu), pr = proRad(s1);
   // une correction qui ferait retomber sur l'astre actuel est exclue
   const score = (sg) => { const q = sg.find(x => x.body === to); if (!q && sg[0] && sg[0].impact) return 1e14; return q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e9 + ((sg.find(x => x.closest) || {}).closest || { d: 1e13 }).d; };
