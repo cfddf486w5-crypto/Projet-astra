@@ -24,27 +24,28 @@
     return out;
   };
   // planificateur à deux branches : départ → géante (Lambert) puis géante → cible (Lambert), survol presque gratuit
-  function planGA(v, P, J, Q, H, t) {
+  function planGA(v, P, J, Q, H, t, force) {
     const r0 = P.R + lowAlt(P), rq = Q.R + lowAlt(Q), dvE = x => Math.sqrt(x * x + 2 * P.mu / r0) - Math.sqrt(P.mu / r0), dvC = x => Math.sqrt(x * x + 2 * Q.mu / rq) - Math.sqrt(Q.mu / rq);
     const h1 = Math.PI * Math.sqrt(((P.orbitR + J.orbitR) / 2) ** 3 / H.mu), h2 = Math.PI * Math.sqrt(((J.orbitR + Q.orbitR) / 2) ** 3 / H.mu), hD = Math.PI * Math.sqrt(((P.orbitR + Q.orbitR) / 2) ** 3 / H.mu);
     const aT = (P.orbitR + Q.orbitR) / 2, hoh = dvE(Math.abs(Math.sqrt(H.mu * (2 / P.orbitR - 1 / aT)) - P.omega * P.orbitR)) + dvC(Math.abs(Math.sqrt(H.mu * (2 / Q.orbitR - 1 / aT)) - Q.omega * Q.orbitR));
     const pa0 = bodyAbs(P, t), qa0 = bodyAbs(Q, t), rate = Q.omega - P.omega, syn = TAU / Math.abs(rate), need = Math.PI - Q.omega * hD, phi0 = angN(Math.atan2(qa0.y, qa0.x) - Math.atan2(pa0.y, pa0.x)), wait = ((angN(need - phi0) / rate) % syn + syn) % syn;
-    const directArr = window.__gaForce ? t + 20 * 365 * DAY : t + wait + hD; let avail = 0; try { avail = stageStats(v.parts, 0).reduce((a, x) => a + x.dv, 0); } catch (e) { }
+    const directArrReal = t + wait + hD, directArr = (window.__gaForce || force) ? t + 20 * 365 * DAY : directArrReal; let avail = 0; try { avail = stageStats(v.parts, 0).reduce((a, x) => a + x.dv, 0); } catch (e) { }
     const budget = Math.max(hoh * 1.05, avail * 0.8), H0 = bodyAbs(H, t), rpMin = J.R + (J.atmo || 0) + lowAlt(J) * 0.5; let best = null;
-    const hor = Math.min(directArr - t - h1 * 0.4, 3.2 * 365 * DAY);
-    for (let d = DAY; d <= hor; d += 3 * DAY) { const tD = t + d, pa = bodyAbs(P, tD);
+    const hor = force ? 10 * 365 * DAY : Math.min(directArr - t - h1 * 0.4, 3.2 * 365 * DAY), stepD = force ? 6 * DAY : 3 * DAY;
+    for (let d = DAY; d <= hor; d += stepD) { const tD = t + d, pa = bodyAbs(P, tD);
       for (let i = 0; i <= 8; i++) { const tof1 = h1 * (0.45 + i * 0.1), t1 = tD + tof1, ja = bodyAbs(J, t1), L1 = lambert2([pa.x - H0.x, pa.y - H0.y], [ja.x - H0.x, ja.y - H0.y], tof1, H.mu); if (!L1) continue;
         const vi = [L1.v1[0] - pa.vx, L1.v1[1] - pa.vy], e1 = dvE(Math.hypot(vi[0], vi[1])); if (e1 > budget) continue; const vin = [L1.v2[0] - ja.vx, L1.v2[1] - ja.vy], mIn = Math.hypot(vin[0], vin[1]);
         for (let k = 0; k <= 8; k++) { const tof2 = h2 * (0.35 + k * 0.1), t2 = t1 + tof2; if (t2 >= (best ? best.t2 : directArr)) continue; const qa = bodyAbs(Q, t2), L2 = lambert2([ja.x - H0.x, ja.y - H0.y], [qa.x - H0.x, qa.y - H0.y], tof2, H.mu); if (!L2) continue;
           const vout = [L2.v1[0] - ja.vx, L2.v1[1] - ja.vy], mOut = Math.hypot(vout[0], vout[1]), dl = Math.acos(Math.max(-1, Math.min(1, (vin[0] * vout[0] + vin[1] * vout[1]) / (mIn * mOut || 1)))), vm = (mIn + mOut) / 2, ecc = 1 + rpMin * vm * vm / J.mu, dmax = 2 * Math.asin(1 / ecc);
           const fly = Math.abs(mOut - mIn) + (dl > dmax ? (dl - dmax) * vm : 0), vq = [L2.v2[0] - qa.vx, L2.v2[1] - qa.vy], tot = e1 + fly + dvC(Math.hypot(vq[0], vq[1]));
           if (tot > budget) continue; best = { tD, t1, t2, tof1, vinf: vi, tot, fly }; } } }
-    return best ? Object.assign(best, { directArr, hoh }) : null;
+    return best ? Object.assign(best, { directArr: directArrReal, hoh }) : null;
   }
+  window.planGAFor = function (v, qid, force) { const J = BODIES.jovis, Q = BODIES[qid]; let P = BODIES[v.body]; if (v.body !== 'terra' && P.parent !== J.parent) P = BODIES.terra; return planGA(v, P, J, Q, BODIES[J.parent], U().t, force); };
   const _interp = STEP.interp;
   STEP.interp = function (v, st) {
     if (st.flyby && !st.tw && !st.gaDone) { st.gaDone = true; const t = U().t, P = BODIES[v.body], J = BODIES[st.to], fb = v.ap.steps.find(x => x.k === 'flyby'), Q = fb && BODIES[fb.to], H = BODIES[P.parent];
-      const pl = Q && planGA(v, P, J, Q, H, t);
+      const pl = Q && planGA(v, P, J, Q, H, t, !!v.ap.goal.gaWait);
       if (!pl) { note('🧭 Pas d\'alignement favorable avec ' + J.name + ' : trajet direct vers ' + (Q ? Q.name : 'la cible') + '.', true); const g = Object.assign({}, v.ap.goal, { via: null }); v.ap.goal = g; v.ap.steps = _apBuild(v, g); return false; }
       st.tw = st.tw0 = pl.tD; st.vinfV = pl.vinf; st.tof = pl.tof1; st.fast = pl; v.ap.ga = { t1: pl.t1, t2: pl.t2 };
       note('🪐 Assistance gravitationnelle : départ dans ' + fmtT(pl.tD - t) + ', survol de ' + J.name + ', arrivée à ' + Q.name + ' dans ' + fmtT(pl.t2 - t) + ' (trajet direct : ' + fmtT(pl.directArr - t) + ').', true); }
@@ -90,7 +91,8 @@
       goal: { type: 'land', body: id, near: { body: id, th: sp[nm].th, name: nm }, label: 'posé ' + (nm === 'Centre spatial' ? 'au Centre spatial' : 'en ' + nm + ' (' + b.name + ')') } }); }
     // assistance gravitationnelle par Jovis vers les planètes lointaines
     const J = BODIES.jovis; if (J && J.sys === SYS && here !== 'jovis') for (const id of BODY_ORDER) { const b = BODIES[id]; if (!b || b.parent !== J.parent || b.orbitR <= J.orbitR * 1.2 || b.sys !== SYS) continue;
-      out.push({ g: '🪐 Assistance gravitationnelle', label: 'Orbite de ' + b.name + ' en passant par Jovis', ga: true, goal: { type: 'orbit', body: id, via: 'jovis', label: 'orbite de ' + b.name + ' (via Jovis)' } }); }
+      out.push({ g: '🪐 Assistance gravitationnelle', label: 'Orbite de ' + b.name + ' par Jovis, si c\'est plus rapide que le direct', ga: true, goal: { type: 'orbit', body: id, via: 'jovis', label: 'orbite de ' + b.name + ' (via Jovis)' } });
+      out.push({ g: '🪐 Assistance gravitationnelle', label: 'Orbite de ' + b.name + ' : attendre la meilleure fenêtre Jovis (jusqu\'à 10 ans)', ga: true, goal: { type: 'orbit', body: id, via: 'jovis', gaWait: true, label: 'orbite de ' + b.name + ' (fenêtre Jovis)' } }); }
     return out;
   };
   window.apExtraEst = function (v, o, base) {
@@ -168,7 +170,7 @@
     save(); return n; }
   window.openMissionBoard = function () {
     const t = U().t, E = events(), timed = E.filter(e => e.t).sort((a, b) => a.t - b.t), live = E.filter(e => !e.t);
-    let h = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button id="mbNext" class="btn-accent" ${timed.length ? '' : 'disabled'}>⏩ Prochain événement${timed.length ? ' (' + fmtT(timed[0].t - t) + ')' : ''}</button><button id="mbBio">🗺 Carte des biomes</button><button id="mbCargo">🚚 Ravitaillement auto</button></div>`;
+    let h = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button id="mbNext" class="btn-accent" ${timed.length ? '' : 'disabled'}>⏩ Prochain événement${timed.length ? ' (' + fmtT(timed[0].t - t) + ')' : ''}</button><button id="mbBio">🗺 Carte des biomes</button><button id="mbCargo">🚚 Ravitaillement auto</button><button id="mbGA">🪐 Fenêtres Jovis</button></div>`;
     h += '<div class="sec">À venir</div>' + (timed.length ? timed.slice(0, 25).map((e, i) => `<div class="apg"><div class="grow"><b>${esc(e.v.name)}</b><br><small class="muted">${esc(e.txt)}</small></div><span class="mono" style="font-size:12px">${fmtT(e.t - t)}</span><button data-mw="${i}">⏩</button></div>`).join('') : '<p class="muted">Aucun événement daté.</p>');
     if (live.length) h += '<div class="sec">En vol</div>' + live.map(e => `<div class="apg"><div class="grow"><b>${esc(e.v.name)}</b> · ${esc(BODIES[e.v.body].name)}<br><small class="muted">${esc(e.txt)}</small></div></div>`).join('');
     const rov = U().vessels.filter(v => !v.dead && window.isRover && isRover(v));
@@ -177,12 +179,17 @@
     sheet('📋 Tableau des missions', h, B => {
       const nb = B.querySelector('#mbNext'); if (nb) nb.onclick = () => { closeSheet(); warpTo(timed[0].t); };
       B.querySelector('#mbBio').onclick = () => openBiomeMap();
+      B.querySelector('#mbGA').onclick = () => openGAWindows();
       B.querySelector('#mbCargo').onclick = () => { const n = autoCargo(); toast(n ? '🚚 ' + n + ' route(s) de vivres et d\'oxygène créées vers tes vaisseaux habités.' : 'Tous tes vaisseaux habités sont déjà ravitaillés.'); openMissionBoard(); };
       B.querySelectorAll('[data-mw]').forEach(e => e.onclick = () => { closeSheet(); warpTo(timed[+e.dataset.mw].t); });
       B.querySelectorAll('[data-rv]').forEach(e => e.onclick = () => { toggleAutoRover(vById(+e.dataset.rv)); openMissionBoard(); });
       B.querySelectorAll('[data-rd]').forEach(e => e.onclick = () => { G.routes.splice(+e.dataset.rd, 1); save(); openMissionBoard(); });
     });
   };
+  window.openGAWindows = function () { const v = activeV() || { body: 'terra', parts: mkParts([{ id: 'probe2', rad: [] }, { id: 'tankXXL', rad: [] }, { id: 'eVac', rad: [] }]), ap: null }, J = BODIES.jovis, t = U().t; let h = '<p class="muted" style="font-size:12px">Prochaines fenêtres où un survol de Jovis raccourcit le voyage depuis Terra (calcul de trajectoires, quelques secondes). Le pilote auto attend la fenêtre si tu choisis « attendre la meilleure fenêtre Jovis ».</p>';
+    for (const id of BODY_ORDER) { const b = BODIES[id]; if (!b || b.parent !== J.parent || b.orbitR <= J.orbitR * 1.2 || b.sys !== J.sys) continue; let pl = null; try { pl = planGAFor(Object.assign({}, v, { body: 'terra' }), id, true); } catch (e) { }
+      h += `<div class="apg"><div class="grow"><b>${esc(b.name)}</b><br><small class="muted">${pl ? 'départ dans ' + fmtT(pl.tD - t) + ' · arrivée dans ' + fmtT(pl.t2 - t) + ' · trajet direct : arrivée dans ' + fmtT(pl.directArr - t) + (pl.t2 < pl.directArr ? ' · <b style="color:#5fe08f">plus rapide</b>' : ' · le direct reste plus rapide') : 'aucune fenêtre dans les 10 ans avec ce Δv'}</small></div></div>`; }
+    sheet('🪐 Fenêtres d\'assistance gravitationnelle', h); };
   // bouton dans la station de suivi
   { const nb = document.querySelector('#tNet'); if (nb) { const b = document.createElement('button'); b.id = 'tBoard'; b.setAttribute('aria-label', 'Tableau des missions'); b.textContent = '📋'; b.onclick = () => openMissionBoard(); nb.parentNode.insertBefore(b, nb); } }
 
@@ -244,16 +251,18 @@
   const enc = o => 'ASTRA1:' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))), dec = s => { s = String(s || '').trim(); const i = s.indexOf('ASTRA1:'); if (i < 0) throw new Error('code'); return JSON.parse(decodeURIComponent(escape(atob(s.slice(i + 7).replace(/\s+/g, ''))))); };
   function myId() { if (!G.agencyId) G.agencyId = Math.random().toString(36).slice(2, 10); return G.agencyId; }
   function myStats() { const bodies = new Set(); for (const k in G.subjects) { const m = k.match(/@([a-z]+)\./); if (m) bodies.add(m[1]); }
-    const alive = U().vessels.filter(v => !v.dead);
+    const alive = U().vessels.filter(v => !v.dead && !v.friend);
     return { mis: Object.keys(G.missions || {}).length, sub: Object.keys(G.subjects || {}).length, bod: bodies.size, fly: (G.stats && G.stats.flyby) || 0, col: Object.keys(G.col || {}).length, ves: alive.filter(v => v.kind === 'ship' && !isAst(v)).length, crew: (G.crew || []).filter(k => !k.dead).length, days: Math.floor(U().t / DAY) }; }
   function myCode() { const alive = U().vessels.filter(v => !v.dead && !v.friend);
     const flags = alive.filter(v => v.kind === 'flag').slice(0, 25).map(v => ({ b: v.body, th: +Math.atan2(v.y, v.x).toFixed(4), n: v.name }));
-    const st = alive.filter(v => v.kind === 'ship' && !isAst(v) && !v.landed && v.crew.length).slice(0, 12).map(v => ({ b: v.body, n: v.name, c: v.crew.length }));
+    const st = alive.filter(v => v.kind === 'ship' && !isAst(v) && !v.landed && v.crew.length).slice(0, 12).map(v => { let A = 0; try { A = Math.round(orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu).a); } catch (e) { } return { b: v.body, n: v.name, c: v.crew.length, a: A }; });
     const bases = alive.filter(v => v.kind === 'ship' && v.landed && v.crew.length && v.body !== 'terra').slice(0, 12).map(v => ({ b: v.body, th: +Math.atan2(v.y, v.x).toFixed(4), n: v.name, c: v.crew.length }));
     return enc({ id: myId(), name: G.agencyName || 'Programme Astra', s: myStats(), f: flags, st, ba: bases, t: Date.now() }); }
   function plantFriend(F) { U().vessels = U().vessels.filter(v => v.friend !== F.id); const put = (o, pre) => { const b = BODIES[o.b]; if (!b || b.type === 'gas' || b.type === 'star') return; const s = surfaceAt(b, o.th, null);
       newVessel({ kind: 'flag', name: pre + ' ' + F.name + ' · ' + (o.n || b.name), body: o.b, x: s.r * Math.cos(o.th), y: s.r * Math.sin(o.th), a: o.th, landed: true, flew: true, crew: [], flagBy: F.name, friend: F.id, launchT: -1e15 }); };
-    for (const o of F.f || []) put(o, '🚩'); for (const o of F.ba || []) put(o, '🏕'); }
+    for (const o of F.f || []) put(o, '🚩'); for (const o of F.ba || []) put(o, '🏕');
+    (F.st || []).forEach((o, i) => { const b = BODIES[o.b]; if (!b || !(o.a > b.R)) return; const r = o.a, th = (i * 2.1 + F.id.length) % TAU, vc = Math.sqrt(b.mu / r);
+      try { newVessel({ kind: 'ship', name: '🛰 ' + F.name + ' · ' + o.n, body: o.b, x: r * Math.cos(th), y: r * Math.sin(th), vx: -vc * Math.sin(th), vy: vc * Math.cos(th), t0: U().t, a: th, parts: mkParts([{ id: 'stationCore', rad: [{ id: 'solarL', n: 2 }] }, { id: 'stationHab', rad: [] }]), crew: [], flew: true, friend: F.id, launchT: -1e15 }); } catch (e) { } }); }
   function redeem(c) { G.giftUsed = G.giftUsed || {}; if (G.giftUsed[c.gid]) return 'Ce cadeau a déjà été reçu.'; if (c.from === myId()) return 'Tu ne peux pas t\'envoyer un cadeau à toi-même.';
     G.giftUsed[c.gid] = 1; const g = c.gift; if (g.funds) G.funds += g.funds; if (g.sci) G.science += g.sci; save(); return null; }
   window.openFriends = function () {

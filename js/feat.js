@@ -212,6 +212,7 @@ function navExtra() { return ''; }
       else c.grow = Math.max(0, c.grow);
       const inc = c.pop * 600 + (M.atelier || 0) * 1500, sci = (M.labo || 0) * 2 + (M.atelier || 0) * 0.5 + c.pop * 0.1;
       if (usesFunds()) G.funds += inc * dtDays; if (usesScience()) G.science += sci * dtDays; if (v.crew.length + c.pop >= 6) completeMission('colony1'); } }
+  window.colBuild = (v, k) => colBuild(v, k); window.colStats = v => colStats(v); window.colonyCand = v => colonyCand(v);
   function colBuild(v, k) { const md = COLMODS[k], S = colStats(v);
     if (k === 'hab' || true) { const metHave = resTotal(v, 'MET');
       if (metHave >= md.met) { resDraw(v, 'MET', md.met); }
@@ -416,6 +417,17 @@ function navExtra() { return ''; }
       const N = 900, pos = new Float32Array(N * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xe6f4ff, size: 70, map: puffTex(), alphaTest: 0.01, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); pts.frustumCulled = false; g.add(pts);
       g.userData.plume = { pts, N, seed: Array.from({ length: N }, (_, i) => [Math.random(), Math.random() * TAU, Math.random(), 0.7 + Math.random() * 0.6]) }; }
+    else if (k === 'volcano') { const lav = 0xff5a1a, cone = new THREE.Mesh(new THREE.CylinderGeometry(22, 120, 90, 32, 1, true), mat(0x4a2c22, { roughness: 1, side: THREE.DoubleSide })); cone.position.y = 35; cone.castShadow = true; g.add(cone);
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(21, 24), mat(lav, { emissive: lav, emissiveIntensity: 2.2 })); pool.rotation.x = -PI / 2; pool.position.y = 74; g.add(pool);
+      for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4, st = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 80), mat(lav, { emissive: lav, emissiveIntensity: 1.4 })); st.position.set(Math.cos(a) * 66, 38, Math.sin(a) * 66); st.lookAt(0, 80, 0); g.add(st); }
+      const lt = new THREE.PointLight(0xff7a30, 3, 900, 2); lt.position.y = 84; g.add(lt); g.scale.setScalar(3);
+      const N = 600, pos = new Float32Array(N * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x5a5250, size: 90, map: puffTex(), alphaTest: 0.01, transparent: true, opacity: 0.5, depthWrite: false })); pts.frustumCulled = false; pts.position.y = 76; g.add(pts);
+      g.userData.plume = { pts, N, seed: Array.from({ length: N }, (_, i) => [Math.random(), Math.random() * TAU, Math.random(), 0.7 + Math.random() * 0.6]) }; }
+    else if (k === 'cave') { const rockC = a.body === 'rubra' ? 0x7a3c28 : 0x77777a, arch = new THREE.Mesh(new THREE.TorusGeometry(9, 4.5, 10, 24, PI), mat(rockC, { roughness: 1 })); arch.position.y = -1; g.add(arch);
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(8.6, 24, 0, PI), mat(0x020203, { roughness: 1 })); hole.position.set(0, -1, -0.5); g.add(hole);
+      const mound = new THREE.Mesh(new THREE.SphereGeometry(16, 18, 10, 0, TAU, 0, PI / 2), mat(rockC, { roughness: 1 })); mound.position.set(0, -3, -12); mound.scale.set(1.2, 0.8, 1.3); g.add(mound);
+      for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3 + i % 3, 6), mat(0x9fd4ff, { emissive: 0x4aa0ff, emissiveIntensity: 0.8 })); c.position.set((i - 2.5) * 2.2, 0.8, -3); g.add(c); } }
     else { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 6), mat(0xdddddd, { metalness: 0.6 })); pole.position.y = 2; g.add(pole); const fl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.03), mat(0xff8a3d, { emissive: 0xff6a20, emissiveIntensity: 0.6 })); fl.position.set(0.6, 3.6, 0); g.add(fl); }
     const bc = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 700, 8, 1, true), new THREE.MeshBasicMaterial({ color: k === 'geyser' ? 0x9fe8ff : 0x8fffc0, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     bc.position.y = 350; g.add(bc); g.userData.beacon = bc; return g; }
