@@ -986,7 +986,7 @@ function partTap(x, y) {
   const h = GFX.flightPick(x, y); if (!h) { if (RT.sheet === 'part') closeSheet(); return; }
   const v = vById(h.vid); if (!v) return; Snd.click && Snd.click();
   RT.partSel = { vid: h.vid, path: h.path, obj: h.obj }; GFX.flightSelect(h.obj); RT.sheet = 'part'; partSheet(); }
-const RES_LBL = { LF: ['🛢', 'Ergol', 't'], SF: ['🧨', 'Poudre', 't'], EC: ['⚡', 'Électricité', ''], LS: ['🥫', 'Vivres et eau', 'j'], O2: ['🫧', 'Oxygène', 'j'], ORE: ['🪨', 'Minerai', 't'], ICE: ['🧊', 'Glace', 't'], MET: ['🔩', 'Métaux', 't'], GAS: ['💨', 'Gaz', 't'], HE3: ['✨', 'Hélium-3', 't'], XE: ['🟣', 'Xénon', 't'], LH: ['❄', 'Ergols cryogéniques', 't'], CRY: ['💎', 'Cristaux d\'Astrée', 't'], BGZ: ['🔷', 'Gaz bleu', 't'] };
+const RES_LBL = { LF: ['🛢', 'Ergol', 't'], SF: ['🧨', 'Poudre', 't'], EC: ['⚡', 'Électricité', ''], LS: ['🥫', 'Vivres et eau', 'j'], O2: ['🫧', 'Oxygène', 'j'], ORE: ['🪨', 'Minerai', 't'], ICE: ['🧊', 'Glace', 't'], MET: ['🔩', 'Métaux', 't'], GAS: ['💨', 'Gaz', 't'], HE3: ['✨', 'Hélium-3', 't'], XE: ['🟣', 'Xénon', 't'], LH: ['❄', 'Ergols cryogéniques', 't'], PRT: ['⚙', 'Pièces fabriquées', 't'], CRY: ['💎', 'Cristaux d\'Astrée', 't'], BGZ: ['🔷', 'Gaz bleu', 't'] };
 function partSheet(refresh) {
   const S = RT.partSel; if (!S) return; const v = vById(S.vid); if (!v || v.dead) { closeSheet(); return; }
   const act = activeV(), mine = act && act.id === v.id, far = act && !mine ? Math.hypot(v.x - act.x, v.y - act.y) : 0;

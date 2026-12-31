@@ -429,12 +429,12 @@ function physStep(v, dt, isActive) {
       ax += -v.vy / sp * L - v.vx / sp * di; ay += v.vx / sp * L - v.vy / sp * di; if (isActive) RT.lift = L; }
     flux = rho * sp * sp * sp * 1.6e-10; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
     if (last && PARTS[last.id].shield && (dx * v.vx + dy * v.vy) / sp < -0.6) { // bouclier ablatif : il s'use à chaque rentrée
-      const w = last.wear || 0, raw = flux; flux *= w >= 1 ? 0.7 : 0.12; last.wear = Math.min(1, w + raw * dt / (SH_CAP * (PARTS[last.id].w || 1.3) / 1.3));
+      const w = last.wear || 0, raw = flux; flux *= w >= 1 ? 0.7 : 0.12; last.wear = Math.min(1, w + raw * dt / (SH_CAP * (PARTS[last.id].w || 1.3) / 1.3 * (PARTS[last.id].abl || 1)));
       if (isActive && w < 0.5 && last.wear >= 0.5) note('🛡 Bouclier thermique usé à 50 %.'); if (isActive && w < 0.9 && last.wear >= 0.9) note('🔥 Bouclier presque épuisé (90 %) : la protection va chuter !', true); }
   }
   v.heat = Math.max(0, v.heat + (flux - 0.05 * v.heat) * dt); if (isActive) RT.flux = flux;
   if (v.heat > 1) { destroyVessel(v, '🔥 ' + v.name + ' s\'est désintégré dans la rentrée atmosphérique. Garde le bouclier face au vent (SAS RÉTRO).'); return; }
-  if (b.type === 'gas' && alt < -b.R * 0.002) { destroyVessel(v, '💥 ' + v.name + ' a été écrasé par la pression de ' + b.name + '.'); return; }
+  if (b.type === 'gas' && alt < -b.R * 0.002 * (partFlag(v, 'deepHull') ? 4 : 1)) { destroyVessel(v, '💥 ' + v.name + ' a été écrasé par la pression de ' + b.name + '.'); return; }
   if (isActive) RT.gforce = v.landed ? 1 : Math.hypot(ax + g * ux, ay + g * uy) / G0;
   let wheel = 0;
   if (v.landed) { const ar = ax * ux + ay * uy; if (ar > 0.05 && thr > 0) { v.landed = false; v.flew = true; } else { v.vx = v.vy = 0; v.w = 0; let wu = 0; if (isActive && ctl && RT.rot) wu = roverDrive(v, dt, gm, b); systemsStep(v, dt, wu); return; } }

@@ -58,6 +58,7 @@ const GFX = { ready: false };
     return [128, 128, 128];
   }
   GFX.surfColor = surfColor;
+  GFX.mat = n => mat(n);
   function texSize(b) { const q = QL() > 0; return b.id === 'terra' ? (q ? [1024, 512] : [512, 256]) : (q ? [512, 256] : [256, 128]); }
   const texCache = {};
   function planetTexture(b) {
@@ -1062,7 +1063,7 @@ const GFX = { ready: false };
     TREES = { fol, tr, N }; F.patch.add(fol); F.patch.add(tr); }
   function plantTrees(b, thC) {
     if (!QL()) return; if (!TREES) makeTrees(); const { fol, tr, N } = TREES, lp = F.lastPatch; let n = 0;
-    if (b.id === 'terra' && lp) { const cell = 34, Wd = 28, ci = Math.round(thC * b.R / cell), s = 91;
+    if ((b.id === 'terra' || b.id === 'eden') && lp) { const cell = 34, Wd = 28, ci = Math.round(thC * b.R / cell), s = 91;
       for (let a = -Wd; a <= Wd && n < N; a++) for (let j = -Wd; j <= Wd && n < N; j++) {
         const th = ((ci + a) + thash((ci + a) * 31 + j, s)) * cell / b.R, lat = (j + thash((ci + a) * 17 + j * 5, s + 1) - 0.5) * cell / b.R;
         const forest = fbm(th * b.R / 900, lat * b.R / 900, 3, 7, 3); if (forest < 0.5 || thash((ci + a) * 7 + j * 13, s + 2) > (forest - 0.5) * 3.2) continue;
@@ -1287,7 +1288,7 @@ const GFX = { ready: false };
   function initMap() {
     const sc = new T.Scene(); sc.background = null; const bg = new T.Scene(); bg.background = new T.Color(0x02040a);
     const cam = new T.PerspectiveCamera(50, W / H, 0.01, 1e12);
-    const sun = new T.PointLight(0xffffff, 1.6, 0, 0); sc.add(sun); sc.add(new T.AmbientLight(0x50586a, 0.5));
+    const sun = new T.PointLight(0xffffff, 1.15, 0, 0); sc.add(sun); sc.add(new T.AmbientLight(0x50586a, 0.5));
     const stars = starField(2000, 400); bg.add(stars);
     const bodies = {}, orbits = {};
     for (const id of BODY_ORDER) { const b = BODIES[id], g = makeBody(b); g.scale.setScalar(KM); sc.add(g); bodies[id] = g;

@@ -136,7 +136,8 @@
         if (usesFunds() && G.funds < cost + extra) { toast('Fonds insuffisants.'); return; } closeModal(); yardLaunch(D, name, crew, cost + extra, y, met); }) });
   };
   function yardLaunch(D, name, crew, cost, y, met) {
-    const v = launchVessel(JSON.parse(JSON.stringify(D)), name, crew, usesFunds() ? cost : 0); resDraw(y, 'MET', met);
+    const prt = Math.ceil(met / 2), free = resTotal(y, 'PRT') >= prt; // pièces fabriquées sur place : lancement sans argent
+    const v = launchVessel(JSON.parse(JSON.stringify(D)), name, crew, usesFunds() && !free ? cost : 0); if (free) { resDraw(y, 'PRT', prt); toast('⚙ ' + prt + ' t de pièces fabriquées utilisées : lancement gratuit !'); } else resDraw(y, 'MET', met);
     const t = U().t, s = stateAt(y, t), sp = Math.hypot(s[2], s[3]) || 1, back = 120;
     Object.assign(v, { body: y.body, pl: y.pl || null, x: s[0] - s[2] / sp * back, y: s[1] - s[3] / sp * back, vx: s[2], vy: s[3], t0: t, landed: false, throttle: 0, a: Math.atan2(s[3], s[2]), w: 0, yardBorn: y.id });
     v.sasT = v.a; v.flew = true; completeMission('yard1'); logEvent('🏗 ' + name + ' lancé depuis le chantier ' + y.name); enterFlight(false);
@@ -156,6 +157,7 @@
   function landedProven() { for (const v of U().vessels) { if (v.dead || !v.landed || v.body === 'terra' || !v.design || v.provenChk) continue; const g = baseGroup(v).filter(o => o !== v); if (g.length) { v.provenChk = true; proven(SNAP[v.id], g[0]); } } }
   function provTick(dd) { if (!G.proutes) return; const t = U().t;
     for (const R of G.proutes) { if (t < R.next) continue; R.next = t + R.every * DAY; const to = resolveV(R.to); if (!to) { R.err = 'destination introuvable'; continue; }
+      const ts = vSys(to); if (ts !== 'helios' && !(gateIn('helios') && gateIn(ts))) { R.err = 'il faut une porte de saut dans chaque galaxie'; continue; }
       const fee = usesFunds() ? Math.round(R.cost * 0.5) : 0; if (G.funds < fee && usesFunds()) { R.err = 'fonds insuffisants'; continue; }
       let got = 0; for (const k in R.res) { const free = Math.max(0, resCap(to, k) - resTotal(to, k)), a = Math.min(R.res[k], free); if (a > 1e-4) { resAdd(to, k, a); got += a; } }
       if (got < 1e-3) { R.err = 'destination pleine'; continue; } if (usesFunds()) G.funds -= fee; R.err = null; R.n = (R.n || 0) + 1; } void dd; }
