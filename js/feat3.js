@@ -58,14 +58,15 @@
     c.classList.toggle('hidden', !sh); if (!sh) return; const w = Math.round((sh.wear || 0) * 100); c.textContent = '🛡 ' + (100 - w) + ' %'; c.style.color = w >= 90 ? 'var(--bad,#ff5a4a)' : w >= 50 ? 'var(--warn,#ffb347)' : ''; }
 
   /* ================= B1. Surfaces vivantes : geysers, tempêtes des géantes ================= */
+  function softDot() { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); }
   let GEY = null; const GEY_B = { nevee: 1, abysse: 1, eolys: 0.6 };
-  function geyInit() { if (GEY || !sceneOK()) return; const N = 600, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 6, color: 0xe8f6ff, transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true })); pts.frustumCulled = false; GFX.F.sc.add(pts);
+  function geyInit() { if (GEY || !sceneOK()) return; const N = 1500, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 26, color: 0xdcecf7, map: softDot(), transparent: true, opacity: 0.7, depthWrite: false, sizeAttenuation: true })); pts.frustumCulled = false; GFX.F.sc.add(pts);
     GEY = { N, pos, g, pts, P: Array.from({ length: N }, () => ({ h: 0, l: 0, s: 0, j: 0, ox: 0, oz: 0 })) }; }
   function geyTick(dt, t) { geyInit(); if (!GEY) return; const v = activeV(), b = v && BODIES[v.body], on = inFlight() && v && GEY_B[v.body] && aglOf(v) < 20000; GEY.pts.visible = !!on; if (!on) return;
-    const th0 = Math.atan2(v.y, v.x), sites = [-1, 0, 1].map(k => Math.round(th0 * b.R / 1800 + k) * 1800 / b.R).filter(th => Math.sin(th * 977 + b.seed) > -0.2);
-    const grav = b.mu / (b.R * b.R), pulse = s => Math.max(0, Math.sin(t * 0.5 + s * 3.1));
-    for (let i = 0; i < GEY.N; i++) { const p = GEY.P[i]; if (p.l <= 0) { const j = i % Math.max(1, sites.length); if (!sites.length || Math.random() > pulse(j) * GEY_B[v.body]) { p.h = -1e9; continue; } p.j = j; p.h = 0; p.s = 60 + Math.random() * 120; p.ox = (Math.random() - 0.5) * 12; p.oz = (Math.random() - 0.5) * 12; p.l = 2 * p.s / grav; }
+    const th0 = Math.atan2(v.y, v.x), sites = [-2, -1, 0, 1, 2].map(k => Math.round(th0 * b.R / 260 + k) * 260 / b.R).filter(th => Math.sin(th * 977 + b.seed) > -0.2);
+    const grav = Math.max(6, b.mu / (b.R * b.R)), pulse = s => Math.max(0, Math.sin(t * 0.5 + s * 3.1));
+    for (let i = 0; i < GEY.N; i++) { const p = GEY.P[i]; if (p.l <= 0) { const j = i % Math.max(1, sites.length); if (!sites.length || Math.random() > (0.25 + 0.75 * pulse(j)) * GEY_B[v.body] * 0.2) { p.h = -1e9; GEY.pos[i * 3 + 2] = 1e9; continue; } p.j = j; p.h = 0; p.s = 30 + Math.random() * 45; p.ox = (Math.random() - 0.5) * 12; p.oz = (Math.random() - 0.5) * 12; p.l = 2 * p.s / grav; }
       p.l -= dt; p.h += p.s * dt; p.s -= grav * dt; const th = sites[p.j], sr = surfaceAt(b, th, v.pl).r + Math.max(0, p.h), ux = Math.cos(th), uy = Math.sin(th);
       GEY.pos[i * 3] = ux * sr - uy * p.ox - v.x; GEY.pos[i * 3 + 1] = uy * sr + ux * p.ox - v.y; GEY.pos[i * 3 + 2] = p.oz; if (p.h < -1e8) GEY.pos[i * 3 + 2] = 1e9; }
     GEY.g.attributes.position.needsUpdate = true; }
