@@ -28,8 +28,8 @@ const GFX = { ready: false };
     const id = b.id, hm = Math.max(1, b.hmax);
     if (id === 'terra') {
       if (h < 0) { const d = mix3([14, 48, 108], [36, 104, 166], clamp(1 + h / 900, 0, 1)); return h > -160 ? mix3(d, [52, 150, 170], (1 + h / 160) * 0.7) : d; }
-      let c; if (h < 500) { c = mix3([66, 122, 52], [92, 140, 60], n); if (h < 60) c = mix3([150, 142, 104], c, h / 60); }
-      else if (h < 1000) c = mix3([92, 120, 58], [122, 104, 72], (h - 500) / 500);
+      let c; if (h < 500) { c = mix3([40, 86, 34], [78, 118, 46], n); if (n > 0.62) c = mix3(c, [150, 128, 84], clamp((n - 0.62) * 4, 0, 0.8)); if (h < 60) c = mix3([150, 142, 104], c, h / 60); }
+      else if (h < 1000) c = mix3([70, 100, 44], [118, 98, 68], (h - 500) / 500);
       else c = mix3([122, 104, 72], [150, 140, 130], clamp((h - 1000) / 600, 0, 1));
       if (Math.abs(lat) > 1.15 || h > 1500) c = mix3(c, [236, 242, 248], clamp((Math.abs(lat) - 1.15) * 6 + (h > 1500 ? 1 : 0), 0, 1));
       return c;
@@ -108,9 +108,9 @@ const GFX = { ready: false };
         U2.value.copy(_sv).normalize().transformDirection(cam.matrixWorldInverse); }; }
     m.needsUpdate = true; }
   function cloudTexture() {
-    if (texCache.clouds) return texCache.clouds; const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
+    if (texCache.clouds) return texCache.clouds; const W = QL() > 0 ? 1024 : 512, H = W / 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
     for (let j = 0; j < H; j++) { const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
-      for (let i = 0; i < W; i++) { const th = TAU * (i + 0.5) / W, px = cl * Math.cos(th), py = cl * Math.sin(th), n = fbm(px * 3 + 9, py * 3, sl * 5, 77, 5), a = clamp((n - 0.52) * 3.2, 0, 1), k = (j * W + i) * 4; D[k] = D[k + 1] = D[k + 2] = 255; D[k + 3] = a * 235; } }
+      for (let i = 0; i < W; i++) { const th = TAU * (i + 0.5) / W, px = cl * Math.cos(th), py = cl * Math.sin(th), wq = fbm(px * 4, py * 4, sl * 4, 78, 3) - 0.5, n = fbm(px * 3 + 9 + wq * 1.4, py * 3 + wq, sl * 5, 77, 6), band = 0.85 + 0.25 * Math.cos(lat * 6), a = clamp((n * band - 0.45) * 3.4, 0, 1) * (0.75 + 0.25 * fbm(px * 22, py * 22, sl * 22, 79, 2)), k = (j * W + i) * 4; D[k] = D[k + 1] = D[k + 2] = 255; D[k + 3] = a * 235; } }
     c.putImageData(img, 0, 0); const t = new T.CanvasTexture(cv); texCache.clouds = t; return t;
   }
   function glowTexture(inner, outer) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, inner); g.addColorStop(0.25, inner.replace(/[\d.]+\)$/, '0.5)')); g.addColorStop(1, outer); c.fillStyle = g; c.fillRect(0, 0, 128, 128); return new T.CanvasTexture(cv); }
