@@ -244,7 +244,7 @@
     { id: 'aurora', name: 'Consortium Aurora', ic: '🟪', plan: [['space', 25], ['sat', 70], ['mOrbit', 210], ['mReturn', 480], ['vespera', 560], ['colony1', 1100], ['eolys', 1700]] },
     { id: 'meridien', name: 'Institut Méridien', ic: '🟩', plan: [['dock', 260], ['lab1', 300], ['isru', 700], ['rubraCrew', 1250], ['nyxLand', 2100], ['jump1', 3200], ['signal', 4500]] },
   ];
-  function rivalTick() { const day = U().t / DAY; if (!G.firsts) { G.firsts = {}; for (const R of RIVALS) for (const [mid, d] of R.plan) if (G.missions[mid]) G.firsts[mid] = 'astra'; else if (day >= d) G.firsts[mid] = R.id; }
+  function rivalTick() { if (sandbox()) return; const day = U().t / DAY; if (!G.firsts) { G.firsts = {}; for (const R of RIVALS) for (const [mid, d] of R.plan) if (G.missions[mid]) G.firsts[mid] = 'astra'; else if (day >= d) G.firsts[mid] = R.id; }
     for (const R of RIVALS) for (const [mid, d] of R.plan) { if (G.firsts[mid]) continue; const m = MISSIONS.find(x => x.id === mid); if (!m) continue;
       if (G.missions[mid]) { G.firsts[mid] = 'astra'; addRep(Math.round(15 + m.sci / 4)); if (usesFunds()) G.funds += Math.round(m.funds * 0.25); note('🥇 Premier au monde : « ' + m.name + ' » avant ' + R.name + ' ! Prime de prestige.', true); }
       else if (day >= d) { G.firsts[mid] = R.id; note(R.ic + ' ' + R.name + ' a réussi « ' + m.name + ' » la première. La course continue !'); logEvent(R.name + ' : ' + m.name); } } }

@@ -47,6 +47,14 @@ const GFX = { ready: false };
     if (id === 'nevee') { let c = mix3([200, 214, 226], [252, 253, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); const st = Math.sin(lat * 9 + h * 0.004); if (st > 0.86) c = mix3(c, [120, 150, 175], (st - 0.86) * 5); return c; }
     if (id === 'nyx') { let c = mix3([110, 62, 50], [214, 170, 150], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (h > hm * 0.7) c = mix3(c, [238, 232, 226], clamp((h / hm - 0.7) * 4, 0, 1)); return c; }
     if (id === 'erebe') { let c = mix3([92, 90, 88], [176, 172, 166], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (Math.abs(lat) > 1.2) c = mix3(c, [60, 52, 50], clamp((Math.abs(lat) - 1.2) * 6, 0, 1)); return c; }
+    // astres sans palette dédiée (v23+) : teinte propre à chaque monde, océans, calottes polaires
+    if (b.col) { const C = b.col; if (b.sea && h < 0) return mix3([14, 50, 96], [38, 112, 160], clamp(1 + h / 900, 0, 1));
+      if (b.sea && h < 14) return [196, 182, 136];
+      let c = mix3(C.map(x => x * 0.42), C.map(x => x + (255 - x) * 0.3), clamp((h / hm) * 0.55 + n * 0.55, 0, 1));
+      if (id === 'eden' && h < hm * 0.45) c = mix3(c, [58, 128, 64], 0.55 * clamp(1 - h / (hm * 0.45), 0, 1));
+      if (id === 'nacre' && n > 0.62) c = mix3(c, [200, 170, 255], (n - 0.62) * 2);
+      if (b.atmo && (b.sea || id === 'eden') && Math.abs(lat) > 1.2) c = mix3(c, [238, 244, 250], clamp((Math.abs(lat) - 1.2) * 7, 0, 1));
+      return c; }
     return [128, 128, 128];
   }
   GFX.surfColor = surfColor;
@@ -202,7 +210,7 @@ const GFX = { ready: false };
         for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4, bus = box(0.08, h * 0.5, 0.12, 'yellow', Math.cos(a) * r * 0.82, hh - h * 0.3, Math.sin(a) * r * 0.82); bus.rotation.y = -a; g.add(bus); }
         g.userData.nozzle = { y: -hh + h * 0.15, r: r * 0.7 }; break; }
       case 'gateSeg': { // arc de porte de saut : quart d'anneau massif doré + bobines bleues
-        const R0 = w * 0.5, arc = new T.Mesh(new T.TorusGeometry(R0, h * 0.22, 10, 32, Math.PI / 2), mat('gold')); arc.rotation.x = Math.PI / 2; arc.rotation.z = Math.PI / 4; g.add(arc);
+        const w = d.w, R0 = w * 0.5, arc = new T.Mesh(new T.TorusGeometry(R0, h * 0.22, 10, 32, Math.PI / 2), mat('gold')); arc.rotation.x = Math.PI / 2; arc.rotation.z = Math.PI / 4; g.add(arc);
         for (let i = 0; i < 3; i++) { const a = Math.PI / 4 + (i - 1) * 0.42, co = new T.Mesh(new T.TorusGeometry(h * 0.28, h * 0.06, 6, 16), new T.MeshBasicMaterial({ color: 0x7fd8ff })); co.position.set(Math.cos(a) * R0, 0, Math.sin(a) * R0); co.rotation.y = -a; g.add(co); }
         g.add(cyl(r * 0.25, r * 0.25, h, 'dark', 0, 12)); for (const sg of [-1, 1]) g.add(box(w * 0.5, 0.15, 0.3, 'comp', sg * w * 0.25, 0, 0)); break; }
       case 'rotor': { // rotor électrique : moyeu, moteur et trois pales qui tournent
