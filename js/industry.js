@@ -53,8 +53,8 @@ function mineStep(v, dt) {
   const take = (res, amt) => { amt *= ab(res); if (amt <= 0) return 0; if (ast) { const t = Math.min(amt, ast.r.ORE); ast.r.ORE -= t; G.astMined = (G.astMined || 0) + t; if (G.astMined >= 5) completeMission('astMine'); return t; } return amt; };
   let use = 0; const D = Math.min(drills, 3);
   if (isru && resTotal(v, 'LF') < resCap(v, 'LF') - 1e-4 && ab('ORE') > 0) { const got = take('ORE', isru * D * dt); if (got > 0) { resAdd(v, 'LF', got); use += 6; if (v.body !== 'terra' || ast) { G.isruMade = (G.isruMade || 0) + got; if (G.isruMade >= 1) completeMission('isru'); } } }
-  for (const res of ['ORE', 'ICE', 'MET']) { if (!(resCap(v, res) > 0) || resTotal(v, res) >= resCap(v, res) - 1e-4) continue;
-    const got = take(res, 0.0005 * D * dt * (res === 'MET' ? 0.25 : 1)); if (got > 0) { const before = resTotal(v, res); resAdd(v, res, got); mineTally(v, res, resTotal(v, res) - before); use += 2; } }
+  for (const res of ['ORE', 'ICE', 'MET', 'CRY']) { if (!(resCap(v, res) > 0) || resTotal(v, res) >= resCap(v, res) - 1e-4) continue;
+    const got = take(res, 0.0005 * D * dt * (res === 'MET' ? 0.25 : res === 'CRY' ? 0.12 : 1)); if (got > 0) { const before = resTotal(v, res); resAdd(v, res, got); mineTally(v, res, resTotal(v, res) - before); use += 2; } }
   return use;
 }
 /* Transformateurs, collecteurs de gaz, scanner. Retourne la conso ⚡/s. */
@@ -65,8 +65,8 @@ function industryStep(v, dt, powered) {
   if (!powered) return 0;
   // collecteurs atmosphériques
   if (b.atmo && v.body !== 'terra' && altOf(v) < b.atmo) { const rho = b.rho0 * Math.exp(-Math.max(0, altOf(v)) / b.H), f = Math.min(1, rho / 0.05);
-    forEachInst(v.parts, (p, d) => { if (!d.scoop) return; const res = d.he3 ? 'HE3' : 'GAS', ab = resAb(v, res); if (!ab || !(resCap(v, res) > 0) || resTotal(v, res) >= resCap(v, res) - 1e-6) return;
-      const before = resTotal(v, res); resAdd(v, res, (d.he3 ? 0.000004 : 0.0002) * d.scoop * p.n * f * ab * he * dt); mineTally(v, res, resTotal(v, res) - before); use += d.he3 ? 0.4 : 0.3; }); }
+    forEachInst(v.parts, (p, d) => { if (!d.scoop) return; const res = d.he3 ? 'HE3' : (resAb(v, 'BGZ') && resCap(v, 'BGZ') > 0 && resTotal(v, 'BGZ') < resCap(v, 'BGZ') - 1e-6) ? 'BGZ' : 'GAS', ab = resAb(v, res); if (!ab || !(resCap(v, res) > 0) || resTotal(v, res) >= resCap(v, res) - 1e-6) return;
+      const before = resTotal(v, res); resAdd(v, res, (d.he3 ? 0.000004 : res === 'BGZ' ? 0.00004 : 0.0002) * d.scoop * p.n * f * ab * he * dt); mineTally(v, res, resTotal(v, res) - before); use += d.he3 ? 0.4 : 0.3; }); }
   // transformateurs
   forEachInst(v.parts, (p, d) => { const C = d.conv; if (!C) return;
     let amt = C.rate * p.n * he * dt; for (const k in C.in) amt = Math.min(amt, resTotal(v, k) / C.in[k]); if (amt <= 1e-9) return;

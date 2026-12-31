@@ -82,8 +82,19 @@ const BODIES = {
     sci: { basse: 35, haute: 30, proche: 28, loin: 25 }, xp: 11, desc: 'Géante bleue de la galaxie d\'Astrée, cerclée d\'un fin anneau.' },
   opaline: { id: 'opaline', name: 'Opaline', type: 'moon', parent: 'titanide', orbitR: 2.2e7, phase0: 2.8, R: 400000, mu: 1.5 * 400000 ** 2, atmo: 0, hmax: 2200, col: [232, 238, 255], seed: 73, spaceHigh: 120000,
     sci: { sol: 42, proche: 32, loin: 28 }, xp: 12, biomes: ['Glace opaline', 'Failles bleues', 'Geysers'], desc: 'Lune de glace nacrée de Titanide, striée de failles bleues.' },
+  // ---- v24 : Nébuleuse d'Ondine (révélée par les signaux captés depuis Astrée) ----
+  ondine: { id: 'ondine', name: 'Ondine', type: 'star', R: 2.6e8, mu: 1.6e18, parent: null, sys: 'ondine', atmo: 0, hmax: 0, col: [236, 196, 255], galaxy: 'Nébuleuse d\'Ondine',
+    sci: { proche: 40, loin: 32 }, xp: 14, desc: 'Une étoile mauve noyée dans une nébuleuse. Les signaux captés depuis Astrée venaient d\'ici.' },
+  mirage: { id: 'mirage', name: 'Mirage', type: 'planet', parent: 'ondine', orbitR: 9e9, phase0: 0.7, R: 450000, mu: 7 * 450000 ** 2, atmo: 30000, rho0: 0.3, H: 5000, hmax: 4200, col: [214, 168, 108], seed: 81, spaceHigh: 160000,
+    sci: { sol: 55, basse: 45, haute: 40, proche: 38, loin: 34 }, xp: 14, biomes: ['Dunes chantantes', 'Mesas', 'Canyons de verre'], desc: 'Planète-désert aux dunes qui chantent sous le vent. Des canyons de verre fondu y brillent la nuit.' },
+  abysse: { id: 'abysse', name: 'Abysse', type: 'moon', parent: 'mirage', orbitR: 1.3e7, phase0: 2.2, R: 160000, mu: 4.2e10, atmo: 0, hmax: 1800, col: [150, 205, 232], seed: 83, spaceHigh: 45000,
+    sci: { sol: 58, proche: 40, loin: 34 }, xp: 14, biomes: ['Banquise', 'Crevasses', 'Geysers d\'eau'], desc: 'Lune de glace au-dessus d\'un océan caché. Ses geysers projettent de l\'eau jusque dans l\'espace.' },
+  colosse: { id: 'colosse', name: 'Colosse', type: 'gas', parent: 'ondine', orbitR: 42e9, phase0: 4.1, R: 6.6e6, mu: 3.1e14, atmo: 200000, rho0: 12, H: 30000, hmax: 0, col: [172, 112, 214], seed: 87, rings: [1.4, 2.3], spaceHigh: 4e6,
+    sci: { haute: 50, proche: 42, loin: 36 }, xp: 15, desc: 'Géante violette aux anneaux immenses, la plus grande planète connue.' },
+  nacre: { id: 'nacre', name: 'Nacre', type: 'moon', parent: 'colosse', orbitR: 2.1e7, phase0: 1.3, R: 360000, mu: 1.4 * 360000 ** 2, atmo: 0, hmax: 2600, col: [240, 230, 250], seed: 89, spaceHigh: 110000,
+    sci: { sol: 65, proche: 45, loin: 38 }, xp: 16, biomes: ['Plaines nacrées', 'Arches', 'Forêt de cristaux'], desc: 'Lune irisée hérissée d\'arches naturelles. Quelque chose y émet un signal régulier.' },
 };
-const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'delos', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'orphee', 'lyre', 'nyx', 'erebe', 'astree', 'braise', 'eden', 'luciole', 'titanide', 'opaline'];
+const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'delos', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'orphee', 'lyre', 'nyx', 'erebe', 'astree', 'braise', 'eden', 'luciole', 'titanide', 'opaline', 'ondine', 'mirage', 'abysse', 'colosse', 'nacre'];
 for (const id in BODIES) { const b = BODIES[id]; b.children = []; b.rho0 = b.rho0 || 0; b.H = b.H || 1; }
 for (const id in BODIES) {
   const b = BODIES[id];
@@ -120,6 +131,9 @@ const TERR = {
   eden: [[800, 3, .2], [380, 13, 1.6], [150, 41, 2.8], [50, 113, .9]], edenBase: 120,
   luciole: [[1000, 2, 2.2], [460, 9, .8], [190, 27, 1.7], [70, 79, .1]], lucioleBase: 900,
   opaline: [[700, 3, 1.4], [320, 11, .3], [130, 33, 2.5], [45, 97, 1.2]], opalineBase: 650,
+  mirage: [[2100, 2, .4], [900, 6, 1.9], [350, 19, .7], [120, 57, 2.4]], mirageBase: 1600,
+  abysse: [[600, 3, .9], [280, 10, 2.1], [110, 31, .2], [40, 91, 1.5]], abysseBase: 500,
+  nacre: [[1100, 2, 1.7], [520, 8, .2], [210, 25, 2.9], [80, 73, .6]], nacreBase: 950,
 };
 /* Relief fin (v13) : collines, crêtes et petits cratères à l'échelle du vaisseau.
    Fonctions périodiques en θ (fréquences entières) pour rester continues autour de l'astre. */

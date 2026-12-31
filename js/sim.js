@@ -164,6 +164,9 @@ function burnEngines(v, dt, pf, thr01, out) {
       const b = BODIES[v.body]; if (v.landed || !depOn(v) || (b.atmo && altOf(v) < b.atmo)) continue; v._sailT = (v._sailT || 0) - dt; if (v._sailT <= 0) { v._sailF = sunFactor(v); const P = vAbs(v, U().t); v._sunA = Math.atan2(-P.y, -P.x); v._sailT = 2; }
       // la lumière pousse perpendiculairement à la voile, toujours en s'éloignant du soleil : force ∝ cos² de l'angle d'incidence
       const f = v._sailF || 0; if (f <= 0) continue; const cs = -Math.cos(v.a + (p.flip ? Math.PI : 0) - (v._sunA || 0)); v._sailCos = cs; const Ts = T * thr01 * Math.min(f, 25) * cs * cs; thr += sg * Math.sign(cs || 1) * Ts; if (!(v._mT > 0)) { v._mS = geom(v.parts).M; v._mT = 5; } v._mT -= dt; v.sailDv = (v.sailDv || 0) + Ts * dt / Math.max(0.05, v._mS); if (v.sailDv >= 100) completeMission('sail1'); out.push(q); continue; }
+    if (d.rotor) { // rotor électrique : pousse grâce à l'air, sans ergol
+      const b = BODIES[v.body], al = altOf(v); if (!b.atmo || al > b.atmo) continue; const rho = b.rho0 * Math.exp(-Math.max(0, al) / b.H), ecN = d.rotor * q.n * thr01 * dt; if (resTotal(v, 'EC') < ecN) continue; resDraw(v, 'EC', ecN);
+      thr += sg * T * thr01 * Math.min(1.3, Math.sqrt(rho / 1.2)); out.push(q); continue; }
     const pr = engProp(d, pools); if (!(pools[pr] > 1e-9)) continue;
     if (d.ion) { const ecN = d.ion * q.n * thr01 * dt; if (resTotal(v, 'EC') < ecN) continue; resDraw(v, 'EC', ecN); }
     const md = T * thr01 / (d.ispV * G0); need[pr] = (need[pr] || 0) + md * dt; liq[pr] = (liq[pr] || 0) + sg * T * thr01 * isp / d.ispV; (li[pr] = li[pr] || []).push(q); } }
@@ -205,7 +208,7 @@ function systemsStep(v, dt, wheelUse) {
   if (v.kind !== 'ship') return;
   let prod = 0, use = 0; const crew = crewOf(v).length;
   let solar = 0, solarD = 0, rtg = 0, hasRec = 0, hasGh = 0, reactor = 0, heat = 0, cool = 4, coolMul = 1, ecSv = 0;
-  forEachInst(v.parts, (p, d) => { if (d.solar && partActive(v, d)) { if (d.solarDeep) solarD += d.solar * p.n; else solar += d.solar * p.n; } if (d.rtg) rtg += d.rtg * p.n; if (d.reactor) reactor += d.reactor * p.n; if (d.heat) heat += d.heat * p.n; if (d.cool) cool += d.cool * p.n; if (d.coolMul) coolMul = Math.max(coolMul, d.coolMul); if (d.ecSave) ecSv += d.ecSave * p.n; if (d.ecUse) use += d.ecUse * p.n; if (d.recycler) hasRec = Math.max(hasRec, d.recycler); if (d.greenhouse) hasGh = Math.max(hasGh, d.greenhouse); });
+  forEachInst(v.parts, (p, d) => { if (d.solar && partActive(v, d)) { if (d.solarDeep) solarD += d.solar * p.n; else solar += d.solar * p.n; } if (d.rtg) rtg += d.rtg * p.n; if (d.reactor) reactor += d.reactor * p.n; if (d.heat) heat += d.heat * p.n; if (d.cool && partActive(v, d)) cool += d.cool * p.n; if (d.coolMul) coolMul = Math.max(coolMul, d.coolMul); if (d.ecSave) ecSv += d.ecSave * p.n; if (d.ecUse) use += d.ecUse * p.n; if (d.recycler) hasRec = Math.max(hasRec, d.recycler); if (d.greenhouse) hasGh = Math.max(hasGh, d.greenhouse); });
   let fc = 0; forEachInst(v.parts, (p, d) => { if (d.fuelCell) fc += d.fuelCell * p.n; });
   if (v.landed && partFlag(v, 'drill')) heat += 12; if (v.labPts > 0) heat += 4; if (partFlag(v, 'isru') && v.landed) heat += 20;
   v._heat = heat; v._cool = cool * coolMul; v._heatEff = heat > 0 ? Math.min(1, v._cool / heat) : 1;
@@ -241,8 +244,8 @@ function surfaceProduction(v, dt, powered) {
 }
 function partFlag(v, k) { let f = false; forEachInst(v.parts, (p, d) => { if (d[k]) f = true; }); return f; }
 /* ---------------- Pièces déployables (panneaux, antennes, voiles) et train d'atterrissage ---------------- */
-const DEP_SHAPES = { solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, sail: 1 };
-function isDep(d) { return !!DEP_SHAPES[d.shape]; }
+const DEP_SHAPES = { solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, sail: 1, arm: 1 };
+function isDep(d) { return !!DEP_SHAPES[d.shape] || (d.shape === 'radiator' && (d.panel || 0) >= 2); }
 function isLeg(d) { return d.shape === 'leg'; }
 function depOn(v) { return v.dep !== false; }
 function gearOn(v) { return v.gear !== false; }
@@ -307,7 +310,9 @@ function dockStatus(a, b) {
   let best = null; const PA = portList(a), PB = portList(b);
   for (const A of PA) for (const B of PB) { if (A.kind === 'side' && B.kind === 'side') continue; const d = Math.hypot(A.x - B.x, A.y - B.y), face = A.fx * B.fx + A.fy * B.fy;
     if (!best || d < best.d) best = { A, B, ea: A.end, eb: B.end, d, face, rv: Math.hypot(a.vx - b.vx, a.vy - b.vy) }; }
-  if (best) { const cb = best.A.cbm || best.B.cbm; best.match = Math.abs((best.A.sz || 0) - (best.B.sz || 0)) < 0.01; best.ok = best.match && best.d < (cb ? 3 : 1.5) && best.face < -0.94 && best.rv < (cb ? 0.6 : 1.2); } return best;
+  if (best) { const cb = best.A.cbm || best.B.cbm; best.match = Math.abs((best.A.sz || 0) - (best.B.sz || 0)) < 0.01; const arm = Math.max(armReach(a), armReach(b)); best.arm = arm; best.ok = best.match && best.d < Math.max(cb ? 3 : 1.5, arm) && (best.face < -0.94 || (arm && best.d < arm)) && best.rv < (arm ? 3 : cb ? 0.6 : 1.2); } return best;
+}
+function armReach(v) { if (!v || !v.parts) return 0; let r = 0; forEachInst(v.parts, (p, d) => { if (d.arm && partActive(v, d)) r = Math.max(r, d.arm); }); return r;
 }
 /* Amarrage sur le flanc d'un nœud : l'autre vaisseau devient une branche. */
 function attachBranch(X, port, Y, yEnd) {
@@ -1075,25 +1080,45 @@ function terminateVessel(v) { const c = crewOf(v); for (const k of c) k.status =
 
 /* ---------------- Moteur de saut intergalactique (v23) ---------------- */
 function jumpNeed(v) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.jump) n = Math.max(n, d.jump); }); return n; }
+/* ---- v24 : portes de saut, choix de la destination, cristaux ---- */
+const GATE_EC = 25000;
+const JUMP_HOME = { helios: 'terra', astree: 'eden', ondine: 'mirage' }, JUMP_NAME = { helios: 'le système d\'Hélios', astree: 'la galaxie d\'Astrée', ondine: 'la Nébuleuse d\'Ondine' };
+function isGate(v) { if (!v || v.dead || v.kind !== 'ship' || v.landed) return false; let c = 0, s = 0; forEachInst(v.parts, (p, d) => { if (d.gateCore) c += p.n || 1; if (d.gateSeg) s += p.n || 1; }); return c >= 1 && s >= 4; }
+function gateIn(sys) { return U().vessels.find(o => isGate(o) && vSys(o) === sys) || null; }
+function gateNear(v) { if (!v || v.landed) return null; const g = U().vessels.find(o => o !== v && isGate(o) && o.body === v.body); return g || (isGate(v) ? v : null); }
+function jumpSystems() { const L = ['helios', 'astree']; if (G.sig3 || (G.missions && G.missions.signal) || sandbox()) L.push('ondine'); return L; }
+function jumpDests(v) { return jumpSystems().filter(s => s !== vSys(v)); }
+function jumpDest(v) { const D = jumpDests(v); return D.includes(RT.jumpTo) ? RT.jumpTo : D[0]; }
+function jumpFuel(v) { return resTotal(v, 'EC') + resTotal(v, 'CRY') * 4000; }
 function canJump(v) {
-  if (!v || v.kind !== 'ship' || v.dead) return { ok: false, why: '' }; const need = jumpNeed(v); if (!need) return { ok: false, why: '' };
+  if (!v || v.kind !== 'ship' || v.dead) return { ok: false, why: '' };
+  const gate = gateNear(v), need = jumpNeed(v);
+  if (gate && !v.landed) { if (!controllable(v)) return { ok: false, why: 'Aucun contrôle du vaisseau.', gate };
+    if (resTotal(gate, 'EC') < GATE_EC) return { ok: false, why: 'La porte se recharge : ' + Math.floor(resTotal(gate, 'EC')).toLocaleString('fr-CA') + ' / ' + GATE_EC.toLocaleString('fr-CA') + ' ⚡ (ajoute des panneaux, réacteurs ou batteries à la porte).', gate };
+    return { ok: true, why: '', need: GATE_EC, gate }; }
+  if (!need) return { ok: false, why: '' };
   if (v.landed) return { ok: false, why: 'Impossible au sol : décolle d\'abord.' };
-  if (BODIES[v.body].type !== 'star') return { ok: false, why: 'Quitte la sphère d\'influence de ' + BODIES[v.body].name + ' : le saut ne fonctionne qu\'en orbite autour de l\'étoile.' };
+  if (BODIES[v.body].type !== 'star') return { ok: false, why: 'Quitte la sphère d\'influence de ' + BODIES[v.body].name + ' : le saut ne fonctionne qu\'en orbite autour de l\'étoile (ou près d\'une porte de saut).' };
   if (!controllable(v)) return { ok: false, why: 'Aucun contrôle du vaisseau.' };
   if ((v.jumpT || 0) > U().t) return { ok: false, why: 'Le moteur refroidit encore (' + fmtT(v.jumpT - U().t) + ').' };
-  const ec = resTotal(v, 'EC'); if (ec < need) return { ok: false, why: 'Charge insuffisante : ' + Math.floor(ec).toLocaleString('fr-CA') + ' / ' + need.toLocaleString('fr-CA') + ' ⚡.' };
+  const f = jumpFuel(v); if (f < need) return { ok: false, why: 'Charge insuffisante : ' + Math.floor(f).toLocaleString('fr-CA') + ' / ' + need.toLocaleString('fr-CA') + ' ⚡ (1 t de cristaux = 4 000 ⚡).' };
   return { ok: true, why: '', need };
 }
-function jumpDest(v) { return vSys(v) === 'helios' ? 'astree' : 'helios'; }
-function doJump(v) {
+function doJump(v, toSys) {
   const c = canJump(v); if (!c.ok) { note('🌀 ' + c.why, true); return false; }
-  const to = jumpDest(v), t = U().t, S = BODIES[to], near = BODIES[to === 'astree' ? 'eden' : 'terra'];
-  resDraw(v, 'EC', c.need);
-  // arrivée sur une orbite circulaire juste derrière le monde d'accueil (Éden ou Terra), hors de sa sphère d'influence
-  const P = bodyAbs(near, t), th = Math.atan2(P.y, P.x) - 0.07, r = near.orbitR * 1.06, sp = Math.sqrt(S.mu / r);
-  Object.assign(v, { body: to, x: r * Math.cos(th), y: r * Math.sin(th), vx: -sp * Math.sin(th), vy: sp * Math.cos(th), t0: t, node: null, w: 0, jumpT: t + 2 * DAY });
-  if (v.ap) v.ap = null; RT.warp = 0; RT.warpTo = null; RT.pred = null; RT.debris.length = 0;
-  RT.ev.push({ type: 'jump', body: to, x: v.x, y: v.y }); visit(v, to, 'soi');
-  const msg = '🌀 ' + v.name + ' a sauté vers ' + (to === 'astree' ? 'la galaxie d\'Astrée' : 'le système d\'Hélios') + ' !'; note(msg, true); logEvent(msg);
-  completeMission(to === 'astree' ? 'jump1' : 'jumpHome'); if (typeof onWarpChange === 'function') onWarpChange(); return true;
+  const to = toSys || jumpDest(v), t = U().t, S = BODIES[to], from = vSys(v);
+  if (c.gate) resDraw(c.gate, 'EC', GATE_EC); else { const ec = Math.min(resTotal(v, 'EC'), c.need); resDraw(v, 'EC', ec); if (c.need > ec) resDraw(v, 'CRY', (c.need - ec) / 4000); }
+  const dg = gateIn(to);
+  if (dg && dg !== v) { // arrivée juste à côté de la porte de destination (même orbite, 2 km derrière)
+    const s = stateAt(dg, t), sp = Math.hypot(s[2], s[3]) || 1, back = 2000;
+    Object.assign(v, { body: dg.body, pl: dg.pl, x: s[0] - s[2] / sp * back, y: s[1] - s[3] / sp * back, vx: s[2], vy: s[3], t0: t, node: null, w: 0 });
+  } else { // arrivée sur une orbite circulaire juste derrière le monde d'accueil, hors de sa sphère d'influence
+    const near = BODIES[JUMP_HOME[to]], P = bodyAbs(near, t), th = Math.atan2(P.y, P.x) - 0.07, r = near.orbitR * 1.06, sp = Math.sqrt(S.mu / r);
+    Object.assign(v, { body: to, pl: null, x: r * Math.cos(th), y: r * Math.sin(th), vx: -sp * Math.sin(th), vy: sp * Math.cos(th), t0: t, node: null, w: 0 }); }
+  if (!c.gate) v.jumpT = t + 2 * DAY;
+  if (v.ap) v.ap = null; RT.warp = 0; RT.warpTo = null; RT.pred = null; RT.debris.length = 0; RT.jumpTo = null;
+  RT.ev.push({ type: 'jump', body: v.body, x: v.x, y: v.y }); visit(v, v.body, 'soi');
+  const msg = '🌀 ' + v.name + (c.gate ? ' a traversé la porte vers ' : ' a sauté vers ') + JUMP_NAME[to] + ' !'; note(msg, true); logEvent(msg);
+  if (c.gate) completeMission('gateJump');
+  completeMission(to === 'astree' ? 'jump1' : to === 'ondine' ? 'ondine' : 'jumpHome'); void from; if (typeof onWarpChange === 'function') onWarpChange(); return true;
 }

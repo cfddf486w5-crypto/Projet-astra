@@ -89,16 +89,50 @@
       const up = (v.na * hSign(v)) > 0, f = Math.min(1, Math.abs(v.na) / (PI / 2)); c.globalAlpha = 0.35 + 0.65 * f; c.strokeStyle = '#d68bff'; c.fillStyle = 'rgba(214,139,255,.25)'; c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(0, -7); c.lineTo(6, 4); c.lineTo(-6, 4); c.closePath(); if (up) c.fill(); c.stroke(); if (!up) { c.beginPath(); c.moveTo(0, -3); c.lineTo(0, 3); c.stroke(); } c.globalAlpha = 1; c.setTransform(1, 0, 0, 1, 0, 0); } catch (e) { } };
 
+  const TICKS = [];
+  /* ================= 3. ASTRÉE : signal, colonie d'Éden, porte, ressources exotiques ================= */
+  const SIG_MSG = [
+    [0.1, '📡 Le radiotélescope capte un motif régulier venu des profondeurs : ce n\'est pas du bruit.'],
+    [0.25, '📡 Signal décodé à 25 % : une suite de nombres premiers, répétée sans fin.'],
+    [0.5, '📡 Signal décodé à 50 % : une carte du ciel ! Elle montre une nébuleuse qu\'on ne voit pas d\'ici.'],
+    [0.75, '📡 Signal décodé à 75 % : des coordonnées de saut… et le dessin d\'une arche de cristal.'],
+    [1, '🌌 Signal entièrement décodé : la <b>Nébuleuse d\'Ondine</b> est accessible au moteur de saut et aux portes !']];
+  function sigRate(v) { if (vSys(v) !== 'astree' || v.landed) return 0; let n = 0; forEachInst(v.parts, (p, d) => { if (d.sig && partActive(v, d)) n += p.n || 1; }); if (!n) return 0;
+    const P = vAbs(v, U().t), d = Math.hypot(P.x, P.y), far = d > 30e9 ? 1 : d > 12e9 ? 0.5 : 0.15; if (resTotal(v, 'EC') < 0.05 && !partFlag(v, 'solar') && !partFlag(v, 'rtg') && !partFlag(v, 'reactor')) return 0; return n * far; }
+  function sigTick(dd) { if (G.sig3) return; let r = 0; for (const v of shipsAll()) r += sigRate(v); if (!r) return; const before = G.sig || 0; G.sig = Math.min(1, before + r * dd / 120);
+    for (const [k, m] of SIG_MSG) if (before < k && G.sig >= k) { note(m, true); logEvent(m.replace(/<[^>]+>/g, '')); if (k === 1) { G.sig3 = true; completeMission('signal'); } } }
+  function edenTick(dd) { if (!G.col) return; for (const id in G.col) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || v.body !== 'eden') continue;
+      // air respirable et forêts : la colonie d'Éden grandit deux fois plus vite et n'a pas besoin de générateur d'oxygène
+      if (v.crew.length && c.grow >= 0) c.grow += dd / 20; if ((v.crew.length + c.pop) >= 6) completeMission('edenColony'); } }
+  function gateTick() { for (const v of shipsAll()) if (isGate(v)) { if (!G.gates || !G.gates[v.id]) { G.gates = G.gates || {}; G.gates[v.id] = vSys(v); note('🌀 <b>Porte de saut</b> opérationnelle en orbite de ' + BODIES[v.body].name + ' ! Tout vaisseau dans cette sphère d\'influence peut la traverser.', true); logEvent('Porte de saut assemblée : ' + v.name); completeMission('gate1'); } } }
+  function milestoneTick() {
+    if (tallyOf('mine:CRY') >= 1) completeMission('crystal'); if (tallyOf('mine:BGZ') >= 1) completeMission('blueGas');
+    for (const v of shipsAll()) { if (!v.landed && inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) > 80 * PI / 180 && v.body !== 'helios') { const el = orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu); if (el.closed && el.rp > BODIES[v.body].R + (BODIES[v.body].atmo || 0)) completeMission('polarOrbit'); }
+      if (v.landed && v.body === 'mirage') completeMission('mirageLand');
+      if (v.body === 'nacre' && (v.landed || v.kind === 'eva')) { const A = ANOMS.find(a => a.id === 'a_vestige'); if (A && Math.abs(angDiff(Math.atan2(v.y, v.x), A.th)) * BODIES.nacre.R < 3000) completeMission('vestige'); } }
+    for (const v of U().vessels) if (!v.dead && v.kind === 'eva' && v.body === 'nacre') { const A = ANOMS.find(a => a.id === 'a_vestige'); if (A && Math.abs(angDiff(Math.atan2(v.y, v.x), A.th)) * BODIES.nacre.R < 3000) completeMission('vestige'); }
+  }
+  TICKS.push(dd => { sigTick(dd); edenTick(dd); });
+  function astreeSheet() {
+    const pct = Math.round((G.sig || 0) * 100), gates = U().vessels.filter(isGate);
+    let h = `<div class="sec">📡 Le signal</div><p class="prose" style="font-size:13px">${G.sig3 ? 'Décodé ! La Nébuleuse d\'Ondine est accessible (bouton 🌀).' : pct ? 'Décodage : <b>' + pct + ' %</b>. Plus le radiotélescope est loin d\'Astrée, plus il capte vite (au-delà de l\'orbite de Titanide : vitesse maximale).' : 'Rien pour l\'instant. Place un <b>Radiotélescope Écoute</b> (techno « Écoute du ciel profond ») en orbite dans la galaxie d\'Astrée, loin de l\'étoile.'}</p>`;
+    h += `<div style="height:8px;border-radius:4px;background:#1b2a44;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#7fd8ff,#d68bff)"></div></div>`;
+    h += `<div class="sec">🌀 Portes de saut</div>` + (gates.length ? gates.map(g => `<div class="apg"><div class="grow">${esc(g.name)}<br><small class="muted">${BODIES[g.body].name} · ${Math.floor(resTotal(g, 'EC')).toLocaleString('fr-CA')} / ${GATE_EC.toLocaleString('fr-CA')} ⚡ par passage</small></div></div>`).join('') : '<p class="muted" style="font-size:12px">Aucune. Assemble un Cœur de porte et 4 Segments en orbite (techno « Portes de saut »). Avec une porte dans chaque galaxie, les vaisseaux arrivent juste à côté de l\'autre porte.</p>');
+    h += `<div class="sec">💎 Ressources exotiques</div><p class="prose" style="font-size:12px">Cristaux d'Astrée : foreuse + Coffre à cristaux sur Braise, Opaline, Luciole (ou Nacre). 1 t = 45 000 $ ou 4 000 ⚡ de saut. Gaz bleu : collecteur atmosphérique + Réservoir de gaz bleu dans l'atmosphère de Titanide ; il alimente le Réacteur Saphir.<br>Extraits : <b>${tallyOf('mine:CRY').toFixed(2)} t</b> 💎 · <b>${tallyOf('mine:BGZ').toFixed(2)} t</b> 🔷</p>`;
+    sheet('🌌 Galaxies lointaines', h);
+  }
+
   /* ================= boucle v24 ================= */
   let lastT = null, n = 0;
-  const TICKS = [];
+  // (TICKS déclaré plus haut)
   function loop() { requestAnimationFrame(loop);
     try { if (!window.G || !G.u) return; const t = U().t; if (lastT == null || t < lastT) lastT = t; const dG = t - lastT;
-      if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); }
+      if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); if (n % 30 === 0) { gateTick(); milestoneTick(); } }
       if (dG > 0) { lastT = t; for (const f of TICKS) f(dG / DAY, dG); } } catch (e) { console.error(e); } }
   function initUI() {
     const mt = $('#mapTools'); if (mt && !$('#bCarto')) { const b = document.createElement('button'); b.id = 'bCarto'; b.textContent = '🛰 Carto'; b.onclick = cartoSheet; mt.appendChild(b); }
+    if (mt && !$('#bGal')) { const b = document.createElement('button'); b.id = 'bGal'; b.textContent = '🌌 Galaxies'; b.onclick = astreeSheet; mt.appendChild(b); }
     requestAnimationFrame(loop); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUI); else initUI();
-  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll };
+  window.__f24 = { coverage, covArr, scanTick, cartoSheet, nodesOf, TICKS, reward, shipsAll, astreeSheet, sigTick, gateTick, milestoneTick };
 })();

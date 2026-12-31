@@ -201,6 +201,14 @@ const GFX = { ready: false };
         const gl2 = new T.Mesh(new T.CircleGeometry(r * 0.55, 24), new T.MeshBasicMaterial({ color: 0xb48cff })); gl2.rotation.x = Math.PI / 2; gl2.position.y = -hh + h * 0.22; g.add(gl2);
         for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4, bus = box(0.08, h * 0.5, 0.12, 'yellow', Math.cos(a) * r * 0.82, hh - h * 0.3, Math.sin(a) * r * 0.82); bus.rotation.y = -a; g.add(bus); }
         g.userData.nozzle = { y: -hh + h * 0.15, r: r * 0.7 }; break; }
+      case 'gateSeg': { // arc de porte de saut : quart d'anneau massif doré + bobines bleues
+        const R0 = w * 0.5, arc = new T.Mesh(new T.TorusGeometry(R0, h * 0.22, 10, 32, Math.PI / 2), mat('gold')); arc.rotation.x = Math.PI / 2; arc.rotation.z = Math.PI / 4; g.add(arc);
+        for (let i = 0; i < 3; i++) { const a = Math.PI / 4 + (i - 1) * 0.42, co = new T.Mesh(new T.TorusGeometry(h * 0.28, h * 0.06, 6, 16), new T.MeshBasicMaterial({ color: 0x7fd8ff })); co.position.set(Math.cos(a) * R0, 0, Math.sin(a) * R0); co.rotation.y = -a; g.add(co); }
+        g.add(cyl(r * 0.25, r * 0.25, h, 'dark', 0, 12)); for (const sg of [-1, 1]) g.add(box(w * 0.5, 0.15, 0.3, 'comp', sg * w * 0.25, 0, 0)); break; }
+      case 'rotor': { // rotor électrique : moyeu, moteur et trois pales qui tournent
+        g.add(cyl(r * 0.18, r * 0.22, h * 0.7, 'dark', -h * 0.1, 14)); g.add(cyl(r * 0.08, r * 0.08, h * 0.4, 'silver', hh - h * 0.2, 8));
+        const sp = new T.Group(); sp.position.y = hh - h * 0.05; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, bl = box(r * 0.95, 0.04, r * 0.12, 'white', Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5); bl.rotation.y = -a; bl.rotation.x = 0.12; sp.add(bl); }
+        sp.add(cyl(r * 0.1, r * 0.1, 0.12, 'red', 0, 10)); g.add(sp); g.userData.spin = sp; g.userData.rotor = true; break; }
       case 'jump': { // moteur de saut : noyau sombre, deux anneaux dorés et un anneau d'énergie qui tourne
         g.add(cyl(r * 0.55, r * 0.55, h, 'dark', 0, 16)); g.add(cyl(r * 0.7, r * 0.7, h * 0.08, 'silver', hh - h * 0.04, 16)); g.add(cyl(r * 0.7, r * 0.7, h * 0.08, 'silver', -hh + h * 0.04, 16));
         for (const yy of [h * 0.28, -h * 0.28]) { const tr = new T.Mesh(new T.TorusGeometry(r * 0.95, r * 0.08, 10, 40), mat('gold')); tr.rotation.x = Math.PI / 2; tr.position.y = yy; g.add(tr); }
@@ -372,6 +380,12 @@ const GFX = { ready: false };
       case 'srbRad': { const r = w / 2; g.add(cyl(r, r, h * 0.8, 'white', 0)); g.add(new T.Mesh(new T.ConeGeometry(r, h * 0.12, SEG), mat('white'))); g.children[1].position.y = hh * 0.8 + h * 0.06;
         g.add(cyl(r * 1.01, r * 1.01, h * 0.04, 'red', hh * 0.5)); g.add(cyl(r * 0.35, r * 0.65, h * 0.1, 'dark', -hh * 0.8 - h * 0.05));
         g.children.forEach(o => o.position.x = r); g.userData.nozzle = { y: -hh * 0.8 - h * 0.1, r: r * 0.65, x: r }; g.add(box(0.12, 0.3, 0.12, 'dark', 0.06, 0, 0)); break; }
+      case 'arm': { // bras robotique : embase, deux segments, poignet et pince
+        g.add(box(0.2, 0.3, 0.3, 'silver', 0.1)); const L = d.arm ? Math.min(3.2, d.arm * 0.22) : 2;
+        g.add(cyl(0.07, 0.07, L, 'white', 0)); g.children[1].rotation.z = Math.PI / 2; g.children[1].position.x = 0.2 + L / 2;
+        const e = new T.Mesh(new T.SphereGeometry(0.11, 10, 8), mat('dark')); e.position.x = 0.2 + L; g.add(e);
+        const s2 = cyl(0.055, 0.055, L * 0.8, 'white', 0); s2.rotation.z = Math.PI / 2 + 0.5; s2.position.set(0.2 + L + Math.cos(0.5) * L * 0.4, Math.sin(0.5) * L * 0.4, 0); g.add(s2);
+        const cl = box(0.18, 0.18, 0.22, 'gold', 0.2 + L + Math.cos(0.5) * L * 0.8, Math.sin(0.5) * L * 0.8, 0); g.add(cl); break; }
       case 'xeRad': { g.add(box(0.12, 0.1, 0.1, 'silver', 0.06)); g.add(sph(w * 0.46, 'comp', 0.12 + w * 0.46, 0, 0)); g.add(cyl(w * 0.47, w * 0.47, w * 0.08, 'gold', 0)); g.children[2].position.x = 0.12 + w * 0.46; break; }
       case 'solarFixed': g.add(box(0.03, h, w, 'cell', 0.03)); g.add(box(0.02, h + 0.03, w + 0.03, 'silver', 0.012)); break;
       case 'solarRoll': { const L = d.panel || 4; g.add(box(0.2, 0.08, 0.08, 'silver', 0.1)); g.add(cyl(0.06, 0.06, h, 'dark', 0)); g.children[1].position.x = 0.22; g.children[1].position.y = 0;
@@ -485,7 +499,7 @@ const GFX = { ready: false };
     const gm = geom(parts); let y = 0; const meshes = [], engines = [], chutes = [], deps = [];
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i], d = PARTS[p.id], m = buildStackPart(d, p), ph = p.h || d.h, pg = new T.Group(); pg.position.y = -(y + ph / 2); if (p.flip) pg.rotation.x = Math.PI; inner.add(pg); m.userData.idx = i; pg.add(m); meshes.push(m);
-      if (d.thrust) engines.push({ inst: p, path: i + '', obj: m, d, nozzle: m.userData.nozzle || { y: -d.h / 2, r: d.w / 2 } });
+      if (d.thrust && !d.rotor) engines.push({ inst: p, path: i + '', obj: m, d, nozzle: m.userData.nozzle || { y: -d.h / 2, r: d.w / 2 } });
       if (d.chute) chutes.push({ obj: m, cap: m.userData.chuteCap, can: m.userData.chuteCan, radial: false, w: d.w, k: d.chute });
       // Coiffe d'interétage : un découpleur habille le moteur de l'étage du dessus (elle part avec l'étage largué).
       if (d.decoupler && !p.flip) { const f = interstage(parts, i); if (f) p.fair = f; const F2 = f || p.fair; if (F2) { const sh = buildShroud(d.w / 2, F2.wt / 2, F2.h, F2.ht, opts.ghost); sh.position.y = ph / 2; pg.add(sh); } }
@@ -516,9 +530,9 @@ const GFX = { ready: false };
   }
   GFX.buildVessel = buildVessel;
   /* Pièces mobiles : jambes qui se replient contre la coque, panneaux en accordéon, antennes paraboliques qui se plient. */
-  const RIG = { leg: ['leg', 0.08, 0.2], solar: ['panel', 0.28, 0], solarL: ['panel', 0.28, 0], solarRoll: ['panel', 0.2, 0], solarConc: ['panel', 0.3, 0], dish: ['dish', 0.25, 0], dishL: ['dish', 0.25, 0] };
+  const RIG = { leg: ['leg', 0.08, 0.2], solar: ['panel', 0.28, 0], solarL: ['panel', 0.28, 0], solarRoll: ['panel', 0.2, 0], solarConc: ['panel', 0.3, 0], dish: ['dish', 0.25, 0], dishL: ['dish', 0.25, 0], radiator: ['panel', 0.12, 0], arm: ['arm', 0.2, 0] };
   function rigDeploy(rm, gd) {
-    const R = RIG[gd.shape]; if (!R || rm.children.length < 2) return null;
+    const R = RIG[gd.shape]; if (!R || rm.children.length < 2 || (gd.shape !== 'leg' && typeof isDep === 'function' && !isDep(gd))) return null;
     const piv = new T.Group(); piv.position.set(R[1], R[2], 0); const keep = R[0] === 'leg' ? rm.children[rm.children.length - 1] : rm.children[0];
     for (const c of rm.children.slice()) { if (c === keep) continue; rm.remove(c); c.position.x -= R[1]; c.position.y -= R[2]; piv.add(c); }
     rm.add(piv); return { piv, kind: R[0], cur: null };
@@ -526,6 +540,7 @@ const GFX = { ready: false };
   function applyRig(d) { const c = d.cur;
     if (d.kind === 'leg') d.piv.rotation.z = (1 - c) * 2.75;
     else if (d.kind === 'panel') d.piv.scale.set(0.04 + 0.96 * c, 1, 0.6 + 0.4 * c);
+    else if (d.kind === 'arm') { d.piv.rotation.z = (1 - c) * 1.45; d.piv.scale.set(0.35 + 0.65 * c, 1, 1); }
     else { const k = 0.3 + 0.7 * c; d.piv.scale.set(k, k, k); d.piv.rotation.z = (1 - c) * 1.35; } }
   GFX.animDeploy = function (o, v, dt) { const ds = o.userData.deps; if (!ds || !ds.length) return; const tD = depOn(v) ? 1 : 0, tG = gearOn(v) ? 1 : 0;
     for (const d of ds) { const tg = d.kind === 'leg' ? tG : tD; if (d.cur == null) d.cur = tg; else if (Math.abs(d.cur - tg) > 1e-3) d.cur += clamp(tg - d.cur, -dt * 0.6, dt * 0.6); else continue; applyRig(d); } };
@@ -1171,7 +1186,7 @@ const GFX = { ready: false };
     for (const v of U().vessels) {
       if (v.dead || v.body !== act.body) continue; let s = stateAt(v, t), dz = 0; if (v.pl !== act.pl) { const rb = rebase(s, v.pl, act.pl); s = rb.s; dz = rb.z; } const dx = s[0] - act.x, dy = s[1] - act.y; if (Math.hypot(dx, dy, dz) > 30000) continue;
       const e = getVMesh(v), o = e.obj; seen.add(v.id); o.visible = true; o.position.set(dx, dy, dz); o.rotation.set(v.na || 0, 0, v.a - Math.PI / 2, 'ZXY');
-      if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && depOn(v) && (!vb.atmo || altOf(v) > vb.atmo); GFX.animDeploy(o, v, dt); o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
+      if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && depOn(v) && (!vb.atmo || altOf(v) > vb.atmo); GFX.animDeploy(o, v, dt); const rOn = on.length > 0 && act === v && (RT.thrNow || v.throttle) > 0; o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = q.userData.rotor ? (q.userData.spin.rotation.y + (rOn ? 0.9 : 0.02) * Math.min(1, dt * 60)) : F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
         for (const en of o.userData.engines) { const isOn = on.includes(en.inst) && (!act.dead || v !== act); en.flame.visible = isOn && (RT.warp <= PHYS_MAX || RT.elecFast) && !en.d.sail; if (isOn) { const tf = PARTS[en.inst.id].r.SF ? 1 : v.throttle; updateFlame(en.flame, tf, v === act ? RT.pf : 1, F.t); totalThr += tf; } }
         if (v === act && act.dead) o.visible = false;
       } else if (v.kind === 'eva') { const u = o.userData; animHuman(u, v, F.dt || 0.016); u.jet.visible = !!v.jet; if (v.jet) updateFlameLike(u.jet, F.t); const dp = v.eva && v.eva.dep || 0; u.chute.visible = dp > 0.02; if (dp > 0.02) { const s = 0.6 + dp * 2.4; u.chute.scale.set(s, 1 + dp * 1.6, s); u.chute.position.y = 1.9 + dp * 2.3; } }

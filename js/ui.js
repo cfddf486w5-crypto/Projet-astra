@@ -676,13 +676,14 @@ $('#bWarp1').onclick = $('#tWarp1').onclick = () => { RT.warpTo = null; setWarp(
 $('#bGear').onclick = () => { const v = activeV(); if (v && v.kind === 'ship') { setGear(v, !gearOn(v)); hudSync(); } };
 $('#bDep').onclick = () => { const v = activeV(); if (v && v.kind === 'ship') { setDeploy(v, !depOn(v)); hudSync(); } };
 $('#bJump').onclick = () => { const v = activeV(); if (!v) return; const c = canJump(v); if (!c.ok) { note('🌀 ' + c.why, true); return; }
-  const dest = jumpDest(v) === 'astree' ? 'la galaxie d\'Astrée' : 'le système d\'Hélios';
-  if (!RT.jumpArm || performance.now() - RT.jumpArm > 5000) { RT.jumpArm = performance.now(); toast('🌀 Moteur chargé (' + c.need.toLocaleString('fr-CA') + ' ⚡). Touche encore 🌀 pour sauter vers ' + dest + '.'); return; }
+  const D = jumpDests(v); if (D.length > 1 && !D.includes(RT.jumpTo)) { sheet('🌀 Destination du saut', D.map(s => `<div class="apg"><div class="grow">${JUMP_NAME[s]}<br><small class="muted">${gateIn(s) ? '🌀 arrivée à côté de la porte' : 'arrivée près de ' + BODIES[JUMP_HOME[s]].name}</small></div><button data-js="${s}" class="btn-accent">Choisir</button></div>`).join(''), B => B.querySelectorAll('[data-js]').forEach(e => e.onclick = () => { RT.jumpTo = e.dataset.js; closeSheet(); RT.jumpArm = performance.now(); toast('🌀 Cap sur ' + JUMP_NAME[RT.jumpTo] + '. Touche encore 🌀 pour sauter.'); })); return; }
+  const dest = JUMP_NAME[jumpDest(v)];
+  if (!RT.jumpArm || performance.now() - RT.jumpArm > 5000) { RT.jumpArm = performance.now(); toast('🌀 ' + (c.gate ? 'Porte ouverte' : 'Moteur chargé') + ' (' + c.need.toLocaleString('fr-CA') + ' ⚡). Touche encore 🌀 pour ' + (c.gate ? 'traverser vers ' : 'sauter vers ') + dest + '.'); return; }
   RT.jumpArm = 0; if (doJump(v)) { jumpFlash(); hudSync(); } };
 function jumpFlash() { let el = document.getElementById('jumpFlash'); if (!el) { el = document.createElement('div'); el.id = 'jumpFlash'; document.body.appendChild(el); }
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
 function hudSync() { const v = activeV(), sh = v && v.kind === 'ship' && !RT.map; $('#bGear').classList.toggle('hidden', !(sh && hasLegs(v))); $('#bDep').classList.toggle('hidden', !(sh && hasDep(v)));
-  $('#bJump').classList.toggle('hidden', !(sh && jumpNeed(v) > 0)); if (sh && jumpNeed(v)) $('#bJump').classList.toggle('on', canJump(v).ok);
+  const jv = sh && (jumpNeed(v) > 0 || !!gateNear(v)); $('#bJump').classList.toggle('hidden', !jv); if (jv) $('#bJump').classList.toggle('on', canJump(v).ok);
   if (sh) { $('#bGear').classList.toggle('on', gearOn(v)); $('#bDep').classList.toggle('on', depOn(v)); } }
 $('#bMap').onclick = () => toggleMap();
 function toggleMap(on) {
@@ -985,7 +986,7 @@ function partTap(x, y) {
   const h = GFX.flightPick(x, y); if (!h) { if (RT.sheet === 'part') closeSheet(); return; }
   const v = vById(h.vid); if (!v) return; Snd.click && Snd.click();
   RT.partSel = { vid: h.vid, path: h.path, obj: h.obj }; GFX.flightSelect(h.obj); RT.sheet = 'part'; partSheet(); }
-const RES_LBL = { LF: ['🛢', 'Ergol', 't'], SF: ['🧨', 'Poudre', 't'], EC: ['⚡', 'Électricité', ''], LS: ['🥫', 'Vivres et eau', 'j'], O2: ['🫧', 'Oxygène', 'j'], ORE: ['🪨', 'Minerai', 't'], ICE: ['🧊', 'Glace', 't'], MET: ['🔩', 'Métaux', 't'], GAS: ['💨', 'Gaz', 't'], HE3: ['✨', 'Hélium-3', 't'], XE: ['🟣', 'Xénon', 't'], LH: ['❄', 'Ergols cryogéniques', 't'] };
+const RES_LBL = { LF: ['🛢', 'Ergol', 't'], SF: ['🧨', 'Poudre', 't'], EC: ['⚡', 'Électricité', ''], LS: ['🥫', 'Vivres et eau', 'j'], O2: ['🫧', 'Oxygène', 'j'], ORE: ['🪨', 'Minerai', 't'], ICE: ['🧊', 'Glace', 't'], MET: ['🔩', 'Métaux', 't'], GAS: ['💨', 'Gaz', 't'], HE3: ['✨', 'Hélium-3', 't'], XE: ['🟣', 'Xénon', 't'], LH: ['❄', 'Ergols cryogéniques', 't'], CRY: ['💎', 'Cristaux d\'Astrée', 't'], BGZ: ['🔷', 'Gaz bleu', 't'] };
 function partSheet(refresh) {
   const S = RT.partSel; if (!S) return; const v = vById(S.vid); if (!v || v.dead) { closeSheet(); return; }
   const act = activeV(), mine = act && act.id === v.id, far = act && !mine ? Math.hypot(v.x - act.x, v.y - act.y) : 0;
