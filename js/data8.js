@@ -57,6 +57,6 @@ MISSIONS.push(
 Object.assign(RES_AB, {
   braise: { ORE: 1, MET: 1, CRY: 0.8 }, luciole: { ORE: 0.7, MET: 0.4, ICE: 0.2, CRY: 0.4 }, opaline: { ICE: 1, ORE: 0.3, CRY: 0.6 },
   titanide: { GAS: 1, HE3: 1, BGZ: 1 },
-  mirage: { ORE: 0.8, MET: 0.6, GAS: 0.2 }, abysse: { ICE: 1, ORE: 0.2 }, colosse: { GAS: 1, HE3: 1.2 }, nacre: { ORE: 0.5, MET: 0.5, CRY: 1 },
+  mirage: { ORE: 0.8, MET: 0.6, GAS: 0.2 }, abysse: { ICE: 1, ORE: 0.2 }, colosse: { GAS: 1, HE3: 1.2 }, nacre: { ORE: 0.5, MET: 0.5, CRY: 1 }, grenat: { ORE: 0.9, MET: 1.1 }, cinabre: { ORE: 1, MET: 1.3, CRY: 0.4 }, sombre: { ICE: 1.3, GAS: 0.5 },
 });
 ANOMS.push({ id: 'a_vestige', body: 'nacre', th: 1.9, z: 60, kind: 'monolith', name: 'Le Vestige', desc: 'Une arche de cristal haute de 60 m, couverte de symboles. Elle pulse au rythme exact du signal capté depuis Astrée.' });

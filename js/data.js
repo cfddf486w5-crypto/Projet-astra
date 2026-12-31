@@ -93,8 +93,17 @@ const BODIES = {
     sci: { haute: 50, proche: 42, loin: 36 }, xp: 15, desc: 'Géante violette aux anneaux immenses, la plus grande planète connue.' },
   nacre: { id: 'nacre', name: 'Nacre', type: 'moon', parent: 'colosse', orbitR: 2.1e7, phase0: 1.3, R: 360000, mu: 1.4 * 360000 ** 2, atmo: 0, hmax: 2600, col: [240, 230, 250], seed: 89, spaceHigh: 110000,
     sci: { sol: 65, proche: 45, loin: 38 }, xp: 16, biomes: ['Plaines nacrées', 'Arches', 'Forêt de cristaux'], desc: 'Lune irisée hérissée d\'arches naturelles. Quelque chose y émet un signal régulier.' },
+  // ---- v33 : système de Rubis (naine rouge, par la porte de saut) ----
+  rubis: { id: 'rubis', name: 'Rubis', type: 'star', R: 1.6e8, mu: 5e17, parent: null, sys: 'rubis', atmo: 0, hmax: 0, col: [255, 120, 80], galaxy: 'Système de Rubis',
+    sci: { proche: 48, loin: 38 }, xp: 16, desc: 'Une petite étoile rouge, vieille de dix milliards d\'années. Ses planètes baignent dans une lumière de braise.' },
+  grenat: { id: 'grenat', name: 'Grenat', type: 'planet', parent: 'rubis', orbitR: 2.4e9, phase0: 0.4, R: 520000, mu: 8.5 * 520000 ** 2, atmo: 60000, rho0: 0.8, H: 6500, hmax: 2600, col: [150, 70, 64], seed: 91, spaceHigh: 180000,
+    sci: { sol: 70, basse: 55, haute: 48, proche: 44, loin: 40 }, xp: 17, biomes: ['Face du jour', 'Terminateur', 'Face de nuit'], desc: 'Planète figée face à son étoile : un désert brûlant d\'un côté, une nuit glacée de l\'autre, et une bande tempérée entre les deux.' },
+  cinabre: { id: 'cinabre', name: 'Cinabre', type: 'moon', parent: 'grenat', orbitR: 1.6e7, phase0: 1.7, R: 150000, mu: 4e10, atmo: 0, hmax: 2000, col: [196, 92, 72], seed: 93, spaceHigh: 42000,
+    sci: { sol: 72, proche: 46, loin: 40 }, xp: 17, biomes: ['Plaines vermillon', 'Cratères noirs', 'Pics'], desc: 'Petite lune couleur de mercure rouge. Ses cratères noirs sont parmi les plus vieux de l\'univers connu.' },
+  sombre: { id: 'sombre', name: 'Sombre', type: 'planet', parent: 'rubis', orbitR: 9e9, phase0: 3.6, R: 380000, mu: 5 * 380000 ** 2, atmo: 20000, rho0: 0.15, H: 4000, hmax: 1800, col: [120, 140, 170], seed: 97, spaceHigh: 120000,
+    sci: { sol: 78, basse: 58, haute: 50, proche: 46, loin: 42 }, xp: 18, biomes: ['Glaciers bleus', 'Lacs gelés', 'Aurores'], desc: 'Monde de glace aux confins de Rubis, presque sans lumière. D\'immenses aurores dansent au-dessus de ses lacs gelés.' },
 };
-const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'delos', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'orphee', 'lyre', 'nyx', 'erebe', 'astree', 'braise', 'eden', 'luciole', 'titanide', 'opaline', 'ondine', 'mirage', 'abysse', 'colosse', 'nacre'];
+const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'delos', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'orphee', 'lyre', 'nyx', 'erebe', 'astree', 'braise', 'eden', 'luciole', 'titanide', 'opaline', 'ondine', 'mirage', 'abysse', 'colosse', 'nacre', 'rubis', 'grenat', 'cinabre', 'sombre'];
 for (const id in BODIES) { const b = BODIES[id]; b.children = []; b.rho0 = b.rho0 || 0; b.H = b.H || 1; }
 for (const id in BODIES) {
   const b = BODIES[id];
@@ -134,6 +143,9 @@ const TERR = {
   mirage: [[2100, 2, .4], [900, 6, 1.9], [350, 19, .7], [120, 57, 2.4]], mirageBase: 1600,
   abysse: [[600, 3, .9], [280, 10, 2.1], [110, 31, .2], [40, 91, 1.5]], abysseBase: 500,
   nacre: [[1100, 2, 1.7], [520, 8, .2], [210, 25, 2.9], [80, 73, .6]], nacreBase: 950,
+  grenat: [[1500, 2, .8], [700, 7, 2.3], [260, 21, .5], [90, 63, 1.9]], grenatBase: 1200,
+  cinabre: [[900, 2, 1.1], [420, 9, 2.6], [170, 29, .4], [60, 83, 1.3]], cinabreBase: 800,
+  sombre: [[800, 3, .3], [360, 10, 1.8], [140, 31, 2.7], [50, 89, .8]], sombreBase: 600,
 };
 /* Relief fin (v13) : collines, crêtes et petits cratères à l'échelle du vaisseau.
    Fonctions périodiques en θ (fréquences entières) pour rester continues autour de l'astre. */

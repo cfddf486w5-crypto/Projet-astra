@@ -1091,11 +1091,11 @@ function terminateVessel(v) { const c = crewOf(v); for (const k of c) k.status =
 function jumpNeed(v) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.jump) n = Math.max(n, d.jump); }); return n; }
 /* ---- v24 : portes de saut, choix de la destination, cristaux ---- */
 const GATE_EC = 25000;
-const JUMP_HOME = { helios: 'terra', astree: 'eden', ondine: 'mirage' }, JUMP_NAME = { helios: 'le système d\'Hélios', astree: 'la galaxie d\'Astrée', ondine: 'la Nébuleuse d\'Ondine' };
+const JUMP_HOME = { helios: 'terra', astree: 'eden', ondine: 'mirage', rubis: 'grenat' }, JUMP_NAME = { helios: 'le système d\'Hélios', astree: 'la galaxie d\'Astrée', ondine: 'la Nébuleuse d\'Ondine', rubis: 'le système de Rubis' };
 function isGate(v) { if (!v || v.dead || v.kind !== 'ship' || v.landed) return false; let c = 0, s = 0; forEachInst(v.parts, (p, d) => { if (d.gateCore) c += p.n || 1; if (d.gateSeg) s += p.n || 1; }); return c >= 1 && s >= 4; }
 function gateIn(sys) { return U().vessels.find(o => isGate(o) && vSys(o) === sys) || null; }
 function gateNear(v) { if (!v || v.landed) return null; const g = U().vessels.find(o => o !== v && isGate(o) && o.body === v.body); return g || (isGate(v) ? v : null); }
-function jumpSystems() { const L = ['helios', 'astree']; if (G.sig3 || (G.missions && G.missions.signal) || sandbox()) L.push('ondine'); return L; }
+function jumpSystems() { const L = ['helios', 'astree']; if (G.sig3 || (G.missions && G.missions.signal) || sandbox()) L.push('ondine'); if ((G.missions && G.missions.ondine) || sandbox()) L.push('rubis'); return L; }
 function jumpDests(v) { return jumpSystems().filter(s => s !== vSys(v)); }
 function jumpDest(v) { const D = jumpDests(v); return D.includes(RT.jumpTo) ? RT.jumpTo : D[0]; }
 function jumpFuel(v) { return resTotal(v, 'EC') + resTotal(v, 'CRY') * 4000; }
@@ -1129,5 +1129,5 @@ function doJump(v, toSys) {
   RT.ev.push({ type: 'jump', body: v.body, x: v.x, y: v.y }); visit(v, v.body, 'soi');
   const msg = '🌀 ' + v.name + (c.gate ? ' a traversé la porte vers ' : ' a sauté vers ') + JUMP_NAME[to] + ' !'; note(msg, true); logEvent(msg);
   if (c.gate) completeMission('gateJump');
-  completeMission(to === 'astree' ? 'jump1' : to === 'ondine' ? 'ondine' : 'jumpHome'); void from; if (typeof onWarpChange === 'function') onWarpChange(); return true;
+  completeMission(to === 'astree' ? 'jump1' : to === 'ondine' ? 'ondine' : to === 'rubis' ? 'rubis' : 'jumpHome'); void from; if (typeof onWarpChange === 'function') onWarpChange(); return true;
 }

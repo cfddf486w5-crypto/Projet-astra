@@ -461,6 +461,12 @@ const GFX = { ready: false };
         // radiateur
         const ra = 0.3, rx = Math.cos(ra), rz = Math.sin(ra), rad = box(r * 1.1, h * 0.5, 0.03, 'white', rx * r * 1.75, 0, rz * r * 1.75); rad.rotation.y = -ra + Math.PI / 2; g.add(rad); const arm = box(r * 0.65, 0.05, 0.05, 'silver', rx * r * 1.3, 0, rz * r * 1.3); arm.rotation.y = -ra; g.add(arm);
         g.add(boltRing(r * 0.75, hh - h * 0.003, 20, 0.03)); g.add(boltRing(r * 0.75, -hh + h * 0.003, 20, 0.03)); break; }
+      case 'balloon': { // ballon : grande enveloppe à fuseaux, suspentes et anneau de charge
+        const env = new T.Group(), R = r * 1.0, pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, y = -1 + 2 * t, rr = Math.sin(Math.acos(y)) * (y < 0 ? 0.55 + 0.45 * (1 + y) ** 0.6 : 1); pts.push([Math.max(0.001, rr * R), y * h * 0.36]); }
+        for (let k = 0; k < 12; k++) { const m = new T.Mesh(new T.LatheGeometry(pts.map(([x, y]) => new T.Vector2(x, y)), 4, k / 12 * TAU, TAU / 12), mat(k % 2 ? 'white' : 'orange')); m.castShadow = true; env.add(m); }
+        env.position.y = hh - h * 0.38; g.add(env); g.add(cyl(r * 0.22, r * 0.22, h * 0.03, 'silver', -hh + h * 0.08, 16));
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, L = h * 0.22, ln = box(0.015, L, 0.015, 'silver', Math.cos(a) * r * 0.32, -hh + h * 0.08 + L / 2, Math.sin(a) * r * 0.32); ln.rotation.z = Math.cos(a) * 0.5; ln.rotation.x = -Math.sin(a) * 0.5; g.add(ln); }
+        g.add(cyl(r * 0.12, r * 0.12, h * 0.08, 'dark', -hh + h * 0.04, 10)); break; }
       case 'reactor': { g.add(cyl(r * 0.55, r * 0.55, h * 0.45, 'dark', hh - h * 0.225)); g.add(cyl(r * 0.6, r * 0.6, h * 0.04, 'yellow', hh - h * 0.1));
         g.add(new T.Mesh(lathe([[r * 0.45, -hh], [r, -hh + h * 0.08], [r * 0.95, -hh + h * 0.5], [r * 0.55, -hh + h * 0.55], [0, -hh + h * 0.55]]), mat('silver')));
         for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, f = box(0.03, h * 0.45, r * 0.5, 'white', Math.cos(a) * r * 0.75, -hh + h * 0.28, Math.sin(a) * r * 0.75); f.rotation.y = -a; g.add(f); } break; }
@@ -1436,7 +1442,7 @@ const GFX = { ready: false };
       let cu = up.clone().addScaledVector(n, -up.dot(n)); if (cu.lengthSq() < 0.01) cu = Z.clone(); cu.normalize();
       F.cam.position.copy(n).multiplyScalar(top).addScaledVector(cu, 0.25 + (F.panY || 0) * 0.1); F.cam.up.copy(cu); const look = F.cam.position.clone().addScaledVector(n, 100).addScaledVector(cu, Math.tan(clamp(F.pitch - 0.6, -1.2, 1.2)) * 100).addScaledVector(new T.Vector3().crossVectors(n, cu), Math.tan((F.yaw - Math.PI) * 0.5) * 100); F.cam.lookAt(look); }
     F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
-    { const mw = F.stars.userData.mw, sy = typeof vSys === 'function' ? vSys(act) : 'helios'; if (mw && mw.userData.sys !== sy) { mw.userData.sys = sy; const C = { helios: [1, 1, 1, 0], astree: [1.25, 0.72, 0.95, 2.1], ondine: [0.6, 1.15, 1.1, 4.2] }[sy] || [1, 1, 1, 0]; mw.material.color.setRGB(C[0], C[1], C[2]); mw.rotation.set(C[3] * 0.4, C[3], C[3] * 0.2); } }
+    { const mw = F.stars.userData.mw, sy = typeof vSys === 'function' ? vSys(act) : 'helios'; if (mw && mw.userData.sys !== sy) { mw.userData.sys = sy; const C = { helios: [1, 1, 1, 0], astree: [1.25, 0.72, 0.95, 2.1], ondine: [0.6, 1.15, 1.1, 4.2], rubis: [1.3, 0.62, 0.55, 5.6] }[sy] || [1, 1, 1, 0]; mw.material.color.setRGB(C[0], C[1], C[2]); mw.rotation.set(C[3] * 0.4, C[3], C[3] * 0.2); } }
     { const pm = F.patch.material, sh = pm.userData.sh; if (sh) { sh.uniforms.uTime.value = F.t; sh.uniforms.uVar.value = pm.userData.uVar == null ? 0.6 : pm.userData.uVar; } }
     F.sc.environment = QL() > 0 ? (rho > 0.05 && lit ? GFX.envDay : GFX.envSpace) : null;
     F.cam.near = GFX.cockpit ? 0.05 : clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();

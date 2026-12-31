@@ -418,8 +418,8 @@ function navExtra() { return ''; }
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xe6f4ff, size: 70, map: puffTex(), alphaTest: 0.01, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); pts.frustumCulled = false; g.add(pts);
       g.userData.plume = { pts, N, seed: Array.from({ length: N }, (_, i) => [Math.random(), Math.random() * TAU, Math.random(), 0.7 + Math.random() * 0.6]) }; }
     else if (k === 'volcano') { const lav = 0xff5a1a, cone = new THREE.Mesh(new THREE.CylinderGeometry(22, 120, 90, 32, 1, true), mat(0x4a2c22, { roughness: 1, side: THREE.DoubleSide })); cone.position.y = 35; cone.castShadow = true; g.add(cone);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(21, 24), mat(lav, { emissive: lav, emissiveIntensity: 2.2 })); pool.rotation.x = -PI / 2; pool.position.y = 74; g.add(pool);
-      for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4, st = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 80), mat(lav, { emissive: lav, emissiveIntensity: 1.4 })); st.position.set(Math.cos(a) * 66, 38, Math.sin(a) * 66); st.lookAt(0, 80, 0); g.add(st); }
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(21, 24), mat(lav, { emissive: lav, emissiveIntensity: 2.2 })); pool.rotation.x = -PI / 2; pool.position.y = 74; g.add(pool); g.userData.lava = [pool];
+      for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4, st = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 80), mat(lav, { emissive: lav, emissiveIntensity: 1.4 })); st.position.set(Math.cos(a) * 66, 38, Math.sin(a) * 66); st.lookAt(0, 80, 0); g.add(st); g.userData.lava.push(st); }
       const lt = new THREE.PointLight(0xff7a30, 3, 900, 2); lt.position.y = 84; g.add(lt); g.scale.setScalar(3);
       const N = 600, pos = new Float32Array(N * 3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x5a5250, size: 90, map: puffTex(), alphaTest: 0.01, transparent: true, opacity: 0.5, depthWrite: false })); pts.frustumCulled = false; pts.position.y = 76; g.add(pts);
@@ -450,6 +450,7 @@ function navExtra() { return ''; }
       if (d > 40000) { if (o) o.visible = false; continue; } if (!o) { o = buildAnom(a); F.sc.add(o); AM.set(a.id, o); }
       o.visible = true; o.position.set(dx, dy, p.z); o.quaternion.copy(p.q); const U2 = o.userData; U2.beacon.visible = anomKnown(a) && d > 120; if (U2.beacon.visible) U2.beacon.material.opacity = 0.12 + 0.1 * Math.sin(F.t * 2);
       if (U2.spin) U2.spin.rotation.y = F.t * 0.8;
+      if (U2.lava && d < 20000) U2.lava.forEach((m, i) => { m.material.emissiveIntensity = (i ? 1.2 : 2) + 0.6 * Math.sin(F.t * (1.3 + i * 0.37) + i * 2); if (i) m.material.color.setHSL(0.04 + 0.02 * Math.sin(F.t * 0.5 + i), 1, 0.5); });
       if (U2.plume && d < 25000) { const P = U2.plume, arr = P.pts.geometry.attributes.position.array, pulse = a.id === 'a_nev3' ? 0.55 + 0.45 * Math.sin(F.t * 0.4) : 1, H = 900 * pulse;
         for (let i = 0; i < P.N; i++) { const s = P.seed[i], age = (F.t * 0.09 * s[3] + s[0]) % 1, y = H * (1 - (1 - age) * (1 - age)), rr = 3 + age * 220 * s[2] * s[2]; arr[i * 3] = Math.cos(s[1]) * rr; arr[i * 3 + 1] = y; arr[i * 3 + 2] = Math.sin(s[1]) * rr; }
         P.pts.geometry.attributes.position.needsUpdate = true; } } };

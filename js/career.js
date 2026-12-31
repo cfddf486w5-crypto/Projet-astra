@@ -49,6 +49,7 @@ function cBodies() {
   if (m.jovis || m.eolys) L.push('nyx', 'erebe', 'orphee', 'lyre');
   if (m.jump1) L.push('braise', 'eden', 'luciole', 'titanide', 'opaline');
   if (m.ondine || G.sig3) L.push('mirage', 'abysse', 'colosse', 'nacre');
+  if (m.rubis) L.push('grenat', 'cinabre', 'sombre');
   return L;
 }
 const landable = id => { const b = BODIES[id]; return b.type !== 'star' && b.type !== 'gas'; };

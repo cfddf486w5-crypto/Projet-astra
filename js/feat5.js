@@ -252,7 +252,7 @@
   function myId() { if (!G.agencyId) G.agencyId = Math.random().toString(36).slice(2, 10); return G.agencyId; }
   function myStats() { const bodies = new Set(); for (const k in G.subjects) { const m = k.match(/@([a-z]+)\./); if (m) bodies.add(m[1]); }
     const alive = U().vessels.filter(v => !v.dead && !v.friend);
-    return { mis: Object.keys(G.missions || {}).length, sub: Object.keys(G.subjects || {}).length, bod: bodies.size, fly: (G.stats && G.stats.flyby) || 0, col: Object.keys(G.col || {}).length, ves: alive.filter(v => v.kind === 'ship' && !isAst(v)).length, crew: (G.crew || []).filter(k => !k.dead).length, days: Math.floor(U().t / DAY) }; }
+    return { rec: G.rec || {}, mis: Object.keys(G.missions || {}).length, sub: Object.keys(G.subjects || {}).length, bod: bodies.size, fly: (G.stats && G.stats.flyby) || 0, col: Object.keys(G.col || {}).length, ves: alive.filter(v => v.kind === 'ship' && !isAst(v)).length, crew: (G.crew || []).filter(k => !k.dead).length, days: Math.floor(U().t / DAY) }; }
   function myCode() { const alive = U().vessels.filter(v => !v.dead && !v.friend);
     const flags = alive.filter(v => v.kind === 'flag').slice(0, 25).map(v => ({ b: v.body, th: +Math.atan2(v.y, v.x).toFixed(4), n: v.name }));
     const st = alive.filter(v => v.kind === 'ship' && !isAst(v) && !v.landed && v.crew.length).slice(0, 12).map(v => { let A = 0; try { A = Math.round(orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu).a); } catch (e) { } return { b: v.body, n: v.name, c: v.crew.length, a: A }; });

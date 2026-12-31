@@ -27,6 +27,7 @@
   /* ---------- 5. Rotation des planètes : jour et nuit au sol ---------- */
   const ROTP = { terra: 1, rubra: 1.03, vespera: 4.2, cendre: 2.6, jovis: 0.42, eolys: 0.7, glacia: 1.6, nevee: 1.9, thalassa: 0.9, nyx: 2.2, erebe: 3.1, keron: 2.4, minara: 1.4 };
   function rotP(b) { if (ROTP[b.id]) return ROTP[b.id] * DAY; if (b.type === 'moon' && b.omega) return TAU / Math.abs(b.omega); let h = 0; for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) % 997; return (0.6 + h / 997 * 2) * DAY; }
+  window.rotP = rotP;
   window.rotAngle = b => ((U().t % rotP(b)) / rotP(b)) * TAU;
   function sunAng(b) { const t = U().t, C = bodyAbs(b, t), S = bodyAbs(BODIES[b.sys] || BODIES.helios, t); return Math.atan2(S.y - C.y, S.x - C.x); }
   window.localSun = function (v) { const b = BODIES[v.body]; if (!b || b.type === 'star') return 1; return Math.cos(Math.atan2(v.y, v.x) + rotAngle(b) - sunAng(b)); };

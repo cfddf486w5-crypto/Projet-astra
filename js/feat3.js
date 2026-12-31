@@ -161,7 +161,7 @@
   const _rAdd = resAdd; resAdd = function (v, k, a) { const r = _rAdd(v, k, a); if (k === 'PRT' && a > 0 && v && v.body !== 'terra' && typeof tally === 'function') tally('made:PRT', a); return r; };
 
   /* ================= D3. Commerce entre galaxies ================= */
-  const GAL_MUL = { helios: { ORE: 1, ICE: 1, MET: 1, GAS: 1, HE3: 1, CRY: 1.6, BGZ: 1.5, PRT: 1 }, astree: { ORE: 1.3, ICE: 1.6, MET: 0.8, GAS: 1.2, HE3: 1.4, CRY: 0.6, BGZ: 0.7, PRT: 1.8 }, ondine: { ORE: 1.6, ICE: 0.7, MET: 1.9, GAS: 1.4, HE3: 0.8, CRY: 1.2, BGZ: 2.2, PRT: 2.4 } };
+  const GAL_MUL = { helios: { ORE: 1, ICE: 1, MET: 1, GAS: 1, HE3: 1, CRY: 1.6, BGZ: 1.5, PRT: 1 }, astree: { ORE: 1.3, ICE: 1.6, MET: 0.8, GAS: 1.2, HE3: 1.4, CRY: 0.6, BGZ: 0.7, PRT: 1.8 }, ondine: { ORE: 1.6, ICE: 0.7, MET: 1.9, GAS: 1.4, HE3: 0.8, CRY: 1.2, BGZ: 2.2, PRT: 2.4 }, rubis: { ORE: 1.2, ICE: 1.3, MET: 2.2, GAS: 0.9, HE3: 1.7, CRY: 2.0, BGZ: 1.6, PRT: 2.8 } };
   const BUYK = { LF: 1500, XE: 25000, LH: 3500, LS: 300, O2: 40 };
   function price(res, sys) { const day = U().t / DAY, k = res.charCodeAt(0) + res.charCodeAt(1) * 3; return Math.round(RES_INFO[res].price * ((GAL_MUL[sys] || {})[res] || 1) * (1 + 0.18 * Math.sin(day / 37 + k) + 0.07 * Math.sin(day / 9 + k * 2))); }
   function tradeHost(v) { if (!v || v.kind !== 'ship' || v.dead) return null; if (partFlag(v, 'trade')) return v; for (const o of U().vessels) if (o !== v && !o.dead && o.kind === 'ship' && o.body === v.body && partFlag(o, 'trade')) { const s = stateIn(o, U().t, v.pl); if (Math.hypot(s[0] - v.x, s[1] - v.y) < 3000) return o; } return null; }
