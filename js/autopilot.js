@@ -72,6 +72,7 @@ function apStart(v, goal) {
   if (!v || v.kind !== 'ship') return 'Le pilote auto ne fonctionne que sur un vaisseau.';
   if (!controllable(v)) return 'Aucun contrôle : équipage, ou sonde avec électricité et liaison radio.';
   if (goal.type === 'land' && BODIES[goal.body].type === 'gas') return 'Impossible de se poser sur une géante gazeuse.';
+  if (goal.type === 'rdv') { const o = vById(goal.vid); if (o && o.body === v.body && !v.landed && plAngle(o.pl, v.pl) > 0.02) return 'La cible tourne sur un autre plan orbital (' + (plAngle(o.pl, v.pl) * 180 / Math.PI).toFixed(1) + '°) : aligne d\'abord ton inclinaison avec NORMAL / ANTI-N au nœud.'; }
   const steps = apBuild(v, goal); if (!steps.length) return 'Déjà arrivé.';
   v.ap = { goal, steps, t0: U().t }; v.node = null; if (v.landed) v.throttle = 1; RT.rot = 0; return null;
 }
