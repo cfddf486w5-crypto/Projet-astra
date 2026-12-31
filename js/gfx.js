@@ -62,10 +62,11 @@ const GFX = { ready: false };
       for (let i = 0; i < W; i++) {
         const th = TAU * (i + 0.5) / W + Math.PI, px = cl * Math.cos(th), py = cl * Math.sin(th), pz = sl, k = (j * W + i) * 4;
         let col;
-        if (b.type === 'star') { const n = fbm(px * 6, py * 6, pz * 6, s, 4); col = mix3([255, 150, 40], [255, 240, 190], n); }
+        if (b.type === 'star') { const n = fbm(px * 6, py * 6, pz * 6, s, 4); col = b.col[2] > b.col[0] ? mix3([110, 150, 255], [235, 245, 255], n) : mix3([255, 150, 40], [255, 240, 190], n); }
         else if (b.type === 'gas') {
           const n = fbm(px * 3, py * 3, pz * 3, s, 4), band = Math.sin(lat * 18 + n * 3.5) * 0.5 + 0.5;
-          col = mix3([150, 110, 70], [236, 214, 176], band); const spot = Math.hypot(lat + 0.35, angDiff(th, 2.2) * 0.5); if (spot < 0.12) col = mix3(col, [200, 90, 60], 1 - spot / 0.12);
+          const C = b.col, dk = b.id === 'jovis' ? [150, 110, 70] : C.map(c => c * 0.62), lt = b.id === 'jovis' ? [236, 214, 176] : C.map(c => c + (255 - c) * 0.45);
+          col = mix3(dk, lt, band); if (b.id === 'jovis') { const spot = Math.hypot(lat + 0.35, angDiff(th, 2.2) * 0.5); if (spot < 0.12) col = mix3(col, [200, 90, 60], 1 - spot / 0.12); }
         } else {
           const n = fbm(px * 2.2, py * 2.2, pz * 2.2, s, 5), w = Math.exp(-((lat / 0.08) ** 2));
           let h = w * terrainRaw(b, th) + (1 - w) * ((n - 0.5) * 2 * Math.max(1, b.hmax) * 1.6 + (b.sea ? -250 : b.hmax * 0.3));
@@ -200,6 +201,12 @@ const GFX = { ready: false };
         const gl2 = new T.Mesh(new T.CircleGeometry(r * 0.55, 24), new T.MeshBasicMaterial({ color: 0xb48cff })); gl2.rotation.x = Math.PI / 2; gl2.position.y = -hh + h * 0.22; g.add(gl2);
         for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4, bus = box(0.08, h * 0.5, 0.12, 'yellow', Math.cos(a) * r * 0.82, hh - h * 0.3, Math.sin(a) * r * 0.82); bus.rotation.y = -a; g.add(bus); }
         g.userData.nozzle = { y: -hh + h * 0.15, r: r * 0.7 }; break; }
+      case 'jump': { // moteur de saut : noyau sombre, deux anneaux dorés et un anneau d'énergie qui tourne
+        g.add(cyl(r * 0.55, r * 0.55, h, 'dark', 0, 16)); g.add(cyl(r * 0.7, r * 0.7, h * 0.08, 'silver', hh - h * 0.04, 16)); g.add(cyl(r * 0.7, r * 0.7, h * 0.08, 'silver', -hh + h * 0.04, 16));
+        for (const yy of [h * 0.28, -h * 0.28]) { const tr = new T.Mesh(new T.TorusGeometry(r * 0.95, r * 0.08, 10, 40), mat('gold')); tr.rotation.x = Math.PI / 2; tr.position.y = yy; g.add(tr); }
+        const sp = new T.Group(); const en = new T.Mesh(new T.TorusGeometry(r * 0.8, r * 0.05, 8, 48), new T.MeshBasicMaterial({ color: 0x7fd8ff })); en.rotation.x = Math.PI / 2; sp.add(en);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, rib = box(r * 0.3, h * 0.6, 0.06, 'comp', Math.cos(a) * r * 0.72, 0, Math.sin(a) * r * 0.72); rib.rotation.y = -a; sp.add(rib); }
+        g.add(sp); g.userData.spin = sp; break; }
       case 'sail': { // voile solaire : boîtier, 4 mâts et voile carrée (dépliée seulement dans le vide)
         g.add(cyl(r * 0.9, r, h * 0.8, 'dark', 0, 8)); g.add(cyl(r * 1.0, r * 1.0, h * 0.1, 'gold', hh - h * 0.05, 8)); g.add(cyl(r * 1.0, r * 1.0, h * 0.1, 'gold', -hh + h * 0.05, 8));
         for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; g.add(box(0.05, h * 0.6, r * 0.5, 'silver', Math.cos(a) * r * 0.95, 0, Math.sin(a) * r * 0.95)); g.children[g.children.length - 1].rotation.y = -a; }
@@ -475,7 +482,7 @@ const GFX = { ready: false };
   function buildVessel(parts, opts) {
     opts = opts || {};
     const root = new T.Group(), inner = new T.Group(); root.add(inner);
-    const gm = geom(parts); let y = 0; const meshes = [], engines = [], chutes = [];
+    const gm = geom(parts); let y = 0; const meshes = [], engines = [], chutes = [], deps = [];
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i], d = PARTS[p.id], m = buildStackPart(d, p), ph = p.h || d.h, pg = new T.Group(); pg.position.y = -(y + ph / 2); if (p.flip) pg.rotation.x = Math.PI; inner.add(pg); m.userData.idx = i; pg.add(m); meshes.push(m);
       if (d.thrust) engines.push({ inst: p, path: i + '', obj: m, d, nozzle: m.userData.nozzle || { y: -d.h / 2, r: d.w / 2 } });
@@ -489,6 +496,7 @@ const GFX = { ready: false };
         for (let k = 0; k < gp.n; k++) {
           const ph = Math.PI / 2 + TAU * k / gp.n + (gp.n === 2 ? Math.PI / 2 : 0) + L.a, rm = buildRadialPart(gd), hit = surfHit(m, L.y, ph, rStack, d.w);
           if (PYLON[gd.shape]) addPylons(rm, gd);
+          const rig = rigDeploy(rm, gd); if (rig) deps.push(rig);
           const holder = new T.Group(); holder.add(rm); const tilt = TILT_OK(gd) ? clamp(hit.tilt, -0.7, 0.7) : 0; holder.rotation.set(0, -ph, tilt); holder.position.set(Math.cos(ph) * hit.r, L.y, Math.sin(ph) * hit.r);
           holder.userData.idx = i; holder.userData.rad = j; pg.add(holder); meshes.push(holder);
           if (gd.thrust) engines.push({ inst: gp, path: i + '.' + j, obj: holder, d: gd, nozzle: rm.userData.nozzle, radial: true });
@@ -500,13 +508,27 @@ const GFX = { ready: false };
       y += ph;
     }
     inner.position.y = gm.comT;
-    root.userData = { inner, gm, meshes, engines, chutes, key: opts.key };
+    root.userData = { inner, gm, meshes, engines, chutes, deps, key: opts.key };
     if (!opts.noFx) for (const e of engines) { const f = makeFlame(e.d, e.nozzle); f.visible = false; e.obj.add(f); if (e.radial) f.position.x = e.nozzle.x || 0; e.flame = f; }
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     for (const e of engines) if (e.flame) e.flame.traverse(o => { o.castShadow = false; o.receiveShadow = false; }); // le panache ne fait pas d'ombre
     return root;
   }
   GFX.buildVessel = buildVessel;
+  /* Pièces mobiles : jambes qui se replient contre la coque, panneaux en accordéon, antennes paraboliques qui se plient. */
+  const RIG = { leg: ['leg', 0.08, 0.2], solar: ['panel', 0.28, 0], solarL: ['panel', 0.28, 0], solarRoll: ['panel', 0.2, 0], solarConc: ['panel', 0.3, 0], dish: ['dish', 0.25, 0], dishL: ['dish', 0.25, 0] };
+  function rigDeploy(rm, gd) {
+    const R = RIG[gd.shape]; if (!R || rm.children.length < 2) return null;
+    const piv = new T.Group(); piv.position.set(R[1], R[2], 0); const keep = R[0] === 'leg' ? rm.children[rm.children.length - 1] : rm.children[0];
+    for (const c of rm.children.slice()) { if (c === keep) continue; rm.remove(c); c.position.x -= R[1]; c.position.y -= R[2]; piv.add(c); }
+    rm.add(piv); return { piv, kind: R[0], cur: null };
+  }
+  function applyRig(d) { const c = d.cur;
+    if (d.kind === 'leg') d.piv.rotation.z = (1 - c) * 2.75;
+    else if (d.kind === 'panel') d.piv.scale.set(0.04 + 0.96 * c, 1, 0.6 + 0.4 * c);
+    else { const k = 0.3 + 0.7 * c; d.piv.scale.set(k, k, k); d.piv.rotation.z = (1 - c) * 1.35; } }
+  GFX.animDeploy = function (o, v, dt) { const ds = o.userData.deps; if (!ds || !ds.length) return; const tD = depOn(v) ? 1 : 0, tG = gearOn(v) ? 1 : 0;
+    for (const d of ds) { const tg = d.kind === 'leg' ? tG : tD; if (d.cur == null) d.cur = tg; else if (Math.abs(d.cur - tg) > 1e-3) d.cur += clamp(tg - d.cur, -dt * 0.6, dt * 0.6); else continue; applyRig(d); } };
   /* Dimensions de la coiffe : moteurs (et petites pièces) juste au-dessus du découpleur. */
   function interstage(parts, i) {
     if (i <= 0) return null; let j = i - 1, H = 0, eng = false; const dw = PARTS[parts[i].id].w;
@@ -655,12 +677,30 @@ const GFX = { ready: false };
     let clouds = null, atmo = null;
     if (b.id === 'terra') { clouds = new T.Mesh(new T.SphereGeometry(1, 128, 64), new T.MeshStandardMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, roughness: 1 })); clouds.rotation.x = Math.PI / 2; clouds.scale.setScalar(b.R + 4500); g.add(clouds); }
     if (b.atmo || b.type === 'gas') { atmo = new T.Mesh(new T.SphereGeometry(1, 64, 32), atmoMat(b.id === 'terra' ? [90, 160, 255] : b.col)); atmo.scale.setScalar(b.R + b.atmo * 1.25); g.add(atmo); }
-    if (b.type === 'star') { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(255,236,190,1)', 'rgba(255,170,60,0)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); sp.scale.setScalar(b.R * 9); g.add(sp); }
+    if (b.rings) g.add(makeRings(b));
+    if (b.lava) { m.emissive = new T.Color(0xff5a1e); m.emissiveMap = lavaGlowTexture(b); m.emissiveIntensity = 1.4; }
+    if (b.type === 'star') { const blue = b.col[2] > b.col[0]; const sp = new T.Sprite(new T.SpriteMaterial({ map: blue ? glowTexture('rgba(220,235,255,1)', 'rgba(90,140,255,0)') : glowTexture('rgba(255,236,190,1)', 'rgba(255,170,60,0)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); sp.scale.setScalar(b.R * 9); g.add(sp); }
     s.material.fog = false; if (clouds) clouds.material.fog = false;
     if (QL() > 0 && b.type !== 'star') planetHaze(s, b);
     g.userData = { sphere: s, clouds, atmo, b }; return g;
   }
 
+  /* Anneaux de glace (Orphée, Titanide) : bandes concentriques semi-transparentes, légèrement inclinées. */
+  function makeRings(b) {
+    const [i0, i1] = b.rings, N = 512, cv = document.createElement('canvas'); cv.width = N; cv.height = 4; const x = cv.getContext('2d');
+    let sd = (b.seed || 1) * 9.13; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let k = 0; k < N; k++) { const u = k / N, gap = Math.abs(u - 0.62) < 0.025 || Math.abs(u - 0.83) < 0.01 ? 0.08 : 1, a = gap * (0.35 + 0.55 * rnd()) * Math.min(1, u * 8, (1 - u) * 6);
+      const c = b.col, l = 0.8 + 0.4 * rnd(); x.fillStyle = `rgba(${Math.min(255, c[0] * l + 30) | 0},${Math.min(255, c[1] * l + 30) | 0},${Math.min(255, c[2] * l + 40) | 0},${a.toFixed(3)})`; x.fillRect(k, 0, 1, 4); }
+    const tex = new T.CanvasTexture(cv); const geo = new T.RingGeometry(b.R * i0, b.R * i1, 160, 1), pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let k = 0; k < pos.count; k++) { const r = Math.hypot(pos.getX(k), pos.getY(k)); uv.setXY(k, (r / b.R - i0) / (i1 - i0), 0.5); }
+    const ring = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex, transparent: true, side: T.DoubleSide, depthWrite: false, roughness: 1, metalness: 0 }));
+    ring.rotation.x = 0.32; ring.material.fog = false; ring.renderOrder = 2; return ring;
+  }
+  function lavaGlowTexture(b) { const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    let sd = (b.seed || 1) * 7.7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    x.lineCap = 'round'; for (let i = 0; i < 70; i++) { let px = rnd() * W, py = H * 0.1 + rnd() * H * 0.8; x.strokeStyle = `rgba(255,${120 + rnd() * 100 | 0},40,${0.5 + rnd() * 0.5})`; x.lineWidth = 1 + rnd() * 3; x.beginPath(); x.moveTo(px, py);
+      for (let k = 0; k < 8; k++) { px += (rnd() - 0.5) * 40; py += (rnd() - 0.5) * 20; x.lineTo(px, py); } x.stroke(); }
+    return new T.CanvasTexture(cv); }
   /* Brume atmosphérique sur le disque de la planète (limbe bleuté côté jour) et reflets des océans. */
   const _hzA = new T.Vector3(), _hzB = new T.Vector3();
   function planetHaze(s, b) {
@@ -834,7 +874,7 @@ const GFX = { ready: false };
     const plume = new T.PointLight(0xffa860, 0, 120, 2); sc.add(plume);
     const sky = skyDome(), stars = starField(2500, 450); const bg = new T.Scene(); bg.background = new T.Color(0x000000); bg.add(stars); bg.add(sky); sc.background = null;
     const bodies = {}; for (const id of BODY_ORDER) { const g = makeBody(BODIES[id]); g.visible = false; sc.add(g); bodies[id] = g; }
-    for (const id in bodies) bodies[id].userData.sphere.userData.sunG = bodies.helios;
+    for (const id in bodies) bodies[id].userData.sphere.userData.sunG = bodies[BODIES[id].sys];
     const patch = makePatch(); sc.add(patch); patch.add(makeRocks());
     const pad = buildPad(); sc.add(pad);
     const smoke = particleSystem(1400, false), fire = particleSystem(900, true); sc.add(smoke); sc.add(fire);
@@ -1092,8 +1132,8 @@ const GFX = { ready: false };
     const r = Math.hypot(act.x, act.y), ux = act.x / r, uy = act.y / r, alt = r - b.R, agl = act.kind === 'flag' ? 0 : aglOf(act);
     // corps célestes
     const sunDir = new T.Vector3(-shipAbs.x, -shipAbs.y, 0).normalize();
-    for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id], p = bodyAbs(bb, t); const dx = p.x - shipAbs.x, dy = p.y - shipAbs.y, d = Math.hypot(dx, dy);
-      const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === 'helios'; if (!g.visible) continue; g.position.set(dx, dy, 0);
+    const SY = b.sys; for (const id of BODY_ORDER) { const g = F.bodies[id], bb = BODIES[id]; if (bb.sys !== SY) { g.visible = false; continue; } const p = bodyAbs(bb, t); const dx = p.x - shipAbs.x, dy = p.y - shipAbs.y, d = Math.hypot(dx, dy);
+      const ang = bb.R / Math.max(d, 1); g.visible = ang > 2e-4 || id === SY; if (!g.visible) continue; g.position.set(dx, dy, 0);
       if (g.userData.atmo) { g.userData.atmo.visible = d > bb.R + bb.atmo * 0.9; g.userData.atmo.material.uniforms.uSun.value.copy(new T.Vector3(-p.x, -p.y, 0).normalize()); }
       if (g.userData.clouds) g.userData.clouds.rotation.z = F.t * 0.0004; }
     F.sun.position.copy(sunDir).multiplyScalar(200); F.sun.target.position.set(0, 0, 0);
@@ -1126,7 +1166,7 @@ const GFX = { ready: false };
     for (const v of U().vessels) {
       if (v.dead || v.body !== act.body) continue; const s = stateAt(v, t), dx = s[0] - act.x, dy = s[1] - act.y; if (Math.hypot(dx, dy) > 30000) continue;
       const e = getVMesh(v), o = e.obj; seen.add(v.id); o.visible = true; o.position.set(dx, dy, 0); o.rotation.set(0, 0, v.a - Math.PI / 2);
-      if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && (!vb.atmo || altOf(v) > vb.atmo); o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
+      if (v.kind === 'ship') { const gm = geom(v.parts); o.userData.inner.position.y = gm.comT; const on = RT.engOn[v.id] || []; const vb = BODIES[v.body], sOpen = !v.landed && depOn(v) && (!vb.atmo || altOf(v) > vb.atmo); GFX.animDeploy(o, v, dt); o.traverse(q => { if (q.userData.spin) q.userData.spin.rotation.y = F.t * 0.25; if (q.userData.sailSheet) q.visible = sOpen; }); bayAnim(o);
         for (const en of o.userData.engines) { const isOn = on.includes(en.inst) && (!act.dead || v !== act); en.flame.visible = isOn && (RT.warp <= PHYS_MAX || RT.elecFast) && !en.d.sail; if (isOn) { const tf = PARTS[en.inst.id].r.SF ? 1 : v.throttle; updateFlame(en.flame, tf, v === act ? RT.pf : 1, F.t); totalThr += tf; } }
         if (v === act && act.dead) o.visible = false;
       } else if (v.kind === 'eva') { const u = o.userData; animHuman(u, v, F.dt || 0.016); u.jet.visible = !!v.jet; if (v.jet) updateFlameLike(u.jet, F.t); const dp = v.eva && v.eva.dep || 0; u.chute.visible = dp > 0.02; if (dp > 0.02) { const s = 0.6 + dp * 2.4; u.chute.scale.set(s, 1 + dp * 1.6, s); u.chute.position.y = 1.9 + dp * 2.3; } }
@@ -1189,6 +1229,9 @@ const GFX = { ready: false };
     if (RT.warp > PHYS_MAX) return; const k = Math.min(dt, 0.05);
     for (const ev of RT.ev.splice(0)) {
       if (ev.body !== act.body) continue;
+      if (ev.type === 'jump') { for (let i = 0; i < 260; i++) { const a = Math.random() * TAU, z = Math.random() * 2 - 1, sp = 20 + Math.random() * 90;
+          emit(F.fire, { x: ev.x, y: ev.y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: z * sp, life: 0.6 + Math.random() * 1.4, max: 2, s: 3 + Math.random() * 5, r: 0.55, g: 0.8, b: 1, a: 1, drag: 0.8, fade: true, grow: 1.5 }); }
+        RT.jumpFx = { t: 0 }; try { Snd.burst(1, 1.2, 180); } catch (e) { } continue; }
       if (ev.type === 'boom') { const n = ev.small ? 40 : 140, s = ev.small ? 0.6 : 1.4;
         for (let i = 0; i < n; i++) { const a = Math.random() * TAU, z = Math.random() * 2 - 1, sp = Math.random() * 30 * s;
           emit(F.fire, { x: ev.x, y: ev.y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: z * sp, life: 0.8 + Math.random() * 1.2, max: 2, s: 4 + Math.random() * 6 * s, r: 1, g: 0.55 + Math.random() * 0.3, b: 0.2, a: 1, drag: 1.5, fade: true, grow: 1 });
@@ -1217,7 +1260,7 @@ const GFX = { ready: false };
     for (const id of BODY_ORDER) { const b = BODIES[id], g = makeBody(b); g.scale.setScalar(KM); sc.add(g); bodies[id] = g;
       if (b.parent) { const pts = []; for (let i = 0; i <= 256; i++) { const a = i / 256 * TAU; pts.push(new T.Vector3(Math.cos(a) * b.orbitR * KM, Math.sin(a) * b.orbitR * KM, 0)); }
         const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: new T.Color(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255), transparent: true, opacity: 0.35 })); sc.add(l); orbits[id] = l; } }
-    for (const id in bodies) bodies[id].userData.sphere.userData.sunG = bodies.helios;
+    for (const id in bodies) bodies[id].userData.sphere.userData.sunG = bodies[BODIES[id].sys];
     const node = new T.Mesh(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: 0x5aa9ff })); sc.add(node); node.visible = false;
     MP = { sc, bg, cam, sun, stars, bodies, orbits, lines: [], comm: null, node, el: 1.25, az: -Math.PI / 2, dist: 0, focus: { kind: 'body', id: 'terra' } };
     GFX.MP = MP;
@@ -1251,13 +1294,14 @@ const GFX = { ready: false };
     MP.net = new T.LineSegments(geo, new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthTest: false })); MP.net.frustumCulled = false; MP.net.renderOrder = 5; MP.sc.add(MP.net); };
   GFX.renderMap = function (nodeAbs) {
     const t = U().t, fp = GFX.mapFocusPos();
-    for (const id of BODY_ORDER) { const b = BODIES[id], p = bodyAbs(b, t), g = MP.bodies[id]; g.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0);
+    const MSY = activeV() ? vSys(activeV()) : 'helios';
+    for (const id of BODY_ORDER) { const b = BODIES[id], g = MP.bodies[id], here = b.sys === MSY; g.visible = here; if (MP.orbits[id]) MP.orbits[id].visible = here; if (!here) continue; const p = bodyAbs(b, t); g.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0);
       if (g.userData.atmo) g.userData.atmo.material.uniforms.uSun.value.set(-p.x, -p.y, 0).normalize();
       if (b.parent) { const pp = bodyAbs(BODIES[b.parent], t); MP.orbits[id].position.set((pp.x - fp.x) * KM, (pp.y - fp.y) * KM, 0); } }
     if (MP.pathData && (MP.dist * 0.0022 > MP.pathR * 1.4 || MP.dist * 0.0022 < MP.pathR / 1.4)) rebuildPaths();
     for (const l of MP.lines) { const a = l.userData.anchor, p = a.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[a.body], a.t != null ? a.t : t); l.position.set((p.x - fp.x) * KM, (p.y - fp.y) * KM, 0); }
     if (MP.comm) MP.comm.position.set(-fp.x * KM, -fp.y * KM, 0); if (MP.net) MP.net.position.set(-fp.x * KM, -fp.y * KM, 0);
-    const hs = bodyAbs(BODIES.helios, t); MP.sun.position.set((hs.x - fp.x) * KM, (hs.y - fp.y) * KM, 0);
+    MP.sun.position.set(-fp.x * KM, -fp.y * KM, 0);
     if (nodeAbs) { MP.node.visible = true; MP.node.position.set((nodeAbs.x - fp.x) * KM, (nodeAbs.y - fp.y) * KM, 0); MP.node.scale.setScalar(MP.dist * 0.007); } else MP.node.visible = false;
     const d = MP.dist; MP.cam.position.set(Math.cos(MP.el) * Math.cos(MP.az) * d, Math.cos(MP.el) * Math.sin(MP.az) * d, Math.sin(MP.el) * d); MP.cam.up.set(0, 0, 1); MP.cam.lookAt(0, 0, 0);
     MP.cam.near = d * 0.001; MP.cam.far = d * 1e5 + 1e10; MP.cam.updateProjectionMatrix(); MP.stars.position.copy(MP.cam.position);
@@ -1422,7 +1466,7 @@ const GFX = { ready: false };
   /* Soleil à l'écran (reflets d'objectif) et zone de chaleur derrière les tuyères (distorsion). */
   const _pp = new T.Vector3(), _pq = new T.Vector3();
   function ppFlightInfo() {
-    PP.sun = null; PP.hz = null; if (!F) return; const hs = F.bodies.helios; if (hs && hs.visible) { _pp.copy(hs.position).project(F.cam); if (_pp.z < 1 && Math.abs(_pp.x) < 1.15 && Math.abs(_pp.y) < 1.15) PP.sun = new T.Vector3((_pp.x + 1) / 2, (_pp.y + 1) / 2, 1); }
+    PP.sun = null; PP.hz = null; if (!F) return; const av = activeV(), hs = F.bodies[av ? vSys(av) : 'helios']; if (hs && hs.visible) { _pp.copy(hs.position).project(F.cam); if (_pp.z < 1 && Math.abs(_pp.x) < 1.15 && Math.abs(_pp.y) < 1.15) PP.sun = new T.Vector3((_pp.x + 1) / 2, (_pp.y + 1) / 2, 1); }
     const act = activeV(); if (act && act.kind === 'ship' && F.plume.intensity > 0 && F.sc.fog && F.sc.fog.density > 0) { const gm = geom(act.parts), dx = -Math.cos(act.a), dy = -Math.sin(act.a);
       _pp.copy(F.plume.position).project(F.cam); _pq.set(F.plume.position.x + dx * gm.wmax * 7, F.plume.position.y + dy * gm.wmax * 7, 0).project(F.cam);
       if (_pp.z < 1 && _pq.z < 1) PP.hz = [(_pp.x + 1) / 2, (_pp.y + 1) / 2, (_pq.x - _pp.x) / 2, (_pq.y - _pp.y) / 2, 1]; }

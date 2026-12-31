@@ -180,6 +180,7 @@ function panelOptions() {
    <div class="row"><div class="grow"><b>Mode de jeu</b><div class="muted" style="font-size:12px">Carrière : fonds, science et technologies. Science : pas d'argent. Bac à sable : tout est débloqué.</div></div>${seg('oMode', [['career', 'Carrière'], ['science', 'Science'], ['sandbox', 'Bac à sable']], G.mode)}</div>
    <div class="row"><div class="grow"><b>Liaison radio obligatoire</b><div class="muted" style="font-size:12px">Les sondes sans liaison avec Terra ne répondent plus aux commandes.</div></div>${seg('oComm', [['1', 'Oui'], ['0', 'Non']], G.commReq ? '1' : '0')}</div>
    <div class="row"><div class="grow"><b>Qualité graphique</b><div class="muted" style="font-size:12px">Économie : sans effets ni ombres (batterie). Élevé : halo lumineux, ciel dynamique, eau, forêts. Ultra : plus de détails, anticrénelage fin, reflets d'objectif renforcés (iPhone récent). Recharge le jeu.</div></div>${seg('oQ', [['low', 'Économie'], ['high', 'Élevé'], ['ultra', 'Ultra']], G.quality)}</div>
+   <div class="row"><div class="grow"><b>Déploiement automatique</b><div class="muted" style="font-size:12px">Déplie antennes, panneaux et voiles en sortant de l'atmosphère. Pense à les replier (📡) avant de rentrer : ils seraient arrachés.</div></div>${seg('oDep', [['on', 'Oui'], ['off', 'Non']], UIP.autoDep === false ? 'off' : 'on')}</div>
    <div class="row"><div class="grow"><b>Images par seconde</b><div class="muted" style="font-size:12px">Auto : 60 en vol et au hangar, 30 dans les menus, la carte et en accélération du temps. Batterie : 30 partout, l'iPhone chauffe et se vide moins vite.</div></div>${seg('oFps', [['auto', 'Auto'], ['30', 'Batterie'], ['60', 'Toujours 60']], UIP.fps || 'auto')}</div>
    <div class="row"><div class="grow"><b>Son</b></div>${seg('oSnd', [['1', 'Activé'], ['0', 'Coupé']], G.sound ? '1' : '0')}</div>
    <div class="row"><div class="grow"><b>Marge du haut</b><div class="muted" style="font-size:12px">Descend l'interface sous la zone floue du haut (barre d'état d'iOS 26 ou barre de l'app Claude). Auto : activée dans l'app installée et dans l'app Claude${EMBED || STANDALONE ? ' (c\'est le cas ici)' : ''}.</div></div>${seg('oTop', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']], UIP.topPad || 'auto')}</div>
@@ -195,7 +196,7 @@ function panelOptions() {
   $('#oSave').value = JSON.stringify(G);
   const wire = (id, fn) => $$('#' + id + ' button').forEach(b => b.onclick = () => { fn(b.dataset.v); panelOptions(); });
   wire('oMode', v => { G.mode = v; save(); }); wire('oComm', v => { G.commReq = v === '1'; save(); }); wire('oSnd', v => { G.sound = v === '1'; save(); if (G.sound) Snd.unlock(); else Snd.engine(0); });
-  wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oFps', v => { UIP.fps = v; uipSave(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
+  wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oFps', v => { UIP.fps = v; uipSave(); }); wire('oDep', v => { UIP.autoDep = v === 'on'; uipSave(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
   $('#oCopy').onclick = () => { const t = $('#oSave'); t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Sauvegarde copiée.'), () => toast('Sélectionne le texte et copie-le.')); } catch (e) { toast('Sélectionne le texte et copie-le.'); } };
   $('#oImport').onclick = () => { try { const o = JSON.parse($('#oSave').value); if (o.v !== 2) throw 0; G = Object.assign(defaultState(), migrateTerrain(o)); save(); toast('Partie importée.'); show('center'); } catch (e) { toast('Ce texte n\'est pas une sauvegarde valide.'); } };
   $('#oFile').onclick = () => exportFile(); $('#oOpen').onclick = () => importFile();
@@ -493,7 +494,7 @@ function enterFlight(fresh) {
   const v = activeV(); if (fresh && v && roverSpeed(v)) toast('🚙 ' + esc(v.name) + ' est prêt. Maintiens <b>⟲</b> ou <b>⟳</b> pour rouler, puis 🔬 pour étudier chaque région.', true, 5200); else if (fresh && v) toast('🚀 ' + esc(v.name) + ' sur la rampe. <b>ÉTAGE</b> pour piloter toi-même, ou <b>🧭</b> pour choisir une destination en pilote automatique.', true, 5200);
 }
 function onWarpChange() { updateWarpHud(); }
-function updateWarpHud() { const t = WARPS[RT.warp].toLocaleString('fr-CA') + '×'; $('#hudWarp').textContent = t; $('#trkWarp').textContent = t; }
+function updateWarpHud() { const t = WARPS[RT.warp].toLocaleString('fr-CA') + '×'; $('#hudWarp').textContent = t; $('#trkWarp').textContent = t; for (const id of ['#bWarp1', '#tWarp1']) $(id).classList.toggle('hidden', !RT.warp); }
 function applyModeUI() {
   const v = activeV(), eva = v && v.kind === 'eva', flag = v && v.kind === 'flag', map = RT.map;
   $$('.ctl-ship').forEach(e => e.classList.toggle('hidden', eva || flag || map));
@@ -564,6 +565,7 @@ function updateHud() {
   $$('#sasRow button').forEach(bt => { const m = bt.dataset.sas; bt.classList.toggle('on', v.sas === m && m !== 'off'); bt.classList.toggle('lock', !sasAllowed(v, m)); }); $('#sasRow').classList.toggle('hasT', !!navTgt(v));
   $('#bEva').classList.toggle('hidden', !(v.kind === 'ship' && v.crew.length));
   $('#bAp').classList.toggle('on', !!v.ap); $('#bAp').classList.toggle('hidden', v.kind !== 'ship');
+  hudSync();
   if (v.kind === 'eva') renderEvaActs(v);
 }
 function renderEvaActs(v) {
@@ -668,6 +670,19 @@ $$('#sasRow button').forEach(b => b.onclick = () => { const v = activeV(); if (!
   v.sas = (v.sas === m && m !== 'off') ? 'off' : m; v.sasT = v.a; updateHud(); });
 $('#bWarpUp').onclick = () => setWarp(RT.warp + 1); $('#bWarpDn').onclick = () => { RT.warpTo = null; setWarp(RT.warp - 1); };
 $('#tWarpUp').onclick = () => setWarp(RT.warp + 1); $('#tWarpDn').onclick = () => setWarp(RT.warp - 1);
+// ▶ : retour immédiat au temps réel (annule aussi l'avance vers un nœud)
+$('#bWarp1').onclick = $('#tWarp1').onclick = () => { RT.warpTo = null; setWarp(0, true); updateWarpHud(); toast('▶ Temps réel'); };
+$('#bGear').onclick = () => { const v = activeV(); if (v && v.kind === 'ship') { setGear(v, !gearOn(v)); hudSync(); } };
+$('#bDep').onclick = () => { const v = activeV(); if (v && v.kind === 'ship') { setDeploy(v, !depOn(v)); hudSync(); } };
+$('#bJump').onclick = () => { const v = activeV(); if (!v) return; const c = canJump(v); if (!c.ok) { note('🌀 ' + c.why, true); return; }
+  const dest = jumpDest(v) === 'astree' ? 'la galaxie d\'Astrée' : 'le système d\'Hélios';
+  if (!RT.jumpArm || performance.now() - RT.jumpArm > 5000) { RT.jumpArm = performance.now(); toast('🌀 Moteur chargé (' + c.need.toLocaleString('fr-CA') + ' ⚡). Touche encore 🌀 pour sauter vers ' + dest + '.'); return; }
+  RT.jumpArm = 0; if (doJump(v)) { jumpFlash(); hudSync(); } };
+function jumpFlash() { let el = document.getElementById('jumpFlash'); if (!el) { el = document.createElement('div'); el.id = 'jumpFlash'; document.body.appendChild(el); }
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
+function hudSync() { const v = activeV(), sh = v && v.kind === 'ship' && !RT.map; $('#bGear').classList.toggle('hidden', !(sh && hasLegs(v))); $('#bDep').classList.toggle('hidden', !(sh && hasDep(v)));
+  $('#bJump').classList.toggle('hidden', !(sh && jumpNeed(v) > 0)); if (sh && jumpNeed(v)) $('#bJump').classList.toggle('on', canJump(v).ok);
+  if (sh) { $('#bGear').classList.toggle('on', gearOn(v)); $('#bDep').classList.toggle('on', depOn(v)); } }
 $('#bMap').onclick = () => toggleMap();
 function toggleMap(on) {
   const v = activeV(); if (!v) return; RT.map = on != null ? on : !RT.map;
@@ -679,8 +694,8 @@ $('#bCam').onclick = () => camPadShow(!RT.camPad);
 $('#bAp').onclick = () => { const v = activeV(); if (!v) return; if (v.ap) { apFail(v, 'arrêté à ta demande.'); updateHud(); return; } apSheet(v); };
 function apSheet(v) {
   const opts = [], t = U().t, here = v.body;
-  for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star') continue; opts.push({ g: 'Se placer en orbite', label: 'Orbite basse de ' + b.name + ' (' + fmtD(lowAlt(b)) + ')', goal: { type: 'orbit', body: id, label: 'orbite de ' + b.name } }); }
-  for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star' || b.type === 'gas') continue; opts.push({ g: 'Atterrir', label: id === 'terra' ? 'Retour et atterrissage sur Terra' : 'Se poser sur ' + b.name, goal: { type: 'land', body: id, label: 'posé sur ' + b.name } }); }
+  const SYS = vSys(v); for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star' || b.sys !== SYS) continue; opts.push({ g: 'Se placer en orbite', label: 'Orbite basse de ' + b.name + ' (' + fmtD(lowAlt(b)) + ')', goal: { type: 'orbit', body: id, label: 'orbite de ' + b.name } }); }
+  for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.type === 'star' || b.type === 'gas' || b.sys !== SYS) continue; opts.push({ g: 'Atterrir', label: id === 'terra' ? 'Retour et atterrissage sur Terra' : 'Se poser sur ' + b.name, goal: { type: 'land', body: id, label: 'posé sur ' + b.name } }); }
   for (const o of U().vessels) { if (o === v || o.dead || !o.landed || isAst(o)) continue; if (!(o.kind === 'ship' || o.kind === 'flag')) continue; const th = Math.atan2(o.y, o.x);
     opts.push({ g: 'Se poser près de', label: (o.kind === 'flag' ? '🚩 ' : '🏕 ') + o.name + ' · ' + BODIES[o.body].name, goal: { type: 'land', body: o.body, near: { body: o.body, th, name: o.name }, label: 'posé près de ' + o.name } }); }
   for (const o of U().vessels) { if (o === v || o.dead || o.landed || o.kind !== 'ship') continue; opts.push({ g: 'Rendez-vous', label: (isAst(o) ? '☄ ' : '🛰 ') + o.name + ' · ' + BODIES[o.body].name, goal: { type: 'rdv', body: o.body, vid: o.id, label: 'rendez-vous avec ' + o.name } }); }
@@ -869,10 +884,11 @@ function setLabels(list) {
 }
 function mapLabels(sel, onVessel) {
   const t = U().t, L = [], P = (x, y) => GFX.mapProject(x, y), [W, H] = appSize(), on = p => p.vis && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40;
-  for (const id of BODY_ORDER) { const b = BODIES[id], a = bodyAbs(b, t), p = P(a.x, a.y); if (!on(p)) continue;
+  const LSY = activeV() ? vSys(activeV()) : 'helios';
+  for (const id of BODY_ORDER) { const b = BODIES[id]; if (b.sys !== LSY) continue; const a = bodyAbs(b, t), p = P(a.x, a.y); if (!on(p)) continue;
     if (b.parent && b.type === 'moon') { const pa = bodyAbs(BODIES[b.parent], t), pp = P(pa.x, pa.y); if (Math.hypot(pp.x - p.x, pp.y - p.y) < 26) continue; }
     L.push({ key: 'b' + id, x: p.x, y: p.y + 14, text: b.name, cls: 'body' + (sel && sel.target === id ? ' tgt' : ''), tap: () => { GFX.mapFocusOn({ kind: 'body', id }, GFX.mapDefaultDist(id)); } }); }
-  for (const v of U().vessels) { if (v.dead) continue; const a = vAbs(v, t), p = P(a.x, a.y); if (!on(p)) continue; const me = sel && v.id === sel.id;
+  for (const v of U().vessels) { if (v.dead || vSys(v) !== LSY) continue; const a = vAbs(v, t), p = P(a.x, a.y); if (!on(p)) continue; const me = sel && v.id === sel.id;
     if (!me && v.kind === 'flag' && GFX.MP.dist > 3000) continue;
     L.push({ key: 'v' + v.id, x: p.x, y: p.y - 12, text: v.kind === 'flag' ? '🚩' : v.name, cls: 'ves' + (me ? ' me' : ''), tap: () => onVessel(v) }); }
   const pr = RT.pred; if (pr) pr.marks.forEach((m, i) => { const ab = m.an.body === 'helios' ? { x: 0, y: 0 } : bodyAbs(BODIES[m.an.body], m.an.t != null ? m.an.t : (m.fixedT != null ? m.fixedT : t)); const p = P(ab.x + m.x, ab.y + m.y); if (on(p)) L.push({ key: 'm' + i + m.cls, x: p.x, y: p.y + (({ node: -30, pe: 14, ap: -14, enc: -16, imp: 14, ca: 16 })[m.cls] || 0), text: m.text, cls: m.cls }); });
@@ -988,7 +1004,9 @@ function partSheet(refresh) {
     if (p.ast) st.push('<span class="tag wa">☄ Astéroïde agrippé</span>');
     if (d.cryo) { const zz = sleepers(v); st.push('<span class="tag' + (zz.length ? ' ok' : '') + '">😴 ' + (zz.length ? zz.length + ' en hibernation · ' + (v.sleepDays || 0).toFixed(1) + ' j' : 'caissons vides') + '</span>'); }
     if (d.r.LH && v._boil > 1e-6) st.push('<span class="tag wa">❄ évaporation −' + (v._boil * 1000).toFixed(1) + ' kg/j</span>');
-    if (d.sail) { const b = BODIES[v.body], open = !v.landed && (!b.atmo || altOf(v) > b.atmo), f = open ? (v._sailF != null ? v._sailF : sunFactor(v)) : 0; st.push('<span class="tag' + (open ? ' ok' : '') + '">⛵ ' + (open ? 'Voile déployée · ' + (d.thrust * Math.min(f, 25)).toFixed(2) + ' kN' + (v.sailDv ? ' · ' + v.sailDv.toFixed(0) + ' m/s gagnés' : '') : 'Repliée (se déploie dans le vide)') + '</span>'); }
+    if (d.sail) { const b = BODIES[v.body], open = !v.landed && depOn(v) && (!b.atmo || altOf(v) > b.atmo), f = open ? (v._sailF != null ? v._sailF : sunFactor(v)) : 0, cs = v._sailCos != null ? v._sailCos : 1, inc = Math.round(cs * cs * 100);
+      st.push('<span class="tag' + (open ? ' ok' : '') + '">⛵ ' + (open ? 'Voile déployée · ' + (d.thrust * Math.min(f, 25) * cs * cs).toFixed(2) + ' kN · face au soleil ' + inc + ' %' + (v.sailDv ? ' · ' + v.sailDv.toFixed(0) + ' m/s gagnés' : '') : !depOn(v) ? 'Repliée : touche 📡 pour la déployer (dans le vide)' : 'Repliée (se déploie dans le vide)') + '</span>');
+      if (open) st.push('<span class="tag">☀ La lumière pousse à l\'opposé du soleil. Incline la voile à ~35° pour accélérer sur ton orbite (spirale vers l\'extérieur) ou dans l\'autre sens pour descendre vers Hélios.</span>'); }
     if (d.ion && !d.sail) st.push('<span class="tag">⚡ ' + (d.ion * n) + ' ⚡/s à plein régime</span>');
     if (st.length) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${st.join('')}</div>`;
     // contenu
@@ -1031,7 +1049,7 @@ addEventListener('keydown', e => { if (screen !== 'flight' || modalOpen || e.tar
   if (k === ' ') { e.preventDefault(); doStage(v); } else if (k === 'a' || k === 'q' || e.key === 'ArrowLeft') { RT.rot = -s; RT.eva = [-s, 0]; } else if (k === 'd' || e.key === 'ArrowRight') { RT.rot = s; RT.eva = [s, 0]; }
   else if (e.key === 'ArrowUp') RT.eva = [0, 1]; else if (e.key === 'ArrowDown') RT.eva = [0, -1];
   else if (k === 'z' || k === 'w') v.throttle = 1; else if (k === 'x') v.throttle = 0; else if (k === 'shift') v.throttle = clamp(v.throttle + 0.1, 0, 1); else if (k === 'control') v.throttle = clamp(v.throttle - 0.1, 0, 1);
-  else if (k === 'm') toggleMap(); else if (k === '.') setWarp(RT.warp + 1); else if (k === ',') { RT.warpTo = null; setWarp(RT.warp - 1); }
+  else if (k === 'm') toggleMap(); else if (k === 'g') $('#bGear').onclick(); else if (k === 'p') $('#bDep').onclick(); else if (k === 'enter' || k === '/') $('#bWarp1').onclick(); else if (k === '.') setWarp(RT.warp + 1); else if (k === ',') { RT.warpTo = null; setWarp(RT.warp - 1); }
   else if (k === 't') { if (sasAllowed(v, 'stab')) { v.sas = v.sas === 'off' ? 'stab' : 'off'; v.sasT = v.a; } }
   else if ('ijkluo'.includes(k)) RT.cam = ({ j: [-1, 0, 0], l: [1, 0, 0], i: [0, 1, 0], k: [0, -1, 0], u: [0, 0, 1], o: [0, 0, -1] })[k]; });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if ('ijkluo'.includes(k) && k) RT.cam = [0, 0, 0]; if (['a', 'q', 'd', 'arrowleft', 'arrowright'].includes(k)) { RT.rot = 0; RT.eva = [0, 0]; } if (['arrowup', 'arrowdown'].includes(k)) RT.eva = [0, 0]; });

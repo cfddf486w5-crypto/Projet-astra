@@ -4,8 +4,8 @@
    science, survie, EVA, missions.
    ===================================================================== */
 const SAVE_KEY = 'astra_save_v2';
-const WARPS = [1, 2, 3, 4, 10, 50, 100, 1000, 10000, 100000, 1000000];
-const ELEC_WARP = 7, PHYS_MAX = 3, LOAD_DIST = 2500, DSN_POWER = 2e10;
+const WARPS = [1, 2, 3, 4, 10, 50, 100, 1000, 10000, 100000, 1000000, 10000000];
+const ELEC_WARP = 8, PHYS_MAX = 4, LOAD_DIST = 2500, DSN_POWER = 2e10;
 const STAR_T = [2, 8, 16, 32, 64];
 const stars = xp => STAR_T.filter(t => xp >= t).length;
 const ROLES = { pilote: 'Pilote', scientifique: 'Scientifique', ingenieur: 'Ingénieur·e' };
@@ -91,7 +91,7 @@ function vById(id) { return U().vessels.find(v => v.id === id) || null; }
 function activeV() { return vById(U().active); }
 function newVessel(o) { const v = Object.assign({ id: U().nextVid++, kind: 'ship', name: 'Vaisseau', body: 'terra', x: 0, y: 0, vx: 0, vy: 0, t0: U().t, a: PAD_TH, w: 0, parts: [],
   ignited: false, throttle: 0, sas: 'off', sasT: PAD_TH, landed: false, water: false, flew: false, crew: [], heat: 0, chute: 'stowed', chuteDep: 0,
-  flags: {}, visits: {}, data: [], node: null, launchT: U().t, cost: 0, signal: true, lsCrit: 0, dead: false }, o); U().vessels.push(v); return v; }
+  flags: {}, visits: {}, data: [], node: null, launchT: U().t, cost: 0, signal: true, lsCrit: 0, dead: false, dep: false, gear: true }, o); U().vessels.push(v); return v; }
 function crewOf(v) { return v.crew.map(id => G.crew.find(k => k.id === id)).filter(Boolean); }
 function seats(v) { let s = 0; forEachInst(v.parts, (p, d, i, r) => { if (!r && d.crew) s += d.crew; }); return s; }
 function probeLevel(v) { let l = 0; forEachInst(v.parts, (p, d) => { if (d.probe) l = Math.max(l, d.probe); }); return l; }
@@ -131,7 +131,7 @@ function situation(v) {
   if (b.atmo && alt < b.atmo) return alt < b.atmo * 0.25 ? 'basse' : 'haute';
   return alt < (b.spaceHigh || b.R * 0.4) ? 'proche' : 'loin';
 }
-function legTol(v) { let l = 7; forEachInst(v.parts, (p, d) => { if (d.legs) l = Math.max(l, d.legs === true ? 12 : d.legs); }); return l; }
+function legTol(v) { let l = 7; if (v.kind === 'ship' && !gearOn(v)) return l; forEachInst(v.parts, (p, d) => { if (d.legs) l = Math.max(l, d.legs === true ? 12 : d.legs); }); return l; }
 function hasLegs(v) { return legTol(v) > 7; }
 function wingArea(v) { let s = 0; forEachInst(v.parts, (p, d) => { if (d.wing) s += d.wing * p.n; }); return s; }
 function finPower(v) { let f = 0; forEachInst(v.parts, (p, d) => { if (d.fin) f += d.fin * p.n; }); return f; }
@@ -148,8 +148,9 @@ function burnEngines(v, dt, pf, thr01, out) {
     if (d.r.SF) { if (q.r.SF > 0) { const md = T / (d.ispV * G0), burn = Math.min(q.r.SF, md * dt); q.r.SF -= burn; thr += sg * T * isp / d.ispV * (burn / (md * dt)); out.push(q); } continue; }
     if (thr01 <= 0) continue;
     if (d.sail) { // voile solaire : poussée selon l'éclairement, sans ergol, seulement dans le vide
-      const b = BODIES[v.body]; if (v.landed || (b.atmo && altOf(v) < b.atmo)) continue; v._sailT = (v._sailT || 0) - dt; if (v._sailT <= 0) { v._sailF = sunFactor(v); v._sailT = 2; }
-      const f = v._sailF || 0; if (f <= 0) continue; const Ts = T * thr01 * Math.min(f, 25); thr += sg * Ts; if (!(v._mT > 0)) { v._mS = geom(v.parts).M; v._mT = 5; } v._mT -= dt; v.sailDv = (v.sailDv || 0) + Ts * dt / Math.max(0.05, v._mS); if (v.sailDv >= 100) completeMission('sail1'); out.push(q); continue; }
+      const b = BODIES[v.body]; if (v.landed || !depOn(v) || (b.atmo && altOf(v) < b.atmo)) continue; v._sailT = (v._sailT || 0) - dt; if (v._sailT <= 0) { v._sailF = sunFactor(v); const P = vAbs(v, U().t); v._sunA = Math.atan2(-P.y, -P.x); v._sailT = 2; }
+      // la lumière pousse perpendiculairement à la voile, toujours en s'éloignant du soleil : force ∝ cos² de l'angle d'incidence
+      const f = v._sailF || 0; if (f <= 0) continue; const cs = -Math.cos(v.a + (p.flip ? Math.PI : 0) - (v._sunA || 0)); v._sailCos = cs; const Ts = T * thr01 * Math.min(f, 25) * cs * cs; thr += sg * Math.sign(cs || 1) * Ts; if (!(v._mT > 0)) { v._mS = geom(v.parts).M; v._mT = 5; } v._mT -= dt; v.sailDv = (v.sailDv || 0) + Ts * dt / Math.max(0.05, v._mS); if (v.sailDv >= 100) completeMission('sail1'); out.push(q); continue; }
     const pr = engProp(d, pools); if (!(pools[pr] > 1e-9)) continue;
     if (d.ion) { const ecN = d.ion * q.n * thr01 * dt; if (resTotal(v, 'EC') < ecN) continue; resDraw(v, 'EC', ecN); }
     const md = T * thr01 / (d.ispV * G0); need[pr] = (need[pr] || 0) + md * dt; liq[pr] = (liq[pr] || 0) + sg * T * thr01 * isp / d.ispV; (li[pr] = li[pr] || []).push(q); } }
@@ -177,8 +178,8 @@ function elecBurn(v) {
 const RT = { warp: 0, rot: 0, eva: [0, 0], rcs: [0, 0], rcsOn: false, debris: [], fx: [], ev: [], engOn: {}, pf: 0, flux: 0, gforce: 1, thrNow: 0, commPath: null, commT: 0, catchT: 0, boom: null, notes: [] };
 function sunFactor(v) {
   const t = U().t, P = vAbs(v, t), d = Math.hypot(P.x, P.y);
-  for (const id in BODIES) { const c = BODIES[id]; if (c.type === 'star') continue; const C = bodyAbs(c, t); if (segBlocked(P.x, P.y, 0, 0, C.x, C.y, c.R)) return 0; }
-  return (BODIES.terra.orbitR / Math.max(d, 1e9)) ** 2;
+  const sy = vSys(v); for (const id in BODIES) { const c = BODIES[id]; if (c.type === 'star' || c.sys !== sy) continue; const C = bodyAbs(c, t); if (segBlocked(P.x, P.y, 0, 0, C.x, C.y, c.R)) return 0; }
+  return (BODIES.terra.orbitR / Math.max(d, 1e9)) ** 2 * (BODIES[sy].mu / BODIES.helios.mu);
 }
 function segBlocked(ax, ay, bx, by, cx, cy, R) {
   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; if (L2 <= 0) return false;
@@ -191,7 +192,7 @@ function systemsStep(v, dt, wheelUse) {
   if (v.kind !== 'ship') return;
   let prod = 0, use = 0; const crew = crewOf(v).length;
   let solar = 0, solarD = 0, rtg = 0, hasRec = 0, hasGh = 0, reactor = 0, heat = 0, cool = 4, coolMul = 1, ecSv = 0;
-  forEachInst(v.parts, (p, d) => { if (d.solar) { if (d.solarDeep) solarD += d.solar * p.n; else solar += d.solar * p.n; } if (d.rtg) rtg += d.rtg * p.n; if (d.reactor) reactor += d.reactor * p.n; if (d.heat) heat += d.heat * p.n; if (d.cool) cool += d.cool * p.n; if (d.coolMul) coolMul = Math.max(coolMul, d.coolMul); if (d.ecSave) ecSv += d.ecSave * p.n; if (d.ecUse) use += d.ecUse * p.n; if (d.recycler) hasRec = Math.max(hasRec, d.recycler); if (d.greenhouse) hasGh = Math.max(hasGh, d.greenhouse); });
+  forEachInst(v.parts, (p, d) => { if (d.solar && partActive(v, d)) { if (d.solarDeep) solarD += d.solar * p.n; else solar += d.solar * p.n; } if (d.rtg) rtg += d.rtg * p.n; if (d.reactor) reactor += d.reactor * p.n; if (d.heat) heat += d.heat * p.n; if (d.cool) cool += d.cool * p.n; if (d.coolMul) coolMul = Math.max(coolMul, d.coolMul); if (d.ecSave) ecSv += d.ecSave * p.n; if (d.ecUse) use += d.ecUse * p.n; if (d.recycler) hasRec = Math.max(hasRec, d.recycler); if (d.greenhouse) hasGh = Math.max(hasGh, d.greenhouse); });
   let fc = 0; forEachInst(v.parts, (p, d) => { if (d.fuelCell) fc += d.fuelCell * p.n; });
   if (v.landed && partFlag(v, 'drill')) heat += 12; if (v.labPts > 0) heat += 4; if (partFlag(v, 'isru') && v.landed) heat += 20;
   v._heat = heat; v._cool = cool * coolMul; v._heatEff = heat > 0 ? Math.min(1, v._cool / heat) : 1;
@@ -226,6 +227,38 @@ function surfaceProduction(v, dt, powered) {
   return use;
 }
 function partFlag(v, k) { let f = false; forEachInst(v.parts, (p, d) => { if (d[k]) f = true; }); return f; }
+/* ---------------- Pièces déployables (panneaux, antennes, voiles) et train d'atterrissage ---------------- */
+const DEP_SHAPES = { solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, sail: 1 };
+function isDep(d) { return !!DEP_SHAPES[d.shape]; }
+function isLeg(d) { return d.shape === 'leg'; }
+function depOn(v) { return v.dep !== false; }
+function gearOn(v) { return v.gear !== false; }
+// une pièce repliée ne produit rien, ne communique pas, ne pousse pas
+function partActive(v, d) { return !isDep(d) || v.kind !== 'ship' || depOn(v); }
+function hasDep(v) { let f = false; forEachInst(v.parts, (p, d) => { if (isDep(d)) f = true; }); return f; }
+function hasLegs(v) { let f = false; forEachInst(v.parts, (p, d) => { if (isLeg(d)) f = true; }); return f; }
+function setDeploy(v, on, silent) { if (!hasDep(v) || depOn(v) === on) return; v.dep = on; if (!silent && v.id === U().active) toast(on ? '📡 Antennes, panneaux et voiles déployés' : '📡 Antennes, panneaux et voiles repliés'); }
+function setGear(v, on, silent) { if (!hasLegs(v) || gearOn(v) === on) return; v.gear = on; if (!silent && v.id === U().active) toast(on ? '🦿 Train sorti' : '🦿 Train rentré'); }
+// Pression dynamique : les pièces fragiles déployées sont arrachées par le vent de l'atmosphère
+const Q_BREAK_DEP = 2500, Q_BREAK_LEG = 18000, Q_WARN = 900;
+function depAero(v, q, isActive) {
+  if (v.kind !== 'ship' || v.landed) return;
+  const depOut = depOn(v) && hasDep(v), legOut = gearOn(v) && hasLegs(v);
+  if (isActive && depOut && q > Q_WARN && !v._qWarn) { v._qWarn = 1; note('⚠ Pièces déployées dans l\'atmosphère : replie-les (📡) avant qu\'elles soient arrachées !', true); }
+  if (q < Q_WARN * 0.5) v._qWarn = 0;
+  const brk = []; if (depOut && q > Q_BREAK_DEP) brk.push(isDep); if (legOut && q > Q_BREAK_LEG) brk.push(isLeg); if (!brk.length) return;
+  const lost = []; for (const p of v.parts) { if (!p.rad) continue; p.rad = p.rad.filter(g => { const d = PARTS[g.id]; if (brk.some(f => f(d))) { lost.push(d.name + (g.n > 1 ? ' ×' + g.n : '')); return false; } return true; }); }
+  if (!lost.length) return;
+  RT.ev.push({ type: 'boom', body: v.body, x: v.x, y: v.y, big: false, small: true });
+  const msg = '💥 ' + v.name + ' : ' + lost.join(', ') + ' arraché' + (lost.length > 1 ? 's' : '') + ' par l\'atmosphère (' + (q / 1000).toFixed(1) + ' kPa).';
+  note(msg, true); logEvent(msg); if (isActive && typeof Snd !== 'undefined' && Snd.boom) try { Snd.boom(0.3); } catch (e) { }
+}
+// déploiement automatique en sortant de l'atmosphère (désactivable dans les options)
+function depAuto(v) {
+  if (v.kind !== 'ship' || v.dead) return; const b = BODIES[v.body], inA = v.landed || (b.atmo ? altOf(v) < b.atmo : false);
+  if (v._inA === true && !inA && (typeof UIP === 'undefined' || UIP.autoDep !== false) && !depOn(v) && hasDep(v)) setDeploy(v, true);
+  v._inA = inA;
+}
 /* Bases : les modules posés reliés par câble partagent leurs ressources. */
 function poolBases() {
   const L = U().vessels.filter(v => v.kind === 'ship' && v.landed && !v.dead && partFlag(v, 'link')), seen = new Set();
@@ -341,6 +374,7 @@ function note(msg, big) { RT.notes.push({ msg, big }); }
 function physStep(v, dt, isActive) {
   if (v.kind === 'flag' || v.dead) return;
   if (v.kind === 'eva') return evaStep(v, dt, isActive);
+  depAuto(v);
   const b = BODIES[v.body], gm = geom(v.parts), r = Math.hypot(v.x, v.y), ux = v.x / r, uy = v.y / r, alt = r - b.R, m = gm.M;
   let rho = 0; if (b.atmo && alt < b.atmo) rho = b.rho0 * Math.exp(-alt / b.H); const pf = b.atmo ? Math.min(1, rho / Math.max(b.rho0, 1)) : 0;
   const ctl = isActive && controllable(v), on = RT.engOn[v.id] || (RT.engOn[v.id] = []);
@@ -368,6 +402,7 @@ function physStep(v, dt, isActive) {
     const tg = v.landed ? 0 : v.chute === 'full' ? 1 : v.chute === 'semi' ? 0.12 : 0; v.chuteDep += (tg - v.chuteDep) * Math.min(1, dt * 0.8);
   } else v.chuteDep = 0;
   let flux = 0;
+  if (rho > 0) depAero(v, 0.5 * rho * sp * sp, isActive);
   if (rho > 0 && sp > 0.01) {
     const cda = 0.3 * gm.wmax * gm.wmax * gm.aero + nc * v.chuteDep * 650, ad = 0.5 * rho * sp * sp * cda / 1000 / m;
     ax -= ad * v.vx / sp; ay -= ad * v.vy / sp;
@@ -739,7 +774,7 @@ function advance(T) {
         if (!ok) { setWarp(0, true); rem = Math.min(rem, 1 / 60); continue; } }
       else { U().t = tEnd; rem = 0; }
     } else {
-      const h = Math.min(rem, RT.elecFast ? 0.5 : 0.02), L = RT.elecFast ? [act] : loadedSet(act);
+      const h = Math.min(rem, RT.elecFast ? Math.max(0.5, WARPS[RT.warp] / 60 / 220) : 0.02), L = RT.elecFast ? [act] : loadedSet(act);
       if (RT.elecFast) { act.w = 0; const tg = act.sas !== 'off' ? sasTarget(act) : null; if (tg !== null) act.a = tg; }
       for (const v of L) physStep(v, h, v === act);
       if (act && act.kind === 'ship' && (portEnds(act).length || act.parts.some(p => PARTS[p.id].hub))) tryDock(act);
@@ -779,17 +814,19 @@ function stepDebris(dt) {
 }
 
 /* ---------------- CommNet ---------------- */
-function antPower(v) { let p = 0, relay = false; forEachInst(v.parts, (q, d) => { if (d.ant && d.ant > p) p = d.ant; if (d.relay) relay = true; }); if (v.kind === 'eva') p = 2e3; return { p, relay }; }
+function antPower(v) { let p = 0, relay = false; forEachInst(v.parts, (q, d) => { if (!partActive(v, d)) return; if (d.ant && d.ant > p) p = d.ant; if (d.relay) relay = true; }); if (v.kind === 'eva') p = 2e3; return { p, relay }; }
 function linkQ(d, range) { const x = clamp(1 - d / range, 0, 1); return (3 - 2 * x) * x * x; }
-function commNodes(t, skipId) {
-  const T = bodyAbs(BODIES.terra, t), nodes = [{ id: 'dsn', P: dsnPower(), x: T.x, y: T.y, dsn: true }];
-  for (const o of U().vessels) { if (o.id === skipId || o.dead || o.kind !== 'ship') continue; const a = antPower(o); if (!a.relay || (o.kind === 'ship' && o.parts.length && !commPowered(o))) continue; const p = vAbs(o, t); nodes.push({ id: o.id, P: a.p, x: p.x, y: p.y, v: o }); }
+function commNodes(t, skipId, sys) {
+  sys = sys || 'helios'; const T = bodyAbs(BODIES.terra, t), nodes = sys === 'helios' ? [{ id: 'dsn', P: dsnPower(), x: T.x, y: T.y, dsn: true }] : [];
+  for (const o of U().vessels) { if (o.id === skipId || o.dead || o.kind !== 'ship' || vSys(o) !== sys) continue; const q = partFlag(o, 'qlink') && commPowered(o); const a = antPower(o); if (!q && (!a.relay || (o.kind === 'ship' && o.parts.length && !commPowered(o)))) continue; const p = vAbs(o, t);
+    // un moteur de saut porte un relais quantique : dans une autre galaxie, il joue le rôle du réseau de Terra
+    nodes.push({ id: o.id, P: Math.max(a.p, q ? 1e14 : 0), x: p.x, y: p.y, v: o, dsn: q && sys !== 'helios' }); }
   return nodes;
 }
 function commPowered(o) { return resTotal(o, 'EC') > 0.01 || partFlag(o, 'solar') || partFlag(o, 'rtg') || partFlag(o, 'reactor'); }
 function commLink(A, B, bodies) { const d = Math.hypot(A.x - B.x, A.y - B.y), rg = Math.sqrt(A.P * B.P); if (d > rg) return 0;
   for (const { b, p } of bodies) { if (b.id === 'terra' && (A.dsn || B.dsn)) continue; if (segBlocked(A.x, A.y, B.x, B.y, p.x, p.y, b.R)) return 0; } return Math.max(1e-4, linkQ(d, rg)); }
-function commBodies(t) { return BODY_ORDER.map(id => ({ b: BODIES[id], p: bodyAbs(BODIES[id], t) })); }
+function commBodies(t, sys) { sys = sys || 'helios'; return BODY_ORDER.filter(id => BODIES[id].sys === sys).map(id => ({ b: BODIES[id], p: bodyAbs(BODIES[id], t) })); }
 function commSolveAt(start, nodes, bodies) {
   const all = [start, ...nodes], best = new Map([[start.id, 0]]), prev = new Map(), done = new Set();
   while (true) { let A = null, bc = Infinity; for (const n of all) { const c = best.get(n.id); if (c != null && !done.has(n.id) && c < bc) { bc = c; A = n; } }
@@ -798,15 +835,17 @@ function commSolveAt(start, nodes, bodies) {
   return { ok: false, path: [], q: 0 };
 }
 function commSolve(v) {
-  if (!v) return null; const t = U().t, me = antPower(v); if (!me.p) return { ok: false, path: [], q: 0 };
-  const mp = vAbs(v, t); return commSolveAt({ id: v.id, P: me.p, x: mp.x, y: mp.y }, commNodes(t, v.id), commBodies(t));
+  if (!v) return null; const t = U().t, me = antPower(v), sy = vSys(v);
+  if (sy !== 'helios' && v.kind === 'ship' && partFlag(v, 'qlink') && commPowered(v)) return { ok: true, path: [], q: 1 };
+  if (!me.p) return { ok: false, path: [], q: 0 };
+  const mp = vAbs(v, t); return commSolveAt({ id: v.id, P: me.p, x: mp.x, y: mp.y }, commNodes(t, v.id, sy), commBodies(t, sy));
 }
 /* Réseau complet pour la station de suivi : maillage des relais + chemin de chaque vaisseau. */
 function netLinks() {
   const t = U().t, nodes = commNodes(t, null), bodies = commBodies(t), segs = [], seen = new Set();
   const add = (A, B, q) => { const k = A.id < B.id ? A.id + ':' + B.id : B.id + ':' + A.id; if (seen.has(k)) return; seen.add(k); segs.push({ ax: A.x, ay: A.y, bx: B.x, by: B.y, q }); };
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) { const q = commLink(nodes[i], nodes[j], bodies); if (q) add(nodes[i], nodes[j], q); }
-  for (const v of U().vessels) { if (v.dead || (v.kind !== 'ship' && v.kind !== 'eva') || isAst(v)) continue; const a = antPower(v); if (!a.p || a.relay) continue; const p = vAbs(v, t);
+  for (const v of U().vessels) { if (v.dead || (v.kind !== 'ship' && v.kind !== 'eva') || isAst(v) || vSys(v) !== 'helios') continue; const a = antPower(v); if (!a.p || a.relay) continue; const p = vAbs(v, t);
     const r = commSolveAt({ id: v.id, P: a.p, x: p.x, y: p.y }, nodes.filter(n => n.id !== v.id), bodies); if (r.ok) for (let i = 0; i < r.path.length - 1; i++) add(r.path[i], r.path[i + 1], commLink(r.path[i], r.path[i + 1], bodies)); }
   return segs;
 }
@@ -939,6 +978,8 @@ function checkMissions(v) {
   if (v.body === 'rubra' || v.body === 'keron') completeMission('rubra');
   if (v.body === 'jovis' || v.body === 'glacia' || v.body === 'thalassa') completeMission('jovis');
   if (v.body === 'cendre') completeMission('cendre'); if (v.body === 'eolys') completeMission('eolys');
+  if (v.body === 'orphee' || v.body === 'lyre') completeMission('orphee'); if (v.body === 'eden' || v.body === 'luciole') completeMission('eden');
+  if (v.landed && v.flew && v.body === 'delos') completeMission('delosLand'); if (v.landed && v.flew && v.body === 'lyre') completeMission('lyreLand'); if (v.landed && v.flew && v.body === 'eden') completeMission('edenLand');
   if (v.body === 'nevee') completeMission('nevee'); if (v.body === 'nyx' || v.body === 'erebe') completeMission('nyx');
   if (v.landed && v.flew && v.body === 'nevee') completeMission('neveeLand'); if (v.landed && v.flew && (v.body === 'nyx' || v.body === 'erebe')) completeMission('nyxLand');
   if (v.landed && v.flew && v.body === 'minara') completeMission('minara'); if (v.landed && v.flew && v.body === 'thalassa') completeMission('thalassa');
@@ -999,3 +1040,28 @@ function recoverVessel(v) {
   return { val, sci, crew, xp, sales };
 }
 function terminateVessel(v) { const c = crewOf(v); for (const k of c) k.status = 'dead'; addRep(-10 * c.length); if (c.length) logEvent(c.map(k => k.name).join(', ') + ' porté·e·s disparu·e·s (' + v.name + ')'); removeVessel(v); if (U().active === v.id) U().active = null; save(); }
+
+/* ---------------- Moteur de saut intergalactique (v23) ---------------- */
+function jumpNeed(v) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.jump) n = Math.max(n, d.jump); }); return n; }
+function canJump(v) {
+  if (!v || v.kind !== 'ship' || v.dead) return { ok: false, why: '' }; const need = jumpNeed(v); if (!need) return { ok: false, why: '' };
+  if (v.landed) return { ok: false, why: 'Impossible au sol : décolle d\'abord.' };
+  if (BODIES[v.body].type !== 'star') return { ok: false, why: 'Quitte la sphère d\'influence de ' + BODIES[v.body].name + ' : le saut ne fonctionne qu\'en orbite autour de l\'étoile.' };
+  if (!controllable(v)) return { ok: false, why: 'Aucun contrôle du vaisseau.' };
+  if ((v.jumpT || 0) > U().t) return { ok: false, why: 'Le moteur refroidit encore (' + fmtT(v.jumpT - U().t) + ').' };
+  const ec = resTotal(v, 'EC'); if (ec < need) return { ok: false, why: 'Charge insuffisante : ' + Math.floor(ec).toLocaleString('fr-CA') + ' / ' + need.toLocaleString('fr-CA') + ' ⚡.' };
+  return { ok: true, why: '', need };
+}
+function jumpDest(v) { return vSys(v) === 'helios' ? 'astree' : 'helios'; }
+function doJump(v) {
+  const c = canJump(v); if (!c.ok) { note('🌀 ' + c.why, true); return false; }
+  const to = jumpDest(v), t = U().t, S = BODIES[to], near = BODIES[to === 'astree' ? 'eden' : 'terra'];
+  resDraw(v, 'EC', c.need);
+  // arrivée sur une orbite circulaire juste derrière le monde d'accueil (Éden ou Terra), hors de sa sphère d'influence
+  const P = bodyAbs(near, t), th = Math.atan2(P.y, P.x) - 0.07, r = near.orbitR * 1.06, sp = Math.sqrt(S.mu / r);
+  Object.assign(v, { body: to, x: r * Math.cos(th), y: r * Math.sin(th), vx: -sp * Math.sin(th), vy: sp * Math.cos(th), t0: t, node: null, w: 0, jumpT: t + 2 * DAY });
+  if (v.ap) v.ap = null; RT.warp = 0; RT.warpTo = null; RT.pred = null; RT.debris.length = 0;
+  RT.ev.push({ type: 'jump', body: to, x: v.x, y: v.y }); visit(v, to, 'soi');
+  const msg = '🌀 ' + v.name + ' a sauté vers ' + (to === 'astree' ? 'la galaxie d\'Astrée' : 'le système d\'Hélios') + ' !'; note(msg, true); logEvent(msg);
+  completeMission(to === 'astree' ? 'jump1' : 'jumpHome'); if (typeof onWarpChange === 'function') onWarpChange(); return true;
+}

@@ -62,8 +62,28 @@ const BODIES = {
     sci: { sol: 18, proche: 14, loin: 12 }, xp: 7, biomes: ['Plaines de tholins', 'Montagnes de glace', 'Cœur gelé'], desc: 'Planète naine lointaine, rougie par les tholins, au milieu de la ceinture de Kuiper. Le monde le plus reculé du système.' },
   erebe: { id: 'erebe', name: 'Érèbe', type: 'moon', parent: 'nyx', orbitR: 3e6, phase0: 1.2, R: 70000, mu: 1.47e9, atmo: 0, hmax: 1000, col: [160, 156, 150], seed: 41, spaceHigh: 25000,
     sci: { sol: 18, proche: 14, loin: 12 }, xp: 7, biomes: ['Bassins gris', 'Crêtes', 'Pôles sombres'], desc: 'Grande lune grise de Nyx. Ses pôles restent dans une nuit éternelle.' },
+  /* ---- v23 : nouveaux astres du système d'Hélios ---- */
+  delos: { id: 'delos', name: 'Délos', type: 'moon', parent: 'rubra', orbitR: 9e6, phase0: 4.1, R: 15000, mu: 1.1e7, atmo: 0, hmax: 450, col: [128, 112, 98], seed: 43, spaceHigh: 8000,
+    sci: { sol: 9, proche: 7, loin: 5 }, xp: 3, biomes: ['Régolithe', 'Cratère Stickney', 'Arêtes'], desc: 'Minuscule lune captée par Rubra : un astéroïde de 15 km. On y saute presque en orbite à pied.' },
+  orphee: { id: 'orphee', name: 'Orphée', type: 'gas', parent: 'helios', orbitR: 112e9, phase0: 0.4, R: 5e6, mu: 1.2e14, atmo: 180000, rho0: 12, H: 28000, hmax: 0, col: [224, 196, 140], seed: 47, rings: [1.35, 2.3], spaceHigh: 3e6,
+    sci: { basse: 13, haute: 10, proche: 8, loin: 7 }, xp: 6, desc: 'Géante gazeuse dorée aux immenses anneaux de glace. On ne s\'y pose pas, mais ses anneaux valent le voyage.' },
+  lyre: { id: 'lyre', name: 'Lyre', type: 'moon', parent: 'orphee', orbitR: 1.8e7, phase0: 2.1, R: 450000, mu: 1.4 * 450000 ** 2, atmo: 80000, rho0: 1.5, H: 9000, hmax: 2200, col: [214, 150, 80], seed: 53, spaceHigh: 200000,
+    sci: { sol: 16, basse: 12, haute: 11, proche: 10, loin: 9 }, xp: 7, biomes: ['Dunes orangées', 'Lacs de méthane', 'Hauts plateaux'], desc: 'Lune d\'Orphée enveloppée d\'une brume orange épaisse. Parachutes très efficaces, gravité faible : un bon terrain pour une base.' },
+  /* ---- v23 : galaxie d'Astrée (atteinte seulement par le moteur de saut) ---- */
+  astree: { id: 'astree', name: 'Astrée', type: 'star', R: 3.2e8, mu: 2.0e18, parent: null, atmo: 0, hmax: 0, col: [190, 215, 255], sys: 'astree', galaxy: 'Galaxie d\'Astrée',
+    sci: { proche: 30, loin: 25 }, xp: 10, desc: 'Étoile bleutée au cœur d\'une autre galaxie. Seul un moteur de saut peut y mener.' },
+  braise: { id: 'braise', name: 'Braise', type: 'planet', parent: 'astree', orbitR: 6e9, phase0: 1.1, R: 300000, mu: 4 * 300000 ** 2, atmo: 0, hmax: 5000, col: [210, 84, 40], seed: 59, spaceHigh: 90000, lava: true,
+    sci: { sol: 40, proche: 30, loin: 25 }, xp: 10, biomes: ['Coulées de lave', 'Croûte noire', 'Volcans'], desc: 'Monde de lave tout près d\'Astrée. La croûte noire se fissure de rivières incandescentes.' },
+  eden: { id: 'eden', name: 'Éden', type: 'planet', parent: 'astree', orbitR: 16e9, phase0: 3.4, R: 700000, mu: 10.5 * 700000 ** 2, atmo: 75000, rho0: 1.1, H: 6000, hmax: 1800, col: [70, 170, 120], seed: 61, sea: true, spaceHigh: 260000,
+    sci: { sol: 45, eau: 45, basse: 35, haute: 32, proche: 30, loin: 28 }, xp: 12, biomes: ['Forêts turquoise', 'Océans', 'Savanes'], desc: 'Une seconde Terra, couverte d\'océans et de forêts turquoise. Le but ultime : y fonder une colonie.' },
+  luciole: { id: 'luciole', name: 'Luciole', type: 'moon', parent: 'eden', orbitR: 1.5e7, phase0: 0.6, R: 180000, mu: 5e10, atmo: 0, hmax: 2600, col: [232, 220, 168], seed: 67, spaceHigh: 50000,
+    sci: { sol: 38, proche: 30, loin: 26 }, xp: 11, biomes: ['Mers pâles', 'Cratères brillants', 'Hauts reliefs'], desc: 'Lune claire d\'Éden, si réfléchissante qu\'elle illumine ses nuits.' },
+  titanide: { id: 'titanide', name: 'Titanide', type: 'gas', parent: 'astree', orbitR: 55e9, phase0: 5.0, R: 7e6, mu: 3.5e14, atmo: 220000, rho0: 15, H: 32000, hmax: 0, col: [110, 145, 225], seed: 71, rings: [1.5, 2.0], spaceHigh: 4e6,
+    sci: { basse: 35, haute: 30, proche: 28, loin: 25 }, xp: 11, desc: 'Géante bleue de la galaxie d\'Astrée, cerclée d\'un fin anneau.' },
+  opaline: { id: 'opaline', name: 'Opaline', type: 'moon', parent: 'titanide', orbitR: 2.2e7, phase0: 2.8, R: 400000, mu: 1.5 * 400000 ** 2, atmo: 0, hmax: 2200, col: [232, 238, 255], seed: 73, spaceHigh: 120000,
+    sci: { sol: 42, proche: 32, loin: 28 }, xp: 12, biomes: ['Glace opaline', 'Failles bleues', 'Geysers'], desc: 'Lune de glace nacrée de Titanide, striée de failles bleues.' },
 };
-const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'nyx', 'erebe'];
+const BODY_ORDER = ['helios', 'cendre', 'vespera', 'terra', 'selene', 'minara', 'rubra', 'keron', 'delos', 'jovis', 'thalassa', 'glacia', 'nevee', 'eolys', 'orphee', 'lyre', 'nyx', 'erebe', 'astree', 'braise', 'eden', 'luciole', 'titanide', 'opaline'];
 for (const id in BODIES) { const b = BODIES[id]; b.children = []; b.rho0 = b.rho0 || 0; b.H = b.H || 1; }
 for (const id in BODIES) {
   const b = BODIES[id];
@@ -73,6 +93,10 @@ for (const id in BODIES) {
     b.soi = b.orbitR * Math.pow(b.mu / p.mu, 0.4);
   } else b.soi = Infinity;
 }
+// Systèmes stellaires : chaque étoile sans parent est la racine de son propre repère (les galaxies ne se voient pas entre elles).
+for (const id in BODIES) { let c = BODIES[id]; while (c.parent) c = BODIES[c.parent]; BODIES[id].sys = c.id; }
+function sysOf(id) { return (BODIES[id] || BODIES.helios).sys; }
+function vSys(v) { return sysOf(v.body); }
 const YEAR = BODIES.terra.period;
 
 /* Relief : somme de sinusoïdes entières (périodique), cratères. */
@@ -90,6 +114,12 @@ const TERR = {
   nevee: [[450, 3, .8], [260, 13, 2.2], [110, 43, .5], [40, 127, 1.3]], neveeBase: 450,
   nyx: [[800, 2, 2.4], [420, 9, .9], [160, 29, 1.6], [60, 89, .3]], nyxBase: 800,
   erebe: [[420, 2, .6], [220, 7, 1.8], [90, 23, 2.7]], erebeBase: 400,
+  delos: [[160, 2, .9], [90, 5, 2.1], [40, 13, .4]], delosBase: 120,
+  lyre: [[900, 3, .7], [420, 11, 1.9], [160, 37, .2], [60, 101, 2.4]], lyreBase: 300,
+  braise: [[1700, 2, 1.3], [800, 7, .5], [300, 23, 2.2], [110, 61, 1.1]], braiseBase: 1500,
+  eden: [[800, 3, .2], [380, 13, 1.6], [150, 41, 2.8], [50, 113, .9]], edenBase: 120,
+  luciole: [[1000, 2, 2.2], [460, 9, .8], [190, 27, 1.7], [70, 79, .1]], lucioleBase: 900,
+  opaline: [[700, 3, 1.4], [320, 11, .3], [130, 33, 2.5], [45, 97, 1.2]], opalineBase: 650,
 };
 /* Relief fin (v13) : collines, crêtes et petits cratères à l'échelle du vaisseau.
    Fonctions périodiques en θ (fréquences entières) pour rester continues autour de l'astre. */
@@ -300,7 +330,7 @@ const TECH = [
   { id: 'bases', name: 'Bases planétaires', col: 6, row: 2, cost: 420, req: ['docking', 'longHab'], parts: ['baseHab', 'baseLink', 'surfGreen'] },
   { id: 'isruTech', name: 'Ressources in situ', col: 7, row: 2, cost: 600, req: ['bases'], parts: ['drill', 'isru'] },
   { id: 'asteroids', name: 'Exploitation d\'astéroïdes', col: 7, row: 4, cost: 450, req: ['stations', 'isruTech'], parts: ['claw', 'oreTank', 'oreTankL'] },
-  { id: 'ionTech', name: 'Propulsion ionique', col: 5, row: 5, cost: 520, req: ['nuclearPower', 'fuelCells'], parts: ['eIon', 'solarXL'] },
+  { id: 'ionTech', name: 'Propulsion ionique', col: 5, row: 5, cost: 520, req: ['nuclearPower', 'fuelCells'], parts: ['eIon', 'solarXL', 'eSailS'] },
 ];
 const PART_TECH = {}; for (const t of TECH) for (const p of t.parts) PART_TECH[p] = t.id;
 

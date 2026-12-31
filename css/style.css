@@ -146,6 +146,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:
 .warpbox{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .warpbox button{border:none;background:transparent!important;padding:8px 9px;-webkit-backdrop-filter:none;backdrop-filter:none}
 .warpbox span{font-family:var(--f-mono);font-size:12px;min-width:62px;text-align:center}
+.warpbox button.w1{background:var(--accent)!important;color:var(--accent-ink);font-weight:700;border-radius:8px;font-size:16px;padding:6px 12px;margin:2px;animation:w1p 1.6s ease-in-out infinite}@keyframes w1p{50%{box-shadow:0 0 0 4px rgba(255,255,255,.18)}}@media(prefers-reduced-motion:reduce){.warpbox button.w1{animation:none}}
 #hudTele{left:var(--gl);right:var(--gr);top:calc(var(--sat) + 52px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;pointer-events:none;max-width:540px;margin:0 auto}
 .tl{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 8px;min-width:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .tl .k{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -380,3 +381,7 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 #tutRing::after{content:'';position:absolute;left:50%;width:0;height:0;border:11px solid transparent;transform:translateX(-50%)}
 #tutRing[data-dir="up"]::after{bottom:-26px;border-bottom-color:var(--cyan)}#tutRing[data-dir="down"]::after{top:-26px;border-top-color:var(--cyan)}
 @keyframes tutPulse{50%{box-shadow:0 0 0 9px rgba(87,199,255,.08),0 0 34px rgba(87,199,255,.8)}}
+#jumpFlash{position:fixed;inset:0;pointer-events:none;z-index:90;opacity:0;background:radial-gradient(circle at 50% 50%,#fff 0%,#bfe6ff 30%,rgba(60,120,255,.6) 60%,rgba(0,0,40,0) 100%)}
+#jumpFlash.go{animation:jf 2.2s ease-out}
+@keyframes jf{0%{opacity:0;transform:scale(.2)}12%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(3)}}
+@media(prefers-reduced-motion:reduce){#jumpFlash.go{animation:none}}

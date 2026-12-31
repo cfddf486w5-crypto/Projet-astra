@@ -82,7 +82,7 @@
   <div id="hudTop" class="hud">
     <button id="bMenu" aria-label="Menu">☰</button>
     <div id="hudClock"><div class="b" id="hudBody">Terra</div><div class="mono" id="hudTime">—</div></div>
-    <div class="warpbox"><button id="bWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="hudWarp">1×</span><button id="bWarpUp" aria-label="Accélérer le temps">▶▶</button></div>
+    <div class="warpbox"><button id="bWarp1" class="w1 hidden" aria-label="Vitesse normale">▶</button><button id="bWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="hudWarp">1×</span><button id="bWarpUp" aria-label="Accélérer le temps">▶▶</button></div>
     <button id="bMap" aria-label="Carte">🗺</button>
   </div>
   <div id="hudTele" class="hud">
@@ -101,7 +101,7 @@
     <button id="bAp" aria-label="Pilote automatique">🧭</button><button id="bZin" aria-label="Zoom avant">＋</button><button id="bZout" aria-label="Zoom arrière">－</button>
     <button id="bSci" aria-label="Science">🔬</button><button id="bSys" aria-label="Systèmes">⚡</button>
     <button id="bVes" aria-label="Changer de vaisseau">⇄</button><button id="bEva" aria-label="Sortie extravéhiculaire">🧑‍🚀</button>
-    <button id="bCam" aria-label="Recentrer la caméra">📷</button><button id="bRcs" class="hidden" aria-label="Propulseurs RCS">RCS</button>
+    <button id="bCam" aria-label="Recentrer la caméra">📷</button><button id="bGear" class="hidden" aria-label="Train d'atterrissage">🦿</button><button id="bDep" class="hidden" aria-label="Déployer antennes et panneaux">📡</button><button id="bJump" class="hidden" aria-label="Moteur de saut">🌀</button><button id="bRcs" class="hidden" aria-label="Propulseurs RCS">RCS</button>
   </div>
   <div id="throttle" class="hud ctl-ship" aria-label="Manette des gaz"><div id="thrFill"></div><div id="thrTxt">100%</div></div>
   <div id="thrBtns" class="hud ctl-ship"><button id="bThrMax">MAX</button><button id="bThrCut">0</button></div>
@@ -127,7 +127,7 @@
 <!-- ================= STATION DE SUIVI ================= -->
 <section id="scr-track" class="screen hidden">
   <div class="hud trk-top"><button id="tBack" aria-label="Retour">←</button><div class="trk-title"><div class="b">Station de suivi</div><div class="mono" id="trkTime">—</div></div>
-    <div class="warpbox"><button id="tWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="trkWarp">1×</span><button id="tWarpUp" aria-label="Accélérer le temps">▶▶</button></div><button id="tNet" aria-label="Réseau Netcom">📡</button><button id="tCam" aria-label="Caméra">🎥</button></div>
+    <div class="warpbox"><button id="tWarp1" class="w1 hidden" aria-label="Vitesse normale">▶</button><button id="tWarpDn" aria-label="Ralentir le temps">◀◀</button><span id="trkWarp">1×</span><button id="tWarpUp" aria-label="Accélérer le temps">▶▶</button></div><button id="tNet" aria-label="Réseau Netcom">📡</button><button id="tCam" aria-label="Caméra">🎥</button></div>
   <div id="trkList" class="hud"></div>
 </section>
 
@@ -148,6 +148,7 @@
 <script src="js/data4.js"></script>
 <script src="js/data5.js"></script>
 <script src="js/data6.js"></script>
+<script src="js/data7.js"></script>
 <script src="js/orbit.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/career.js"></script>

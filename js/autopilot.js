@@ -310,6 +310,10 @@ function midCourse(v, to, peT) {
 function apStep(v) {
   const ap = v.ap; if (!ap || v.dead) return; if (!controllable(v)) { apFail(v, 'aucun contrôle (équipage, sonde, électricité ou liaison).'); return; }
   const st = ap.steps[0]; if (!st) { apDone(v); return; } RT.rot = 0;
+  // train et pièces déployables gérés par le pilote
+  { const b0 = BODIES[v.body]; if (st.k === 'ascent' && !v.landed && aglOf(v) > 300) setGear(v, false, true);
+    if ((st.k === 'deorbit' || st.k === 'reentry' || st.k === 'escape' && st.reentry) && b0.atmo) setDeploy(v, false);
+    if (st.k === 'descent' || (st.k === 'reentry' && aglOf(v) < 8000)) setGear(v, true); }
   // le vaisseau n'est pas (ou plus) autour de l'astre prévu pour cette étape (capture manquée, sortie de SOI) : on replanifie depuis la situation réelle
   if (st.at && v.body !== st.at && !v.node) {
     ap.replan = (ap.replan || 0) + 1; if (ap.replan > 3) { apFail(v, 'trajectoire perdue autour de ' + BODIES[st.at].name + '.'); return; }
