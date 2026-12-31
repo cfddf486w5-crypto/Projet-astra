@@ -13,6 +13,10 @@
   if (PARTS.yard) { PARTS.yard.r.PRT = 10; PARTS.yard.desc = (PARTS.yard.desc || '') + ' Usine : transforme ses métaux en pièces (soute de 10 t).'; }
   const fixYards = () => { try { for (const v of U().vessels) forEachInst(v.parts || [], p => { if (p.id === 'yard' && p.r && p.r.PRT == null) p.r.PRT = 0; }); } catch (e) { } };
   fixYards(); setTimeout(fixYards, 2000);
+  const BOTS = new Set();
+  (function botLoop(ts) { requestAnimationFrame(botLoop); if (!BOTS.size) return; const t = ts / 1000; for (const b of BOTS) { if (!b.parent || !b.parent.parent) { BOTS.delete(b); continue; } const U2 = b.userData, S = U2.sites, n = S.length, cyc = (t * 0.06 + U2.ph) % n, i0 = Math.floor(cyc), f = cyc - i0, A = S[i0], Bp = S[(i0 + 1) % n];
+      const walk = Math.min(1, f * 1.6), off = 6 + U2.k * 1.5, ax = A.x + off, az = A.z + off * 0.6, bx = Bp.x + off, bz = Bp.z + off * 0.6, x = ax + (bx - ax) * walk, z = az + (bz - az) * walk; b.position.set(x, U2.hAt(x), z);
+      if (walk < 1) { b.rotation.y = -Math.atan2(bz - az, bx - ax); U2.legs.forEach((l, k) => { l.rotation.z = Math.sin(t * 9 + k * Math.PI / 3 * (k % 2 ? 3 : 1)) * 0.35; }); } else U2.legs.forEach(l => { l.rotation.z *= 0.9; }); } })(0);
   /* ---------- Catalogue des pièces ---------- */
   const INFRA = {
     solaire: { ic: '☀️', n: 'Champ solaire', met: 1, d: '+4 ⚡/s au soleil (moins la nuit et loin d\'Hélios).', conn: false },
@@ -35,7 +39,15 @@
       let n = 0; for (let r = 1; r <= H && want.length; r++) for (let i = -r; i <= r && want.length; i++) for (let j = -r; j <= r && want.length; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (occupied(c, i, j) || (i === SHIP[0] && j === SHIP[1])) continue; c.layout.push({ k: want.shift(), i, j, r: (n++) % 4 }); } }
     c.met = c.met || 0; return c; }
   function occupied(c, i, j) { for (const it of c.layout || []) for (const [a, b] of cellsOf(it)) if (a === i && b === j) return it; return null; }
-  const count = (c, k) => (c.layout || []).filter(x => x.k === k).length;
+  const count = (c, k) => (c.layout || []).filter(x => x.k === k && !x.b1).length, done = c => (c.layout || []).filter(x => !x.b1).length;
+  /* ---------- Qui construit ? équipage ×1 (ingénieur ×0,8), robots ×2,5 ---------- */
+  function crewAt(v) { const ids = new Set(v.crew || []); for (const o of live()) if (o !== v && (o.kind === 'eva' || o.kind === 'ship') && o.landed !== false && o.body === v.body && (o.crew || []).length && Math.hypot(o.x - v.x, o.y - v.y) < 300) for (const id of o.crew) ids.add(id); return [...ids].map(id => G.crew.find(k => k.id === id)).filter(Boolean); }
+  function botsOf(v, only) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.builder && (!only || p.id === only)) n += p.n || 1; }); return n; }
+  function builderInfo(v) { const crew = crewAt(v), bots = botsOf(v), eng = crew.filter(k => k.role === 'ingenieur').length;
+    if (crew.length) return { who: 'crew', f: eng ? 0.8 : 1, slots: 1 + eng + bots, crew, bots, txt: '👷 Équipage sur place : vitesse normale' + (eng ? ' (ingénieur : −20 %)' : '') };
+    if (bots) return { who: 'robot', f: 2.5, slots: bots, crew, bots, txt: '🤖 Robots seuls : 2,5× plus lent' };
+    return null; }
+  window.builderInfo = builderInfo; window.crewAt = crewAt;
   const metCap = c => 5 + 10 * count(c, 'silo');
   function payMet(v, c, met, eva) { met *= eva ? 0.8 : 1; if (sandbox()) return true; const st = Math.min(c.met || 0, met); let rest = met - st; const vm = Math.min(resTotal(v, 'MET'), rest);
     if (rest - vm <= 1e-6) { c.met -= st; if (vm > 0) resDraw(v, 'MET', vm); return true; }
@@ -45,7 +57,10 @@
   function rates(v, c) { const sun = Math.max(0, Math.min(2, sunFactor(v) || 0)); return { ec: 4 * count(c, 'solaire') * sun + 10 * count(c, 'fission'), ecDay: 4 * count(c, 'solaire') + 10 * count(c, 'fission'), met: 0.4 * count(c, 'mine'), sci: 0.4 * count(c, 'radio') }; }
 
   /* ---------- Production des bases ---------- */
-  setInterval(() => { try { const t = U().t; for (const id in G.col || {}) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || !c.layout) continue; const dd = Math.min(10, Math.max(0, (t - (c.lt || t)) / DAY)); c.lt = t; if (!dd) continue;
+  setInterval(() => { try { const t = U().t; for (const id in G.col || {}) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || !c.layout) continue; for (const it of c.layout) if (it.b1) { if (t >= it.b1) { const p = pieceOf(it.k); delete it.b0; delete it.b1; delete it.q; if (p.mod) c.mods[it.k] = (c.mods[it.k] || 0) + 1; const who = it.who === 'robot' ? '🤖' : '👷'; if (it.who === 'robot') c.roboN = (c.roboN || 0) + 1; delete it.who;
+          logEvent(who + ' ' + v.name + ' : ' + p.n + ' terminé'); note(who + ' <b>' + esc(p.n) + '</b> terminé à ' + esc(v.name) + ' (' + esc(BODIES[v.body].name) + ').'); if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); save(); }
+        else { const q = Math.max(0, Math.min(3, Math.floor((t - it.b0) / (it.b1 - it.b0) * 4))); if (t >= it.b0 && it.q !== q) it.q = q; } }
+      const dd = Math.min(10, Math.max(0, (t - (c.lt || t)) / DAY)); c.lt = t; if (!dd) continue;
       const R = rates(v, c); if (R.ec > 0) resAdd(v, 'EC', R.ec * dd * DAY); if (R.met) c.met = Math.min(metCap(c), (c.met || 0) + R.met * dd); if (R.sci && usesScience()) G.science += R.sci * dd;
       if (count(c, 'parc')) for (const cid of v.crew || []) { const k = G.crew.find(x => x.id === cid); if (k) k.mor = Math.min(100, (k.mor ?? 70) + 1.2 * dd * count(c, 'parc')); }
       if (count(c, 'garage')) for (const o of live()) if (o !== v && o.landed && o.body === v.body && o.kind === 'ship' && Math.hypot(o.x - v.x, o.y - v.y) < 400) resAdd(o, 'EC', 30 * dd * DAY);
@@ -81,7 +96,18 @@
     const gen = p => { mesh(new THREE.BoxGeometry(7, 3.5, 7), M(0xb8c0cc), 0, 1.75, 0, p); };
     for (const it of c.layout) { const p = new THREE.Group(); p.position.copy(node(it)); p.rotation.y = (it.r || 0) * Math.PI / 2 * (it.k === 'cata' ? 0 : 1); g.add(p);
       if (it.k !== 'route' && it.k !== 'cata' && it.k !== 'pad') mesh(new THREE.CylinderGeometry(4.9, 5.2, 3.2, 20), M(0x6d727a, { roughness: 1 }), 0, -1.5, 0, p);
-      (B[it.k] || gen)(p); }
+      if (it.b1) { const bg = new THREE.Group(), pr = it.q == null ? 0 : (it.q + 1) / 4.5; p.add(bg); (B[it.k] || gen)(bg); bg.scale.y = Math.max(0.06, pr); bg.visible = pr > 0;
+        const SC = M(0xf2a33a, { metalness: 0.3 }), hx = it.k === 'cata' ? 2.6 : 4.6, hz = it.k === 'cata' ? 20 : 4.6, oz = it.k === 'cata' ? 15 : 0, Lx = hx;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(new THREE.BoxGeometry(0.18, 7.5, 0.18), SC, sx * hx, 3.75, oz + sz * hz, p);
+        for (const y of [2.5, 5, 7.4]) for (const [w, d, x, z] of [[hx * 2, 0.12, 0, oz - hz], [hx * 2, 0.12, 0, oz + hz], [0.12, hz * 2, -hx, oz], [0.12, hz * 2, hx, oz]]) mesh(new THREE.BoxGeometry(w, 0.12, d), SC, x, y, z, p);
+        const crane = mesh(new THREE.BoxGeometry(0.3, 11, 0.3), M(0xf2c230), Lx + 1.2, 5.5, oz, p); void crane; mesh(new THREE.BoxGeometry(9, 0.35, 0.35), M(0xf2c230), Lx - 2.5, 11, oz, p);
+        mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff5020, emissive: 0xff3010, emissiveIntensity: 2 }), Lx + 1.2, 11.3, oz, p); }
+      else (B[it.k] || gen)(p); }
+    // robots Atlas déployés : ils marchent de chantier en chantier
+    const nb = hv ? Math.min(6, botsOf(hv, 'atlasBot')) : 0; if (nb) { const sites = (c.layout.filter(it => it.b1).length ? c.layout.filter(it => it.b1) : c.layout).map(it => node(it)); if (!sites.length) sites.push(new THREE.Vector3(SHIP[0] * CELL, hAt(SHIP[0] * CELL), 0));
+      for (let n = 0; n < nb; n++) { const bot = new THREE.Group(), BM = M(0xc4cad4, { metalness: 0.4 }), DM = M(0x30343a); mesh(new THREE.BoxGeometry(1.4, 0.5, 1), BM, 0, 1.1, 0, bot); mesh(new THREE.BoxGeometry(1.3, 0.1, 0.9), M(0xff8a2a), 0, 1.4, 0, bot); mesh(new THREE.BoxGeometry(0.3, 0.25, 0.2), DM, 0.6, 1.9, 0, bot); mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), DM, 0.5, 1.6, 0, bot);
+        const legs = []; for (let l = 0; l < 6; l++) { const lg = mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), DM, (l % 3 - 1) * 0.5, 0.55, (l < 3 ? 1 : -1) * 0.7, bot); lg.rotation.x = (l < 3 ? 1 : -1) * 0.35; legs.push(lg); }
+        bot.userData = { legs, sites, k: n, ph: n * 1.7 + seed, hAt }; bot.scale.setScalar(1.5); g.add(bot); BOTS.add(bot); } }
     // la population habite de petits modules autour des habitats
     let pop = Math.min(24, c.pop || 0); for (let r = 1; r <= H && pop > 0; r++) for (let i = -r; i <= r && pop > 0; i++) for (let j = -r; j <= r && pop > 0; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r || occupied(c, i, j) || (i === SHIP[0] && j === SHIP[1])) continue;
       if (!(c.layout || []).some(it => it.k === 'hab' && Math.abs(it.i - i) <= 1 && Math.abs(it.j - j) <= 1)) continue; for (let q = 0; q < Math.min(pop, 3); q++) { mesh(new THREE.BoxGeometry(2.4, 2.2, 2.4), M(0xd8c9b0, { emissive: 0xffd27a, emissiveIntensity: 0.35 }), i * CELL + (q - 1) * 3, 1.1 + hAt(i * CELL), j * CELL + (q % 2) * 2.5); } pop -= 3; }
@@ -106,6 +132,7 @@
     const h = `<p class="muted" style="font-size:12px;margin:0 0 6px">${opt.eva ? '🧑‍🚀 Construction sur place : −20 % de métaux. ' : ''}Choisis une pièce puis touche une case. Les bâtiments habitables se relient tout seuls par des couloirs pressurisés. La ligne centrale (en surbrillance) est l'axe de vol : une aire d'atterrissage placée dessus guide le pilote auto pile au centre.</p>
       <canvas id="bpC" width="${N * cs}" height="${N * cs}" style="width:100%;max-width:${N * cs * 1.4}px;display:block;margin:auto;border-radius:10px;touch-action:none;background:#111"></canvas>
       <div class="mono" style="font-size:12px;margin:6px 0">🔩 Stock ${fx(c.met, 1)}/${metCap(c)} t${resTotal(v, 'MET') > 0.01 ? ' (+ ' + fx(resTotal(v, 'MET'), 1) + ' t à bord)' : ''} · ⚡ ${fx(R.ec, 1)}/s maintenant (${fx(R.ecDay)}/s au soleil) · ⛏ ${fx(R.met, 1)} t/j · 🔬 ${fx(R.sci, 1)}/j · 🏗 ${c.layout.length} bâtiment(s)</div>
+      <div style="font-size:12px;margin:2px 0;color:#9fe0ff">${(() => { const BI = builderInfo(v); return BI ? BI.txt + ' · ' + BI.slots + ' chantier(s) en parallèle' : '⛔ Ni équipage ni robot constructeur : ajoute un bras Dédale ou un robot Atlas.'; })()}</div>${c.layout.filter(x => x.b1).sort((a, b) => a.b1 - b.b1).map(x => `<div style="font-size:12px">🚧 ${pieceOf(x.k).ic} ${esc(pieceOf(x.k).n)} — ${U().t < x.b0 ? 'démarre dans ' + fmtT(x.b0 - U().t) : 'prêt dans ' + fmtT(x.b1 - U().t)} ${x.who === 'robot' ? '🤖' : '👷'}</div>`).join('')}
       <div id="bpTool" style="font-size:12px;margin:4px 0;color:#ffd24a">${tool === 'del' ? '🗑 Touche un bâtiment pour le retirer.' : tool === 'rot' ? '🔄 Touche un bâtiment pour le tourner.' : P ? P.ic + ' <b>' + esc(P.n) + '</b> — ' + esc(P.d) : ''}</div>
       <div style="display:flex;flex-wrap:wrap">${pal}</div>${count(c, 'cata') ? '<button id="bpCata" class="btn-cyan" style="width:100%;margin-top:8px">🎯 Utiliser la catapulte</button>' : ''}`;
     sheet('🏗 Plan de ' + esc(v.name) + ' · ' + esc(b.name), h, B => { const cv = B.querySelector('#bpC'), x = cv.getContext('2d'), bc = b.col || [150, 150, 150];
@@ -115,18 +142,26 @@
         if (conn.length > 1) { const inT = [0], left = conn.map((_, i) => i).slice(1); x.strokeStyle = '#e9edf2'; x.lineWidth = 4; while (left.length) { let be = null; for (const a of inT) for (const q of left) { const d = Math.hypot(conn[a][0] - conn[q][0], conn[a][1] - conn[q][1]); if (!be || d < be.d) be = { a, q, d }; } inT.push(be.q); left.splice(left.indexOf(be.q), 1); if (be.d > cs * 4.6) continue; x.beginPath(); x.moveTo(...conn[be.a]); x.lineTo(...conn[be.q]); x.stroke(); } x.lineWidth = 1; }
         x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = (cs * 0.66) + 'px sans-serif';
         for (const it of c.layout) { const p = pieceOf(it.k); if (!p) continue; if (it.k === 'cata') { x.fillStyle = 'rgba(70,208,255,.35)'; x.fillRect((it.i + H) * cs + 3, (it.j + H) * cs + 3, cs - 6, cs * 4 - 6); }
-          else { x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.45, 0, TAU); x.fill(); } x.fillText(p.ic, ...cen(it.i, it.j)); }
+          else { x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.45, 0, TAU); x.fill(); }
+          if (it.b1) { const tt = U().t, f = Math.max(0, Math.min(1, (tt - it.b0) / (it.b1 - it.b0))); x.globalAlpha = 0.45; x.fillText(p.ic, ...cen(it.i, it.j)); x.globalAlpha = 1; x.strokeStyle = '#f2a33a'; x.lineWidth = 3; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.44, -Math.PI / 2, -Math.PI / 2 + TAU * f); x.stroke(); x.lineWidth = 1; }
+          else x.fillText(p.ic, ...cen(it.i, it.j)); }
         x.fillText('🚀', ...cen(SHIP[0], SHIP[1])); };
       draw();
       cv.onclick = ev => { const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left) / r.width * N) - H, j = Math.floor((ev.clientY - r.top) / r.height * N) - H; if (Math.abs(i) > H || Math.abs(j) > H) return; const at = occupied(c, i, j);
-        if (tool === 'del') { if (!at) return; const p = pieceOf(at.k); c.layout.splice(c.layout.indexOf(at), 1); if (p.mod && c.mods[at.k] > 0) c.mods[at.k]--; c.met = Math.min(metCap(c), (c.met || 0) + p.met * 0.5); logEvent('🗑 ' + v.name + ' : ' + p.n + ' démonté'); save(); openBasePlan(v, opt); return; }
+        if (tool === 'del') { if (!at) return; const p = pieceOf(at.k); c.layout.splice(c.layout.indexOf(at), 1); if (at.b1) { c.met = Math.min(metCap(c) + p.met, (c.met || 0) + p.met); save(); openBasePlan(v, opt); return; } if (p.mod && c.mods[at.k] > 0) c.mods[at.k]--; c.met = Math.min(metCap(c), (c.met || 0) + p.met * 0.5); logEvent('🗑 ' + v.name + ' : ' + p.n + ' démonté'); save(); openBasePlan(v, opt); return; }
         if (tool === 'rot') { if (at) { at.r = ((at.r || 0) + 1) % 4; save(); draw(); } return; }
         const p = pieceOf(tool); if (!p) return; const it = { k: tool, i, j, r: 0 };
         for (const [a, q] of cellsOf(it)) if (Math.abs(a) > H || Math.abs(q) > H || occupied(c, a, q) || (a === SHIP[0] && q === SHIP[1])) { toast('Place occupée ou hors du terrain.'); return; }
-        if (!payMet(v, c, p.met, opt.eva)) return; c.layout.push(it); if (p.mod) c.mods[tool] = (c.mods[tool] || 0) + 1;
+        const BI = builderInfo(v); if (!BI && !sandbox()) { toast('Personne pour construire : il faut un équipage sur place, ou un bras constructeur Dédale / un robot Atlas sur le vaisseau.'); return; }
+        if (BI && BI.who === 'robot' && !sandbox() && window.roboLink && !roboLink(v)) { toast('📡 Pas de liaison avec ' + v.name + ' : les robots ne reçoivent plus de nouveaux ordres (le chantier en cours continue).'); return; }
+        if (!payMet(v, c, p.met, opt.eva)) return; c.layout.push(it);
+        if (sandbox() || !BI) { if (p.mod) c.mods[tool] = (c.mods[tool] || 0) + 1; }
+        else { const t = U().t, pend = c.layout.filter(x => x.b1 && x !== it).map(x => x.b1).sort((a, b) => a - b), dl = BI.who === 'robot' && window.sigDelay ? sigDelay(v) : 0;
+          const start = Math.max(t + dl, pend.length >= BI.slots ? pend[pend.length - BI.slots] : t), dur = Math.max(0.1, p.met * (opt.eva ? 0.8 : 1)) * DAY * BI.f; it.b0 = start; it.b1 = start + dur; it.who = BI.who;
+          toast((BI.who === 'robot' ? '🤖 ' : '👷 ') + p.n + ' : chantier de ' + fmtT(dur) + (start > t + 1 ? ', démarre dans ' + fmtT(start - t) + (dl > 1 ? ' (📡 délai du signal ' + fmtT(dl) + ')' : '') : '') + '.'); }
         if (opt.eva) for (const id of (activeV() || {}).crew || []) { const k = G.crew.find(q => q.id === id); if (k) k.xp = (k.xp || 0) + 1; }
-        if (c.layout.length >= 5) completeMission('base5'); if (c.layout.length >= 20) completeMission('base20'); (G.stats = G.stats || {}).built = ((G.stats || {}).built || 0) + 1;
-        logEvent('🏗 ' + v.name + ' : ' + p.n + ' construit'); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); openBasePlan(v, opt); };
+        if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); (G.stats = G.stats || {}).built = ((G.stats || {}).built || 0) + 1;
+        logEvent('🏗 ' + v.name + ' : ' + p.n + (it.b1 ? ' en chantier' : ' construit')); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); openBasePlan(v, opt); };
       B.querySelectorAll('[data-pk]').forEach(bt => bt.onclick = () => { tool = bt.dataset.pk; openBasePlan(v, opt); });
       const cb = B.querySelector('#bpCata'); if (cb) cb.onclick = () => openCatapult(v); }); };
 
@@ -168,7 +203,7 @@
 
   /* ---------- Usines orbitales : métaux → pièces → vaisseaux complets ---------- */
   const isYard = v => v && v.kind === 'ship' && !v.landed && !isAst(v) && partFlag(v, 'yard');
-  setInterval(() => { try { const t = U().t; for (const y of live().filter(isYard)) { forEachInst(y.parts, p => { if (p.id === 'yard' && p.r.PRT == null) p.r.PRT = 0; }); const dd = Math.min(10, Math.max(0, (t - (y._fabT || t)) / DAY)); y._fabT = t; if (!y.fabOn || !dd) continue; const m = Math.min(resTotal(y, 'MET'), 1 * dd, Math.max(0, resCap(y, 'PRT') - resTotal(y, 'PRT'))); if (m > 0.001) { resDraw(y, 'MET', m); resAdd(y, 'PRT', m); } }
+  setInterval(() => { try { const t = U().t; for (const y of live().filter(isYard)) { forEachInst(y.parts, p => { if (p.id === 'yard' && p.r.PRT == null) p.r.PRT = 0; }); const dd = Math.min(10, Math.max(0, (t - (y._fabT || t)) / DAY)); y._fabT = t; if (!y.fabOn || !dd) continue; const m = Math.min(resTotal(y, 'MET'), (y.crew && y.crew.length ? 1 : 0.4) * dd, Math.max(0, resCap(y, 'PRT') - resTotal(y, 'PRT'))); if (m > 0.001) { resDraw(y, 'MET', m); resAdd(y, 'PRT', m); } }
       for (const q of (G.fabQ || []).slice()) { if (t < q.ready) continue; G.fabQ.splice(G.fabQ.indexOf(q), 1); const y = vById(q.yard); if (!y || y.dead) continue; const s = stateAt(y, t), sp = Math.hypot(s[2], s[3]) || 1, parts = mkParts(q.design);
         const nv = newVessel({ kind: 'ship', name: q.name, body: y.body, pl: y.pl || null, x: s[0] - s[2] / sp * 150, y: s[1] - s[3] / sp * 150, vx: s[2], vy: s[3], a: Math.atan2(s[3], s[2]), parts, crew: [], flew: true, t0: t, design: q.design, yardBorn: y.id }); nv.sasT = nv.a;
         completeMission('factory1'); logEvent('🏭 ' + q.name + ' est sorti de l\'usine ' + y.name); note('🏭 <b>' + esc(q.name) + '</b> est sorti de l\'usine orbitale ' + esc(y.name) + ' (' + BODIES[y.body].name + '). Ouvre la station de suivi pour le piloter.', true); save(); } } catch (e) { } }, 3000);
@@ -177,12 +212,12 @@
     if (!Y.length) h += '<div class="card"><p class="muted">Aucune usine. Recherche « Chantiers orbitaux », puis mets en orbite un vaisseau avec la pièce « Chantier orbital Forge ».</p></div>';
     for (const y of Y) { const Q = (G.fabQ || []).filter(q => q.yard === y.id);
       h += `<div class="sec">🏭 ${esc(y.name)} · ${esc(BODIES[y.body].name)}</div><div class="card" style="padding:8px 10px"><div class="mono" style="font-size:12px">🔩 ${fx(resTotal(y, 'MET'), 1)}/${fx(resCap(y, 'MET'))} t · ⚙ ${fx(resTotal(y, 'PRT'), 1)}/${fx(resCap(y, 'PRT'))} t</div>
-        <label class="apg"><div class="grow">⚙ Fabrication automatique de pièces (1 t/jour)</div><input type="checkbox" data-fab="${y.id}" ${y.fabOn ? 'checked' : ''}></label>
+        <label class="apg"><div class="grow">⚙ Fabrication automatique de pièces (${y.crew && y.crew.length ? '1 t/jour' : '0,4 t/jour sans équipage'})</div><input type="checkbox" data-fab="${y.id}" ${y.fabOn ? 'checked' : ''}></label>
         <div class="rform"><select data-fd="${y.id}">${Object.keys(designs).map(n => `<option>${esc(n)}</option>`).join('')}</select><button data-fo="${y.id}" class="btn-accent">Commander</button></div><small class="muted" data-fi="${y.id}"></small>
         ${Q.map(q => `<div style="font-size:13px;margin-top:4px">🔧 ${esc(q.name)} : prêt dans ${fmtT(q.ready - U().t)}</div>`).join('')}
         ${mines.length ? `<div class="rform" style="margin-top:6px">🚛 <select data-tm="${y.id}">${mines.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button data-ta="${y.id}">Remorqueur de métaux (${usesFunds() ? money(150000) : 'gratuit'})</button></div>` : ''}</div>`; }
     sheet('🏭 Usines orbitales', h, B => {
-      const info = id => { const sel = B.querySelector(`[data-fd="${id}"]`), d = designs[sel.value], gm = geom(mkParts(d)), prt = Math.ceil(gm.M / 2), days = Math.max(1, gm.M * 0.4); B.querySelector(`[data-fi="${id}"]`).textContent = `${fx(gm.M, 1)} t · coûte ${prt} t de pièces ⚙ · ${fx(days, 1)} jours d'assemblage`; return { d, prt, days, name: sel.value.replace(/^\S+\s/, '') }; };
+      const info = id => { const sel = B.querySelector(`[data-fd="${id}"]`), d = designs[sel.value], gm = geom(mkParts(d)), prt = Math.ceil(gm.M / 2), Y = vById(id), rob = !(Y && Y.crew && Y.crew.length), days = Math.max(1, gm.M * 0.4) * (rob ? 2.5 : 1); B.querySelector(`[data-fi="${id}"]`).textContent = `${fx(gm.M, 1)} t · coûte ${prt} t de pièces ⚙ · ${fx(days, 1)} jours d'assemblage${rob ? ' (🤖 sans équipage : ×2,5)' : ''}`; return { d, prt, days, name: sel.value.replace(/^\S+\s/, '') }; };
       B.querySelectorAll('[data-fd]').forEach(s => { s.onchange = () => info(+s.dataset.fd); info(+s.dataset.fd); });
       B.querySelectorAll('[data-fab]').forEach(x => x.onchange = () => { const y = vById(+x.dataset.fab); y.fabOn = x.checked; save(); });
       B.querySelectorAll('[data-fo]').forEach(x => x.onclick = () => { const y = vById(+x.dataset.fo), o = info(y.id); if (!sandbox() && resTotal(y, 'PRT') < o.prt) { toast('Il faut ' + o.prt + ' t de pièces ⚙ (stock : ' + fx(resTotal(y, 'PRT'), 1) + ' t). Active la fabrication automatique.'); return; } if (!sandbox()) resDraw(y, 'PRT', o.prt);

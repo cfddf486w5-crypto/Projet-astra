@@ -467,6 +467,19 @@ const GFX = { ready: false };
         env.position.y = hh - h * 0.38; g.add(env); g.add(cyl(r * 0.22, r * 0.22, h * 0.03, 'silver', -hh + h * 0.08, 16));
         for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, L = h * 0.22, ln = box(0.015, L, 0.015, 'silver', Math.cos(a) * r * 0.32, -hh + h * 0.08 + L / 2, Math.sin(a) * r * 0.32); ln.rotation.z = Math.cos(a) * 0.5; ln.rotation.x = -Math.sin(a) * 0.5; g.add(ln); }
         g.add(cyl(r * 0.12, r * 0.12, h * 0.08, 'dark', -hh + h * 0.04, 10)); break; }
+      case 'atlas': { // robot de chantier à six pattes : châssis, mât à caméras, pinces et pattes articulées
+        g.add(box(w * 0.55, h * 0.22, w * 0.38, 'silver', 0, -hh + h * 0.55)); g.add(box(w * 0.5, h * 0.05, w * 0.33, 'orange', 0, -hh + h * 0.67));
+        g.add(cyl(0.04, 0.04, h * 0.35, 'dark', -hh + h * 0.84)); g.children[g.children.length - 1].position.x = w * 0.18; g.add(box(w * 0.14, h * 0.08, w * 0.08, 'dark', w * 0.18, hh - h * 0.02, 0));
+        for (const z of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(w * 0.02, 8, 6), mat('glow')); e.position.set(w * 0.25, hh - h * 0.02, z * w * 0.025); g.add(e); }
+        for (let i = 0; i < 6; i++) { const sx = (i % 3 - 1) * w * 0.22, sz = i < 3 ? 1 : -1, up = box(0.035, h * 0.38, 0.035, 'white', sx, -hh + h * 0.62, sz * w * 0.27); up.rotation.x = sz * 0.9; g.add(up);
+          const lo = box(0.03, h * 0.5, 0.03, 'dark', sx, -hh + h * 0.25, sz * w * 0.4); lo.rotation.x = -sz * 0.15; g.add(lo); }
+        for (const z of [-1, 1]) { const a = box(w * 0.32, 0.03, 0.03, 'white', w * 0.42, -hh + h * 0.55, z * w * 0.12); g.add(a); g.add(box(0.05, 0.08, 0.06, 'dark', w * 0.58, -hh + h * 0.55, z * w * 0.12)); } break; }
+      case 'printer': { // imprimante à régolithe : caisson, portique, buse et dalle imprimée
+        g.add(box(w * 0.9, h * 0.35, w * 0.9, 'silver', 0, -hh + h * 0.175)); g.add(box(w * 0.92, h * 0.04, w * 0.92, 'orange', 0, -hh + h * 0.36));
+        for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(box(0.05, h * 0.6, 0.05, 'white', x * w * 0.4, -hh + h * 0.66, z * w * 0.4));
+        g.add(box(w * 0.85, 0.06, 0.08, 'white', 0, hh - h * 0.06, 0)); g.add(cyl(0.05, 0.02, h * 0.3, 'dark', hh - h * 0.25)); g.add(box(w * 0.5, h * 0.05, w * 0.5, 'dark', 0, -hh + h * 0.4)); break; }
+      case 'sampleCan': { // conteneur d'échantillons scellé
+        g.add(cyl(r * 0.85, r * 0.85, h * 0.8, 'white', 0)); g.add(cyl(r * 0.88, r * 0.88, h * 0.12, 'yellow', h * 0.18)); g.add(cyl(r * 0.6, r * 0.85, h * 0.14, 'silver', hh - h * 0.07)); g.add(cyl(r * 0.9, r * 0.9, h * 0.06, 'dark', -hh + h * 0.03)); break; }
       case 'reactor': { g.add(cyl(r * 0.55, r * 0.55, h * 0.45, 'dark', hh - h * 0.225)); g.add(cyl(r * 0.6, r * 0.6, h * 0.04, 'yellow', hh - h * 0.1));
         g.add(new T.Mesh(lathe([[r * 0.45, -hh], [r, -hh + h * 0.08], [r * 0.95, -hh + h * 0.5], [r * 0.55, -hh + h * 0.55], [0, -hh + h * 0.55]]), mat('silver')));
         for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, f = box(0.03, h * 0.45, r * 0.5, 'white', Math.cos(a) * r * 0.75, -hh + h * 0.28, Math.sin(a) * r * 0.75); f.rotation.y = -a; g.add(f); } break; }
