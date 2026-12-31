@@ -634,6 +634,29 @@ const GFX = { ready: false };
   /* ---- Montage radial : hauteur, surface réelle, pylônes ---- */
   const ANCH = { leg: 'bot', wheel: 'bot', fin: 'bot', chuteR: 'top' };
   // Position verticale et décalage angulaire de chaque groupe radial sur une pièce de hauteur H.
+  /* v38 : modèle propre à chaque pièce (js/models.js) — ajouté après la forme de base. */
+  GFX.K = { T, mat, cyl, box, sph, lathe, boltRing, decal, TAU, SEG, QL: () => QL() };
+  { const bS = buildStackPart, bR = buildRadialPart;
+    /* fusion des détails ajoutés : un seul objet à dessiner par matériau (moins d'appels de rendu sur iPhone) */
+    const _mi = new T.Matrix4(), _mm = new T.Matrix4();
+    function mergeAdded(g, orig) {
+      g.updateMatrixWorld(true); _mi.copy(g.matrixWorld).invert(); const by = new Map(), drop = [];
+      const skip = o => { for (let q = o; q && q !== g; q = q.parent) if (q.userData && (q.userData.heat || q.userData.keep || q === g.userData.spin)) return true; return false; };
+      for (const c of g.children) { if (orig.has(c)) continue; c.traverse(o => { if (!o.isMesh || skip(o) || !o.geometry.attributes.uv) return; let L = by.get(o.material); if (!L) by.set(o.material, L = []); L.push(o); }); }
+      for (const [m, L] of by) { if (L.length < 2) continue; const P = [], N = [], U = [];
+        for (const o of L) { _mm.multiplyMatrices(_mi, o.matrixWorld); const ge = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); ge.applyMatrix4(_mm);
+          P.push(ge.attributes.position.array); N.push(ge.attributes.normal.array); U.push(ge.attributes.uv.array); drop.push(o); }
+        const cat = A => { let n = 0; for (const a of A) n += a.length; const r = new Float32Array(n); let k = 0; for (const a of A) { r.set(a, k); k += a.length; } return r; };
+        const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(cat(P), 3)); bg.setAttribute('normal', new T.BufferAttribute(cat(N), 3)); bg.setAttribute('uv', new T.BufferAttribute(cat(U), 2));
+        const mo = new T.Mesh(bg, m); mo.userData.merged = true; g.add(mo); }
+      for (const o of drop) if (o.parent) o.parent.remove(o);
+      for (const c of g.children.slice()) if (!orig.has(c) && c.isGroup && !c.children.length) g.remove(c);
+    }
+    const NOMERGE = { leg: 1, solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, radiator: 1, arm: 1, drill: 1 };
+    function applyModel(g, d, inst) { const f = GFX.partModel && GFX.partModel[d.id]; if (!f) return g; const orig = new Set(g.children);
+      try { f(g, d, GFX.K, inst); if (!NOMERGE[d.shape] && GFX.mergeParts !== false) mergeAdded(g, orig); } catch (e) { console.error('modèle ' + d.id, e); } return g; }
+    buildStackPart = function (d, inst) { return applyModel(bS(d, inst), d, inst); };
+    buildRadialPart = function (d) { return applyModel(bR(d), d, null); }; }
   function radLayout(rads, H) {
     const free = rads.map((g, j) => j).filter(j => !ANCH[PARTS[rads[j].id].shape]), seen = {};
     return rads.map((g, j) => { const gd = PARTS[g.id], an = ANCH[gd.shape] || 'free', n = g.n || 1; let y;
@@ -1675,8 +1698,8 @@ const GFX = { ready: false };
     const bright = mk({ tD: { value: null }, uTh: { value: 0.72 } }, 'uniform sampler2D tD; uniform float uTh; varying vec2 vUv; void main(){ vec3 c=texture2D(tD,vUv).rgb; c=vec3(c.r<1e4&&c.r>=0.0?c.r:0.0,c.g<1e4&&c.g>=0.0?c.g:0.0,c.b<1e4&&c.b>=0.0?c.b:0.0); c=min(c,vec3(24.0)); float l=dot(c,vec3(0.2126,0.7152,0.0722)); float w=smoothstep(uTh,uTh+0.08,l); gl_FragColor=vec4(c*w,1.0); }');
     const blur = mk({ tD: { value: null }, uDir: { value: new T.Vector2() } }, 'uniform sampler2D tD; uniform vec2 uDir; varying vec2 vUv; void main(){ vec3 c=texture2D(tD,vUv).rgb*0.227027; c+=texture2D(tD,vUv+uDir*1.3846).rgb*0.316216; c+=texture2D(tD,vUv-uDir*1.3846).rgb*0.316216; c+=texture2D(tD,vUv+uDir*3.2308).rgb*0.07027; c+=texture2D(tD,vUv-uDir*3.2308).rgb*0.07027; gl_FragColor=vec4(c,1.0); }');
     const fin = mk({ tS: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, uPx: { value: new T.Vector2() }, uAsp: { value: 1 }, uBloom: { value: 0.8 }, uVig: { value: 0.32 }, uT: { value: 0 },
-      uAA: { value: ms ? 0 : 1 }, uCA: { value: 0 }, uSun: { value: new T.Vector3(0, 0, 0) }, uHz: { value: new T.Vector4(0, 0, 0, 0) }, uHz2: { value: new T.Vector3(0, 0, 0) }, uSat: { value: 1.06 }, uCon: { value: 1.05 } }, `
-      uniform sampler2D tS,tB1,tB2,tB3; uniform vec2 uPx; uniform float uAsp,uBloom,uVig,uT,uAA,uCA,uSat,uCon; uniform vec3 uSun; uniform vec4 uHz; uniform vec3 uHz2; varying vec2 vUv;
+      uAA: { value: ms ? 0 : 1 }, uCA: { value: 0 }, uSun: { value: new T.Vector3(0, 0, 0) }, uHz: { value: new T.Vector4(0, 0, 0, 0) }, uHz2: { value: new T.Vector3(0, 0, 0) }, uSat: { value: 1.06 }, uCon: { value: 1.05 }, uSharp: { value: 0 }, uExp: { value: 1 } }, `
+      uniform sampler2D tS,tB1,tB2,tB3; uniform vec2 uPx; uniform float uAsp,uBloom,uVig,uT,uAA,uCA,uSat,uCon,uSharp,uExp; uniform vec3 uSun; uniform vec4 uHz; uniform vec3 uHz2; varying vec2 vUv;
       vec3 fxaa(vec2 uv){ vec3 nw=texture2D(tS,uv+vec2(-1.0,-1.0)*uPx).rgb, ne=texture2D(tS,uv+vec2(1.0,-1.0)*uPx).rgb, sw=texture2D(tS,uv+vec2(-1.0,1.0)*uPx).rgb, se=texture2D(tS,uv+vec2(1.0,1.0)*uPx).rgb, m=texture2D(tS,uv).rgb;
         vec3 L=vec3(0.299,0.587,0.114); float a=dot(nw,L),b=dot(ne,L),c=dot(sw,L),d=dot(se,L),e=dot(m,L); float mn=min(e,min(min(a,b),min(c,d))), mx=max(e,max(max(a,b),max(c,d)));
         vec2 dir=vec2(-((a+b)-(c+d)),((a+c)-(b+d))); float dr=max((a+b+c+d)*0.03125,0.0078125); float rcp=1.0/(min(abs(dir.x),abs(dir.y))+dr); dir=clamp(dir*rcp,-8.0,8.0)*uPx;
@@ -1687,6 +1710,8 @@ const GFX = { ready: false };
           float m=smoothstep(-0.02,0.12*L,al)*(1.0-smoothstep(0.5*L,1.4*L,al))*exp(-pow(ac/(0.1*L+0.25*max(al,0.0)+0.004),2.0));
           uv+=m*uHz.w*vec2(sin(al*140.0-uT*38.0)+sin(ac*170.0+uT*29.0),cos(al*120.0-uT*33.0))*0.0035; }
         vec3 c=uAA>0.5?fxaa(uv):texture2D(tS,uv).rgb; c=vec3(c.r<1e4&&c.r>=0.0?c.r:0.0,c.g<1e4&&c.g>=0.0?c.g:0.0,c.b<1e4&&c.b>=0.0?c.b:0.0);
+        if(uSharp>0.0){ vec3 nb=texture2D(tS,uv+vec2(uPx.x,0.0)).rgb+texture2D(tS,uv-vec2(uPx.x,0.0)).rgb+texture2D(tS,uv+vec2(0.0,uPx.y)).rgb+texture2D(tS,uv-vec2(0.0,uPx.y)).rgb; nb=min(nb,vec3(4.0)); c=max(c+(c-nb*0.25)*uSharp,vec3(0.0)); }
+        c*=uExp;
         if(uCA>0.0){ vec2 o=(uv-0.5)*uCA; c.r=mix(c.r,texture2D(tS,uv+o).r,0.85); c.b=mix(c.b,texture2D(tS,uv-o).b,0.85); }
         vec3 bl=texture2D(tB1,uv).rgb*0.6+texture2D(tB2,uv).rgb*0.5+texture2D(tB3,uv).rgb*0.32; c+=bl*uBloom;
         if(uSun.z>0.0){ vec2 s=uSun.xy; float v=0.0; for(int i=0;i<5;i++){ vec2 o=vec2(float(i-2)*0.004,float(i-2)*0.004*uAsp*(i==2?0.0:1.0)); vec3 q=texture2D(tS,s+o).rgb; v+=step(0.8,max(q.r,max(q.g,q.b))); } v=v/5.0*uSun.z;
@@ -1712,6 +1737,14 @@ const GFX = { ready: false };
     ppBlur(PP.b0, PP.b1b, PP.b1); ppBlur(PP.b1, PP.b2b, PP.b2); ppBlur(PP.b2, PP.b3b, PP.b3);
     f.tS.value = PP.main.texture; f.tB1.value = PP.b1.texture; f.tB2.value = PP.b2.texture; f.tB3.value = PP.b3.texture; f.uT.value = (f.uT.value + 0.37) % 1000;
     f.uBloom.value = kind === 'hangar' ? 0.35 : kind === 'map' ? 0.7 : 0.75; f.uVig.value = kind === 'map' ? 0.18 : 0.32; f.uCA.value = QL() > 1 && kind !== 'map' ? 0.004 : 0;
+    f.uSharp.value = GFX.sharp != null ? GFX.sharp : (QL() > 0 && kind !== 'map' ? 0.32 : 0);
+    // v38 : adaptation de l'œil — on mesure la luminosité moyenne de l'image et on corrige doucement l'exposition
+    if (kind === 'flight' && GFX.autoExp !== false) { PP.fc = (PP.fc || 0) + 1;
+      if (PP.fc % 24 === 1) { try { if (!PP.lum) { PP.lum = new T.WebGLRenderTarget(16, 16, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }); PP.lumPx = new Uint8Array(16 * 16 * 4); }
+        const bu = PP.bright.uniforms; bu.tD.value = PP.main.texture; const th = bu.uTh.value; bu.uTh.value = -1; ppPass(PP.bright, PP.lum); bu.uTh.value = th;
+        R.readRenderTargetPixels(PP.lum, 0, 0, 16, 16, PP.lumPx); let L = 0; for (let i = 0; i < 256; i++) L += (PP.lumPx[i * 4] * 0.2126 + PP.lumPx[i * 4 + 1] * 0.7152 + PP.lumPx[i * 4 + 2] * 0.0722) / 255; L /= 256;
+        PP.lumL = L; PP.expT = Math.min(1.22, Math.max(0.86, Math.pow(0.3 / Math.max(L, 0.03), 0.22))); } catch (e) { PP.expT = 1; } }
+      PP.exp = (PP.exp || 1) + ((PP.expT || 1) - (PP.exp || 1)) * 0.04; f.uExp.value = PP.exp; } else f.uExp.value = 1;
     if (kind === 'flight' && PP.sun) f.uSun.value.copy(PP.sun); else f.uSun.value.z = 0;
     if (kind === 'flight' && PP.hz) { f.uHz.value.set(PP.hz[0], PP.hz[1], 0, PP.hz[4]); f.uHz2.value.set(PP.hz[2], PP.hz[3], 0); } else f.uHz.value.w = 0;
     ppPass(PP.fin, null); R.autoClear = ac;
