@@ -421,6 +421,46 @@ const GFX = { ready: false };
         const shade = new T.Mesh(new T.CylinderGeometry(r * 0.96, r * 0.96, h * 0.3, 24, 1, true, 0, Math.PI), mat('white').clone()); shade.position.y = hh + h * 0.13; shade.material.side = T.DoubleSide; g.add(shade);
         for (const sx of [-1, 1]) { const pn = new T.Mesh(new T.BoxGeometry(r * 1.6, h * 0.5, 0.03), mat('cell')); pn.position.set(sx * r * 1.85, -hh + h * 0.35, 0); g.add(pn); const st = cyl(0.03, 0.03, r * 0.6, 'silver', -hh + h * 0.35); st.rotation.z = Math.PI / 2; st.position.x = sx * r * 1.15; g.add(st); }
         break; }
+      /* ---- v30 : modèles des modules de science ---- */
+      case 'bioMod': { g.add(cyl(r, r, h * 0.26, 'white', -h * 0.28)); g.add(cyl(r, r, h * 0.26, 'white', h * 0.28)); g.add(cyl(r * 0.72, r * 0.72, h * 0.32, 'silver', 0)); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; g.add(box(0.04, h * 0.31, 0.04, 'silver', Math.cos(a) * r * 0.99, 0, Math.sin(a) * r * 0.99)); } g.add(cyl(r * 0.86, r, h * 0.09, 'silver', -hh + h * 0.045)); g.add(cyl(r, r * 0.86, h * 0.09, 'silver', hh - h * 0.045));
+        g.add(cyl(r * 1.012, r * 1.012, h * 0.035, 'green', -h * 0.3)); g.add(cyl(r * 1.012, r * 1.012, h * 0.035, 'green', h * 0.3));
+        const gh = cyl(r * 1.01, r * 1.01, h * 0.3, 'greenGlass', 0, 40, true); g.add(gh);
+        for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; for (let j = 0; j < 3; j++) { const pl = new T.Mesh(new T.SphereGeometry(r * 0.08, 7, 5), mat('green')); pl.position.set(Math.cos(a) * r * 0.82, (j - 1) * h * 0.08, Math.sin(a) * r * 0.93); pl.scale.y = 0.7; g.add(pl); } }
+        const lamp = cyl(r * 0.95, r * 0.95, h * 0.015, 'glow', h * 0.15, 40); lamp.material = mat('glow').clone(); lamp.material.color.setHex(0xff66cc); lamp.material.emissive.setHex(0x992277); lamp.material.emissiveIntensity = 0.5; g.add(lamp);
+        for (let k = 0; k < 4; k++) { const a = (k + 0.5) / 4 * TAU, wdw = new T.Mesh(new T.CircleGeometry(r * 0.09, 18), mat('glass')); wdw.position.set(Math.cos(a) * r * 1.005, h * 0.36 - h * 0.08, Math.sin(a) * r * 1.005); wdw.lookAt(Math.cos(a) * r * 3, wdw.position.y, Math.sin(a) * r * 3); g.add(wdw); }
+        g.add(boltRing(r * 0.9, hh - h * 0.005, 16, 0.025)); break; }
+      case 'fluidRack': { g.add(cyl(r * 0.9, r * 0.9, h * 0.12, 'silver', -hh + h * 0.06)); g.add(cyl(r * 0.9, r * 0.9, h * 0.12, 'silver', hh - h * 0.06));
+        for (let k = 0; k < 4; k++) { const a = (k + 0.5) / 4 * TAU; g.add(box(r * 0.1, h * 0.78, r * 0.1, 'navy', Math.cos(a) * r * 0.85, 0, Math.sin(a) * r * 0.85)); }
+        const tank = cyl(r * 0.55, r * 0.55, h * 0.62, 'glass', 0, 28); tank.material = mat('glass').clone(); tank.material.transparent = true; tank.material.opacity = 0.35; g.add(tank);
+        const fl = mat('glow'); for (let i = 0; i < 7; i++) { const sp = new T.Mesh(new T.SphereGeometry(r * (0.08 + (i % 3) * 0.05), 12, 8), fl); sp.position.set(Math.cos(i * 2.4) * r * 0.25, -h * 0.22 + i * h * 0.07, Math.sin(i * 2.4) * r * 0.25); g.add(sp); }
+        for (let k = 0; k < 2; k++) { const a = k * Math.PI + 0.4, pm = cyl(r * 0.14, r * 0.14, h * 0.18, 'dark', -h * 0.18); pm.position.set(Math.cos(a) * r * 0.75, -h * 0.18, Math.sin(a) * r * 0.75); g.add(pm);
+          const pipe = new T.Mesh(new T.TorusGeometry(r * 0.3, r * 0.03, 6, 16, Math.PI), mat('copper')); pipe.position.set(Math.cos(a) * r * 0.62, h * 0.05, Math.sin(a) * r * 0.62); pipe.rotation.y = -a; pipe.rotation.z = Math.PI / 2; g.add(pipe); }
+        g.add(box(r * 0.3, h * 0.12, r * 0.08, 'black', 0, h * 0.3, r * 0.92)); break; }
+      case 'crystalFurnace': { g.add(cyl(r, r, h * 0.84, 'mylar', 0)); g.add(cyl(r * 0.88, r, h * 0.08, 'silver', -hh + h * 0.04)); g.add(cyl(r, r * 0.88, h * 0.08, 'silver', hh - h * 0.04));
+        for (const yb of [-0.25, 0.25]) g.add(cyl(r * 1.015, r * 1.015, h * 0.04, 'orange', yb * h));
+        const port = new T.Mesh(new T.CircleGeometry(r * 0.22, 24), mat('glow').clone()); port.material.color.setHex(0xffa040); port.material.emissive.setHex(0xff5a10); port.material.emissiveIntensity = 1.6; port.position.set(0, 0, r * 1.02); g.add(port);
+        g.add(new T.Mesh(new T.TorusGeometry(r * 0.25, r * 0.04, 8, 24), mat('dark')).translateZ(r * 1.02));
+        for (let k = 0; k < 6; k++) { const a = Math.PI + (k - 2.5) * 0.22; g.add(box(r * 0.5, h * 0.55, 0.02, 'white', Math.cos(a) * r * 1.2, 0, Math.sin(a) * r * 1.2).rotateY(-a)); }
+        for (let k = 0; k < 3; k++) { const a = k * 2.1 + 1, c = cyl(r * 0.08, r * 0.08, h * 0.5, 'gold', 0); c.position.set(Math.cos(a) * r * 1.05, 0, Math.sin(a) * r * 1.05); g.add(c); } break; }
+      case 'curio2': { const w = d.w; g.add(box(w * 0.82, h * 0.6, w * 0.82, 'mylar', 0, -h * 0.08)); g.add(cyl(r * 0.9, r * 0.9, h * 0.08, 'silver', -hh + h * 0.04)); g.add(cyl(r * 0.9, r * 0.9, h * 0.06, 'silver', hh - h * 0.03));
+        g.add(box(w * 0.6, h * 0.14, w * 0.6, 'white', 0, h * 0.3));
+        for (let i = 0; i < 3; i++) g.add(box(w * 0.5, h * 0.06, 0.01, 'dark', 0, -h * 0.25 + i * h * 0.11, w * 0.415));
+        const s1 = box(w * 0.08, h * 0.3, w * 0.08, 'silver', w * 0.25, h * 0.45); g.add(s1); const s2 = box(w * 0.3, w * 0.06, w * 0.06, 'silver', w * 0.38, h * 0.6); g.add(s2);
+        const hand = box(w * 0.08, w * 0.1, w * 0.08, 'yellow', w * 0.52, h * 0.55); g.add(hand);
+        const ant = cyl(0.008, 0.008, h * 0.4, 'silver', hh + h * 0.15); ant.position.x = -w * 0.25; g.add(ant); g.add(new T.Mesh(new T.SphereGeometry(0.02, 8, 6), mat('red')).translateY(hh + h * 0.35).translateX(-w * 0.25)); break; }
+      case 'hypatie': { g.add(cyl(r, r, h * 0.84, 'white', 0)); g.add(cyl(r * 0.82, r, h * 0.08, 'silver', -hh + h * 0.04)); g.add(cyl(r, r * 0.82, h * 0.08, 'silver', hh - h * 0.04));
+        for (let i = 0; i < 5; i++) g.add(cyl(r * 1.01, r * 1.01, h * 0.02, i === 2 ? 'orange' : 'green', -h * 0.36 + i * h * 0.18));
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) { const a = k * Math.PI + 0.3, wdw = new T.Mesh(new T.CircleGeometry(r * 0.07, 18), mat('glass')); wdw.position.set(Math.cos(a) * r * 1.005, -h * 0.27 + i * h * 0.18, Math.sin(a) * r * 1.005); wdw.lookAt(Math.cos(a) * r * 3, wdw.position.y, Math.sin(a) * r * 3); g.add(wdw); }
+        // coupole d'observation latérale
+        const ca = Math.PI / 2 + 0.3, cx = Math.cos(ca) * r, cz = Math.sin(ca) * r, cb = cyl(r * 0.32, r * 0.36, r * 0.2, 'white', 0); cb.position.set(cx * 1.05, h * 0.18, cz * 1.05); cb.lookAt(cx * 3, h * 0.18, cz * 3); cb.rotateX(Math.PI / 2); g.add(cb);
+        const cd = new T.Mesh(new T.SphereGeometry(r * 0.3, 20, 10, 0, TAU, 0, Math.PI / 2), mat('glass')); cd.position.set(cx * 1.13, h * 0.18, cz * 1.13); cd.lookAt(cx * 3, h * 0.18, cz * 3); cd.rotateX(Math.PI / 2); g.add(cd);
+        // plateforme d'expériences exposées
+        const pa = -Math.PI / 2 + 0.3, px = Math.cos(pa), pz = Math.sin(pa), plat = box(r * 0.9, 0.05, h * 0.45, 'silver', px * r * 1.3, -h * 0.12, pz * r * 1.3); plat.rotation.y = -pa + Math.PI / 2; g.add(plat);
+        for (let i = 0; i < 4; i++) { const o = (i - 1.5) * h * 0.1, b = box(r * 0.3, r * 0.25, h * 0.07, ['gold', 'white', 'navy', 'gold'][i], 0, 0, 0); b.position.set(px * r * 1.3 - pz * o, -h * 0.12 + r * 0.15, pz * r * 1.3 + px * o); b.rotation.y = -pa; g.add(b); }
+        for (const t of [-0.15, 0.15]) g.add(box(0.04, 0.04, r * 0.4, 'silver', px * r * 1.12 + 0, -h * 0.12, pz * r * 1.12 + t * h).rotateY(-pa));
+        // radiateur
+        const ra = 0.3, rx = Math.cos(ra), rz = Math.sin(ra), rad = box(r * 1.1, h * 0.5, 0.03, 'white', rx * r * 1.75, 0, rz * r * 1.75); rad.rotation.y = -ra + Math.PI / 2; g.add(rad); const arm = box(r * 0.65, 0.05, 0.05, 'silver', rx * r * 1.3, 0, rz * r * 1.3); arm.rotation.y = -ra; g.add(arm);
+        g.add(boltRing(r * 0.75, hh - h * 0.003, 20, 0.03)); g.add(boltRing(r * 0.75, -hh + h * 0.003, 20, 0.03)); break; }
       case 'reactor': { g.add(cyl(r * 0.55, r * 0.55, h * 0.45, 'dark', hh - h * 0.225)); g.add(cyl(r * 0.6, r * 0.6, h * 0.04, 'yellow', hh - h * 0.1));
         g.add(new T.Mesh(lathe([[r * 0.45, -hh], [r, -hh + h * 0.08], [r * 0.95, -hh + h * 0.5], [r * 0.55, -hh + h * 0.55], [0, -hh + h * 0.55]]), mat('silver')));
         for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, f = box(0.03, h * 0.45, r * 0.5, 'white', Math.cos(a) * r * 0.75, -hh + h * 0.28, Math.sin(a) * r * 0.75); f.rotation.y = -a; g.add(f); } break; }
@@ -456,7 +496,7 @@ const GFX = { ready: false };
     return g;
   }
   /* Détails communs : cadre sombre autour de chaque hublot, mains courantes et prises EVA sur les modules habitables. */
-  const RAILS = { hab: 1, lab: 1, stationHab: 1, stationCore: 1, baseHab: 1 };
+  const RAILS = { hab: 1, lab: 1, stationHab: 1, stationCore: 1, baseHab: 1, bioMod: 1, hypatie: 1 };
   function detailPass(g, d, r, h) { const glass = mat('glass'), add = [];
     g.traverse(o => { if (o.isMesh && o.material === glass && o.geometry.type === 'CircleGeometry') { const rw = o.geometry.parameters.radius, f = new T.Mesh(new T.TorusGeometry(rw * 1.04, rw * 0.13, 6, 24), mat('dark')); f.position.copy(o.position); f.quaternion.copy(o.quaternion); add.push([o.parent, f]); } });
     for (const [p, f] of add) p.add(f);
@@ -495,6 +535,30 @@ const GFX = { ready: false };
       case 'wing': { const sh = new T.Shape(); sh.moveTo(0, hh); sh.lineTo(0, -hh); sh.lineTo(w, -hh + h * 0.08); sh.lineTo(w * 0.92, -hh + h * 0.3); sh.lineTo(0, hh);
         const geo = new T.ExtrudeGeometry(sh, { depth: Math.max(0.08, w * 0.05), bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }); geo.translate(0, 0, -Math.max(0.08, w * 0.05) / 2); g.add(new T.Mesh(geo, mat('white')));
         const lead = new T.Shape(); lead.moveTo(0, hh); lead.lineTo(w * 0.92, -hh + h * 0.3); lead.lineTo(w * 0.86, -hh + h * 0.3); lead.lineTo(0, hh - h * 0.12); const lg = new T.ExtrudeGeometry(lead, { depth: Math.max(0.1, w * 0.06), bevelEnabled: false }); lg.translate(0, 0, -Math.max(0.1, w * 0.06) / 2); g.add(new T.Mesh(lg, mat('black'))); break; }
+      case 'aurora': { g.add(box(w * 0.18, h * 0.9, w * 0.6, 'navy', w * 0.09)); g.add(box(w * 0.3, h * 0.08, w * 0.5, 'silver', w * 0.2, -hh * 0.75));
+        const body = cyl(w * 0.22, w * 0.26, h * 0.55, 'white', 0); body.position.x = w * 0.45; g.add(body);
+        const dome = new T.Mesh(new T.SphereGeometry(w * 0.2, 20, 10, 0, TAU, 0, Math.PI / 2), mat('glass')); dome.position.set(w * 0.45, h * 0.275, 0); g.add(dome);
+        const bf = cyl(w * 0.3, w * 0.24, h * 0.12, 'black', h * 0.22, 20, true); bf.position.x = w * 0.45; bf.material = mat('black').clone(); bf.material.side = T.DoubleSide; g.add(bf);
+        for (const z of [-1, 1]) { const f = box(w * 0.04, h * 0.4, w * 0.04, 'silver', w * 0.3, -h * 0.1, z * w * 0.18); g.add(f); }
+        g.add(box(w * 0.05, h * 0.05, w * 0.05, 'red', w * 0.6, -h * 0.2, w * 0.15)); break; }
+      case 'cosmic': { g.add(box(w * 0.5, h * 0.9, w * 0.8, 'gold', w * 0.25));
+        for (let i = 0; i < 5; i++) g.add(box(w * 0.56, h * 0.035, w * 0.7, i % 2 ? 'dark' : 'silver', w * 0.3, -hh * 0.6 + i * h * 0.16));
+        const sc = cyl(w * 0.14, w * 0.14, h * 0.7, 'frost', 0); sc.position.set(w * 0.68, 0, 0); g.add(sc);
+        const pm = cyl(w * 0.1, w * 0.12, h * 0.15, 'dark', -hh * 0.5); pm.position.x = w * 0.68; g.add(pm);
+        const cab = new T.Mesh(new T.TorusGeometry(w * 0.12, w * 0.015, 6, 12, Math.PI), mat('black')); cab.position.set(w * 0.55, -hh * 0.75, w * 0.2); g.add(cab); break; }
+      case 'radioDish': { g.add(box(w * 0.12, h * 0.5, w * 0.3, 'silver', w * 0.06)); const mast = cyl(w * 0.04, w * 0.05, w * 0.4, 'silver', 0); mast.rotation.z = Math.PI / 2; mast.position.x = w * 0.25; g.add(mast);
+        const R0 = w * 0.48, dg = new T.Group(); const bowl = new T.Mesh(lathe(Array.from({ length: 9 }, (_, i) => { const x = R0 * i / 8; return [x, x * x / (R0 * 1.6)]; }), 28), mat('white').clone()); bowl.material.side = T.DoubleSide; dg.add(bowl);
+        const rim = new T.Mesh(new T.TorusGeometry(R0, w * 0.015, 6, 28), mat('silver')); rim.rotation.x = Math.PI / 2; rim.position.y = R0 / 1.6; dg.add(rim);
+        for (let k = 0; k < 3; k++) { const a = k / 3 * TAU, st = cyl(w * 0.008, w * 0.008, R0 * 1.05, 'silver', 0); st.position.set(Math.cos(a) * R0 * 0.45, R0 * 0.55, Math.sin(a) * R0 * 0.45); st.lookAt(0, R0 * 0.95, 0); st.rotateX(Math.PI / 2); dg.add(st); }
+        const horn = cyl(w * 0.03, w * 0.06, w * 0.1, 'gold', R0 * 0.9); dg.add(horn); dg.rotation.z = -Math.PI / 2 + 0.5; dg.position.x = w * 0.45; g.add(dg); break; }
+      case 'corer': { g.add(box(w * 0.14, h * 0.8, w * 0.5, 'dark', w * 0.07, h * 0.05));
+        for (const z of [-1, 1]) g.add(box(w * 0.05, h * 1.0, w * 0.05, 'silver', w * 0.55, 0, z * w * 0.2));
+        g.add(box(w * 0.5, w * 0.05, w * 0.5, 'silver', w * 0.35, hh * 0.9)); g.add(box(w * 0.5, w * 0.05, w * 0.5, 'silver', w * 0.35, -hh * 0.55));
+        const mot = box(w * 0.3, h * 0.2, w * 0.3, 'yellow', w * 0.55, hh * 0.6); g.add(mot); g.add(box(w * 0.32, h * 0.04, w * 0.32, 'black', w * 0.55, hh * 0.45));
+        const rod = cyl(w * 0.04, w * 0.04, h * 1.1, 'silver', -h * 0.05); rod.position.x = w * 0.55; g.add(rod);
+        const bit = cyl(w * 0.07, w * 0.06, h * 0.15, 'copper', -hh - h * 0.05); bit.position.x = w * 0.55; g.add(bit);
+        const car = cyl(w * 0.16, w * 0.16, h * 0.08, 'white', -hh * 0.2, 16); car.position.set(w * 0.25, -hh * 0.2, w * 0.28); g.add(car);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, t = cyl(w * 0.025, w * 0.025, h * 0.12, 'glass', -hh * 0.12); t.position.set(w * 0.25 + Math.cos(a) * w * 0.11, -hh * 0.12, w * 0.28 + Math.sin(a) * w * 0.11); g.add(t); } break; }
       case 'inst': { const C = d.col || 'white', L = d.look || 'box';
         if (L === 'box') { g.add(box(w * 0.5, h, w, C, w * 0.25)); g.add(box(w * 0.51, h * 0.12, w * 0.6, 'silver', w * 0.25, hh * 0.6)); }
         else if (L === 'cyl') { const c = cyl(w * 0.3, w * 0.3, h, C, 0); c.position.x = w * 0.35; g.add(c); g.add(box(0.1, h * 0.3, 0.1, 'silver', 0.05)); }
