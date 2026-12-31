@@ -245,7 +245,7 @@ function surfaceProduction(v, dt, powered) {
 function partFlag(v, k) { let f = false; forEachInst(v.parts, (p, d) => { if (d[k]) f = true; }); return f; }
 /* ---------------- Pièces déployables (panneaux, antennes, voiles) et train d'atterrissage ---------------- */
 const DEP_SHAPES = { solar: 1, solarL: 1, solarRoll: 1, solarConc: 1, dish: 1, dishL: 1, sail: 1, arm: 1 };
-function isDep(d) { return !!DEP_SHAPES[d.shape] || (d.shape === 'radiator' && (d.panel || 0) >= 2); }
+function isDep(d) { return !!DEP_SHAPES[d.shape] || !!d.depDrill || (d.shape === 'radiator' && (d.panel || 0) >= 2); }
 function isLeg(d) { return d.shape === 'leg'; }
 function depOn(v) { return v.dep !== false; }
 function gearOn(v) { return v.gear !== false; }

@@ -122,12 +122,61 @@
     sheet('🌌 Galaxies lointaines', h);
   }
 
+  /* ================= 4. CONSTRUCTION : chantier orbital, vols éprouvés ================= */
+  function isYard(v) { if (!v || v.dead || v.kind !== 'ship' || v.landed) return false; let y = false; forEachInst(v.parts, (p, d) => { if (d.yard) y = true; }); return y; }
+  function yards() { return U().vessels.filter(isYard); }
+  function designMass(D) { try { return geom(mkParts(D)).M; } catch (e) { return 10; } }
+  const _doLaunch2 = doLaunch;
+  doLaunch = function (D, name, crew, cost) {
+    const Y = yards(); if (!Y.length) return _doLaunch2(D, name, crew, cost);
+    const M = designMass(D), met = Math.max(1, Math.ceil(M / 10)), extra = Math.round(cost * 0.15);
+    modal(`<h2>🏗 Site de lancement</h2><p class="muted">Tu as ${Y.length} chantier${Y.length > 1 ? 's' : ''} orbital${Y.length > 1 ? 'aux' : ''}. Construire là-haut évite le décollage : ${M.toFixed(1)} t → <b>${met} t de métaux</b> pris au chantier${usesFunds() ? ' + ' + money(extra) : ''}.</p>` +
+      Y.map(y => `<div class="apg"><div class="grow">${esc(y.name)}<br><small class="muted">${BODIES[y.body].name} · 🔩 ${resTotal(y, 'MET').toFixed(1)} t</small></div><button data-yd="${y.id}" class="btn-accent" ${resTotal(y, 'MET') < met ? 'disabled' : ''}>Lancer ici</button></div>`).join(''),
+      [{ label: '🚀 Rampe de Terra', fn: () => _doLaunch2(D, name, crew, cost) }], { onOpen: () => document.querySelectorAll('[data-yd]').forEach(b => b.onclick = () => { const y = vById(+b.dataset.yd); if (!y) return;
+        if (usesFunds() && G.funds < cost + extra) { toast('Fonds insuffisants.'); return; } closeModal(); yardLaunch(D, name, crew, cost + extra, y, met); }) });
+  };
+  function yardLaunch(D, name, crew, cost, y, met) {
+    const v = launchVessel(JSON.parse(JSON.stringify(D)), name, crew, usesFunds() ? cost : 0); resDraw(y, 'MET', met);
+    const t = U().t, s = stateAt(y, t), sp = Math.hypot(s[2], s[3]) || 1, back = 120;
+    Object.assign(v, { body: y.body, pl: y.pl || null, x: s[0] - s[2] / sp * back, y: s[1] - s[3] / sp * back, vx: s[2], vy: s[3], t0: t, landed: false, throttle: 0, a: Math.atan2(s[3], s[2]), w: 0, yardBorn: y.id });
+    v.sasT = v.a; v.flew = true; completeMission('yard1'); logEvent('🏗 ' + name + ' lancé depuis le chantier ' + y.name); enterFlight(false);
+    toast('🏗 <b>' + esc(name) + '</b> sort du chantier orbital ' + esc(y.name) + ' (' + BODIES[y.body].name + '). <b>ÉTAGE</b> pour allumer.', true, 5200);
+  }
+  // Vols éprouvés : un vaisseau lancé de Terra qui s'amarre à une station ou rejoint une base devient un modèle de route automatique
+  const SNAP = {};
+  function snapTick() { for (const v of U().vessels) { if (v.dead || v.kind !== 'ship' || !v.design || v.yardBorn) continue; const r = {};
+      for (const k of ['LS', 'O2', 'LF', 'MET', 'ORE', 'ICE', 'XE', 'LH', 'CRY', 'BGZ', 'GAS', 'HE3']) { const q = resTotal(v, k); if (q > 1e-3) r[k] = +q.toFixed(3); }
+      SNAP[v.id] = { name: v.name, res: r, cost: v.cost || 0, crew: v.crew.length, launchT: v.launchT || 0, design: v.design }; } }
+  function proven(snap, to) { if (!snap || !to) return; G.proven = G.proven || []; const days = Math.max(0.1, (U().t - snap.launchT) / DAY);
+    if (G.proven.some(p => p.to === to.id && p.name === snap.name)) return;
+    G.proven.push({ name: snap.name, to: to.id, toName: to.name, body: to.body, res: snap.res, cost: snap.cost, days: +days.toFixed(1) });
+    note('🧭 Vol éprouvé : <b>' + esc(snap.name) + '</b> → ' + esc(to.name) + '. Tu peux en faire une route automatique (Centre spatial › Colonies & logistique).', true); }
+  const _alias = aliasV;
+  aliasV = function (from, to) { _alias(from, to); try { const s = SNAP[from], tv = resolveV(to); if (s && tv && (isStation(tv) || tv.landed)) proven(s, tv); } catch (e) { } };
+  function landedProven() { for (const v of U().vessels) { if (v.dead || !v.landed || v.body === 'terra' || !v.design || v.provenChk) continue; const g = baseGroup(v).filter(o => o !== v); if (g.length) { v.provenChk = true; proven(SNAP[v.id], g[0]); } } }
+  function provTick(dd) { if (!G.proutes) return; const t = U().t;
+    for (const R of G.proutes) { if (t < R.next) continue; R.next = t + R.every * DAY; const to = resolveV(R.to); if (!to) { R.err = 'destination introuvable'; continue; }
+      const fee = usesFunds() ? Math.round(R.cost * 0.5) : 0; if (G.funds < fee && usesFunds()) { R.err = 'fonds insuffisants'; continue; }
+      let got = 0; for (const k in R.res) { const free = Math.max(0, resCap(to, k) - resTotal(to, k)), a = Math.min(R.res[k], free); if (a > 1e-4) { resAdd(to, k, a); got += a; } }
+      if (got < 1e-3) { R.err = 'destination pleine'; continue; } if (usesFunds()) G.funds -= fee; R.err = null; R.n = (R.n || 0) + 1; } void dd; }
+  TICKS.push(provTick);
+  function provenHTML() { const P = G.proven || [], R = G.proutes || []; if (!P.length && !R.length) return '<p class="muted" style="font-size:12px">Aucun vol éprouvé. Lance un cargo depuis Terra et amarre-le à une station (ou pose-le près d\'une base) : son chargement devient un modèle de route automatique, livré à moitié prix.</p>';
+    let h = P.map((p, i) => `<div class="apg"><div class="grow"><b>${esc(p.name)}</b> → ${esc(p.toName)}<br><small class="muted">${Object.keys(p.res).map(k => (RES_LBL[k] || ['', k])[0] + ' ' + p.res[k].toFixed(1)).join(' · ') || '—'} · vol de ${p.days} j${usesFunds() ? ' · ' + money(Math.round(p.cost * 0.5)) + ' par livraison' : ''}</small></div><button data-pr="${i}">Route</button></div>`).join('');
+    h += R.map((r, i) => `<div class="apg"><div class="grow">🔁 ${esc(r.name)} → ${esc(r.toName)} · tous les ${r.every} j<br><small class="muted">${r.n || 0} livraison(s)${r.err ? ' · ⚠ ' + r.err : ''}</small></div><button data-prd="${i}">✕</button></div>`).join(''); return h; }
+  function provenWire(root, redraw) { root.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { const p = G.proven[+b.dataset.pr]; G.proutes = G.proutes || [];
+      const every = Math.max(5, Math.ceil(p.days * 2)); G.proutes.push({ name: p.name, to: p.to, toName: p.toName, res: p.res, cost: p.cost, every, next: U().t + every * DAY }); save(); toast('🔁 Route « ' + p.name + ' » créée : une livraison tous les ' + every + ' jours.'); redraw(); });
+    root.querySelectorAll('[data-prd]').forEach(b => b.onclick = () => { G.proutes.splice(+b.dataset.prd, 1); save(); redraw(); }); }
+  function provenInject() { const pb = $('#pBody'), tt = $('#pTitle'); if (!pb || !tt || tt.textContent !== 'Colonies & logistique' || pb.querySelector('#provBox')) return;
+    const d = document.createElement('div'); d.innerHTML = '<div class="sec">🧭 Vols éprouvés (routes automatiques)</div><div class="card" id="provBox">' + provenHTML() + '</div>'; pb.appendChild(d);
+    const redraw = () => { const bx = pb.querySelector('#provBox'); if (bx) { bx.innerHTML = provenHTML(); provenWire(bx, redraw); } }; provenWire(d, redraw); }
+  setTimeout(() => { const pb = $('#pBody'); if (pb) new MutationObserver(provenInject).observe(pb, { childList: true }); }, 0);
+
   /* ================= boucle v24 ================= */
   let lastT = null, n = 0;
   // (TICKS déclaré plus haut)
   function loop() { requestAnimationFrame(loop);
     try { if (!window.G || !G.u) return; const t = U().t; if (lastT == null || t < lastT) lastT = t; const dG = t - lastT;
-      if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); if (n % 30 === 0) { gateTick(); milestoneTick(); } }
+      if (++n % 10 === 0) { scanTick(); if (n % 60 === 0) covSave(); if (n % 30 === 0) { gateTick(); milestoneTick(); snapTick(); landedProven(); } }
       if (dG > 0) { lastT = t; for (const f of TICKS) f(dG / DAY, dG); } } catch (e) { console.error(e); } }
   function initUI() {
     const mt = $('#mapTools'); if (mt && !$('#bCarto')) { const b = document.createElement('button'); b.id = 'bCarto'; b.textContent = '🛰 Carto'; b.onclick = cartoSheet; mt.appendChild(b); }

@@ -48,7 +48,7 @@ function mineTally(v, res, amt) {
 function mineStep(v, dt) {
   const ast = astPart(v), b = BODIES[v.body], ground = v.landed && b.type !== 'gas' && b.type !== 'star';
   if (!ast && !ground) return 0; if (ast && ast.r.ORE <= 1e-6 && !ground) return 0;
-  let drills = 0, isru = 0; forEachInst(v.parts, (p, d) => { if (d.drill) drills += d.drill * p.n; if (d.isru) isru = Math.max(isru, d.isru); }); if (!drills) return 0; drills *= v._heatEff == null ? 1 : v._heatEff;
+  let drills = 0, isru = 0; forEachInst(v.parts, (p, d) => { if (d.drill && partActive(v, d)) drills += d.drill * p.n; if (d.isru) isru = Math.max(isru, d.isru); }); if (!drills) return 0; drills *= v._heatEff == null ? 1 : v._heatEff;
   const ab = res => ast ? ({ ORE: 1, MET: 0.3, ICE: 0.2 })[res] || 0 : resAb(v, res);
   const take = (res, amt) => { amt *= ab(res); if (amt <= 0) return 0; if (ast) { const t = Math.min(amt, ast.r.ORE); ast.r.ORE -= t; G.astMined = (G.astMined || 0) + t; if (G.astMined >= 5) completeMission('astMine'); return t; } return amt; };
   let use = 0; const D = Math.min(drills, 3);

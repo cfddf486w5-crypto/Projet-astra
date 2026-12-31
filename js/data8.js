@@ -28,12 +28,14 @@ const NP8 = {
     desc: 'Atelier spatial : depuis le hangar, construis et lance un vaisseau directement à côté de cette station (« Site : chantier orbital »), sans décoller de Terra. Coûte 15 % de plus et consomme des métaux (1 t par tranche de 10 t).' },
   armRobot: { name: 'Bras robotique Héron', cat: 'util', cost: 18000, m: 0.25, h: 1.6, w: 0.5, shape: 'arm', radial: true, arm: 12,
     desc: 'Bras articulé de 12 m qui se déplie : l\'amarrage accepte jusqu\'à 12 m de distance et 3 m/s, le bras ramène l\'autre vaisseau. Se replie pour la montée.' },
+  drillDeep: { name: 'Foreuse déployable Mammouth', cat: 'station', cost: 14000, m: 0.6, h: 2.2, w: 0.7, shape: 'drill', radial: true, drill: 1.4, depDrill: true,
+    desc: 'Grosse foreuse télescopique : 4 fois la Taupe, mais elle doit être déployée (bouton DÉPLOYER) une fois posé·e. Elle s\'arrache si on décolle tête déployée dans l\'atmosphère.' },
   rotorE: { name: 'Rotor électrique Libellule', cat: 'eng', cost: 9000, m: 0.3, thrust: 14, ispA: 1, ispV: 1, h: 0.8, w: 3.2, shape: 'rotor', rotor: 22,
     desc: 'Hélice électrique pour voler dans une atmosphère (Terra, Éden, Lyre, Thalassa, Mirage…). Poussée selon la densité de l\'air, 22 ⚡/s à plein régime. Aucun effet dans le vide.' },
 };
 for (const k in NP8) { NP8[k].id = k; NP8[k].r = NP8[k].r || {}; PARTS[k] = NP8[k]; }
 TECH.push(
-  { id: 'mapping', name: 'Cartographie orbitale', col: 5, row: 9, cost: 120, req: ['prospect'], parts: ['scanAtlas', 'armRobot', 'rotorE'] },
+  { id: 'mapping', name: 'Cartographie orbitale', col: 5, row: 9, cost: 120, req: ['prospect'], parts: ['scanAtlas', 'armRobot', 'rotorE', 'drillDeep'] },
   { id: 'deepListen', name: 'Écoute du ciel profond', col: 10, row: 6, cost: 3200, req: ['jumpTech'], parts: ['sigDish', 'reflectorL', 'cryBin', 'bgzTank', 'bgzReactor'] },
   { id: 'gateTech', name: 'Portes de saut', col: 10, row: 7, cost: 4800, req: ['jumpTech'], parts: ['gateSeg', 'gateCore'] },
   { id: 'yardTech', name: 'Chantiers orbitaux', col: 8, row: 9, cost: 1400, req: ['future'], parts: ['yard'] },

@@ -530,7 +530,7 @@ const GFX = { ready: false };
   }
   GFX.buildVessel = buildVessel;
   /* Pièces mobiles : jambes qui se replient contre la coque, panneaux en accordéon, antennes paraboliques qui se plient. */
-  const RIG = { leg: ['leg', 0.08, 0.2], solar: ['panel', 0.28, 0], solarL: ['panel', 0.28, 0], solarRoll: ['panel', 0.2, 0], solarConc: ['panel', 0.3, 0], dish: ['dish', 0.25, 0], dishL: ['dish', 0.25, 0], radiator: ['panel', 0.12, 0], arm: ['arm', 0.2, 0] };
+  const RIG = { leg: ['leg', 0.08, 0.2], solar: ['panel', 0.28, 0], solarL: ['panel', 0.28, 0], solarRoll: ['panel', 0.2, 0], solarConc: ['panel', 0.3, 0], dish: ['dish', 0.25, 0], dishL: ['dish', 0.25, 0], radiator: ['panel', 0.12, 0], arm: ['arm', 0.2, 0], drill: ['drill', 0.1, 0] };
   function rigDeploy(rm, gd) {
     const R = RIG[gd.shape]; if (!R || rm.children.length < 2 || (gd.shape !== 'leg' && typeof isDep === 'function' && !isDep(gd))) return null;
     const piv = new T.Group(); piv.position.set(R[1], R[2], 0); const keep = R[0] === 'leg' ? rm.children[rm.children.length - 1] : rm.children[0];
@@ -540,6 +540,7 @@ const GFX = { ready: false };
   function applyRig(d) { const c = d.cur;
     if (d.kind === 'leg') d.piv.rotation.z = (1 - c) * 2.75;
     else if (d.kind === 'panel') d.piv.scale.set(0.04 + 0.96 * c, 1, 0.6 + 0.4 * c);
+    else if (d.kind === 'drill') d.piv.scale.set(1, 0.3 + 0.7 * c, 1);
     else if (d.kind === 'arm') { d.piv.rotation.z = (1 - c) * 1.45; d.piv.scale.set(0.35 + 0.65 * c, 1, 1); }
     else { const k = 0.3 + 0.7 * c; d.piv.scale.set(k, k, k); d.piv.rotation.z = (1 - c) * 1.35; } }
   GFX.animDeploy = function (o, v, dt) { const ds = o.userData.deps; if (!ds || !ds.length) return; const tD = depOn(v) ? 1 : 0, tG = gearOn(v) ? 1 : 0;
