@@ -11,7 +11,7 @@ const tallyOf = k => (G.tally && G.tally[k]) || 0;
 function labParts(v) { const L = []; if (v.kind === 'ship') forEachInst(v.parts, (p, d) => { if (d.lab) L.push({ p, d }); }); return L; }
 function labLoc(v) {
   const b = BODIES[v.body], sit = situation(v), s = (b.sci && b.sci[sit]) || 1, mult = v.body === 'terra' ? s : 1 + 0.5 * s;
-  const biome = (sit === 'sol' || sit === 'eau') ? biomeOf(b, Math.atan2(v.y, v.x)) : null;
+  const biome = (sit === 'sol' || sit === 'eau') ? biomeOf(b, Math.atan2(v.y, v.x), v.pl) : null;
   return { key: v.body + '.' + sit + (biome ? '.' + biome : ''), mult, max: 40 * mult, label: b.name + ' · ' + SITS[sit] + (biome ? ' · ' + biome : '') };
 }
 function labPool(L) { G.labPool = G.labPool || {}; const P = G.labPool[L.key]; if (!P) return { left: L.max, t: U().t };
@@ -36,7 +36,7 @@ function passiveLab(v, dt) {
 
 /* ---------------- Ressources ---------------- */
 function resAb(v, res) { if (v.body === 'terra') return 0; const a = (RES_AB[v.body] || {})[res] || 0; if (!a) return 0;
-  if (v.landed) { const bi = biomeOf(BODIES[v.body], Math.atan2(v.y, v.x)); if (bi) return a * (0.5 + hash01(v.body + bi + res)); } return a; }
+  if (v.landed) { const bi = biomeOf(BODIES[v.body], Math.atan2(v.y, v.x), v.pl); if (bi) return a * (0.5 + hash01(v.body + bi + res)); } return a; }
 function biomeAbund(bodyId) { const b = BODIES[bodyId], A = RES_AB[bodyId] || {}; return (b.biomes || [null]).map(bi => ({ bi, ab: Object.fromEntries(Object.keys(A).map(k => [k, A[k] * (bi ? 0.5 + hash01(bodyId + bi + k) : 1)])) })); }
 function mineTally(v, res, amt) {
   if (amt <= 0 || v.body === 'terra') return; const s = tally('mine:' + v.body + ':' + res, amt); tally('mine:' + res, amt);
@@ -61,7 +61,7 @@ function mineStep(v, dt) {
 function industryStep(v, dt, powered) {
   if (v.kind !== 'ship' || dt <= 0) return 0; let use = 0; const b = BODIES[v.body], he = v._heatEff == null ? 1 : v._heatEff;
   // scanner
-  if (!v.landed && v.body !== 'terra' && partFlag(v, 'scan') && b.type !== 'star') { G.scanned = G.scanned || {}; if (!G.scanned[v.body]) { const el = orbitElems(v.x, v.y, v.vx, v.vy, b.mu); if (el.closed && el.ra < (b.soi || Infinity)) { G.scanned[v.body] = 1; note('📡 Ressources de ' + b.name + ' cartographiées : voir ⚡ Systèmes.', true); logEvent('Scan des ressources de ' + b.name); } } }
+  // scanner : la cartographie est maintenant progressive (js/feat2.js, trace au sol)
   if (!powered) return 0;
   // collecteurs atmosphériques
   if (b.atmo && v.body !== 'terra' && altOf(v) < b.atmo) { const rho = b.rho0 * Math.exp(-Math.max(0, altOf(v)) / b.H), f = Math.min(1, rho / 0.05);

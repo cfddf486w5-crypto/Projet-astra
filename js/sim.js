@@ -117,7 +117,7 @@ function sasTarget(v) {
     case 'node': return v.node && v.node.rem ? (Math.hypot(v.node.rem[0], v.node.rem[1]) > 0.05 ? Math.atan2(v.node.rem[1], v.node.rem[0]) : (sp > 0.5 ? Math.atan2(v.vy, v.vx) : null)) : null;
     case 'nrm': case 'anrm': return sp > 0.5 ? Math.atan2(v.vy, v.vx) : null;
     case 'ap': return v.apA != null ? v.apA : null;
-    case 'tgt': case 'atgt': case 'rvr': { const tg = v.tgtV ? vById(v.tgtV) : null; if (!tg || tg.dead || tg.body !== v.body) return null; const q = stateAt(tg, U().t);
+    case 'tgt': case 'atgt': case 'rvr': { const tg = v.tgtV ? vById(v.tgtV) : null; if (!tg || tg.dead || tg.body !== v.body) return null; const q = stateIn(tg, U().t, v.pl);
       if (v.sas === 'rvr') { const rx = v.vx - q[2], ry = v.vy - q[3]; return Math.hypot(rx, ry) > 0.02 ? Math.atan2(-ry, -rx) : null; }
       const a = Math.atan2(q[1] - v.y, q[0] - v.x); return v.sas === 'tgt' ? a : a + Math.PI; }
   } return null;
@@ -133,9 +133,11 @@ function normalKick(v, dvn) { if (!dvn) return; const P0 = v.pl, n = plNormal(P0
   const hs0 = (r[0] * w[1] - r[1] * w[0]), flip = Math.sign(n[2]) !== Math.sign(plNormal(ns.pl)[2]);
   v.a = mapA(v.a); if (v.sasT != null) v.sasT = mapA(v.sasT); if (v.node && v.node.rem) { v.node.rem = mapV(v.node.rem[0], v.node.rem[1]); v.node.vec = mapV(v.node.vec[0], v.node.vec[1]); }
   if (v.landed) return; void hs0; void flip; }
+// état d'un autre vaisseau exprimé dans le plan orbital pl (pour viser, se rapprocher, s'amarrer)
+function stateIn(o, t, pl) { const s = stateAt(o, t); return o.pl === pl || (!o.pl && !pl) ? s : rebase(s, o.pl, pl).s; }
 function stateAt(v, t) { if (v.landed || v.kind === 'flag') return [v.x, v.y, 0, 0]; if (t === v.t0) return [v.x, v.y, v.vx, v.vy]; return kepler(v.x, v.y, v.vx, v.vy, t - v.t0, BODIES[v.body].mu); }
 function altOf(v) { return Math.hypot(v.x, v.y) - BODIES[v.body].R; }
-function aglOf(v) { const b = BODIES[v.body]; return Math.hypot(v.x, v.y) - surfaceAt(b, Math.atan2(v.y, v.x)).r; }
+function aglOf(v) { const b = BODIES[v.body]; return Math.hypot(v.x, v.y) - surfaceAt(b, Math.atan2(v.y, v.x), v.pl).r; }
 function situation(v) {
   const b = BODIES[v.body], alt = altOf(v);
   if (v.landed) return v.water ? 'eau' : 'sol';
@@ -407,7 +409,7 @@ function physStep(v, dt, isActive) {
   // parachutes
   const nc = nChutes(v);
   if (nc && v.chute !== 'stowed') {
-    const agl = r - surfaceAt(b, Math.atan2(v.y, v.x)).r;
+    const agl = r - surfaceAt(b, Math.atan2(v.y, v.x), v.pl).r;
     if (v.chute === 'armed' && !v.landed && b.atmo && rho > 0.003 && sp < 500 && sp > 2) v.chute = 'semi';
     if (v.chute === 'semi' && agl < 1000) v.chute = 'full';
     const tg = v.landed ? 0 : v.chute === 'full' ? 1 : v.chute === 'semi' ? 0.12 : 0; v.chuteDep += (tg - v.chuteDep) * Math.min(1, dt * 0.8);
@@ -440,7 +442,7 @@ function physStep(v, dt, isActive) {
 function roverSpeed(v) { let n = 0, s = 0, ec = 0; forEachInst(v.parts, (p, d) => { if (d.wheel) { n += p.n; s = Math.max(s, d.wheel); ec += (d.wheelEC || 0.1) * p.n; } }); return n >= 2 ? { s, ec } : null; }
 function roverDrive(v, dt, gm, b) {
   const R = roverSpeed(v); if (!R) return 0; if (resTotal(v, 'EC') < 0.05) { RT.roverMsg = 'batterie vide'; return 0; }
-  const r0 = Math.hypot(v.x, v.y), th = Math.atan2(v.y, v.x), th2 = th - RT.rot * R.s * dt / r0, sf = surfaceAt(b, th2);
+  const r0 = Math.hypot(v.x, v.y), th = Math.atan2(v.y, v.x), th2 = th - RT.rot * R.s * dt / r0, sf = surfaceAt(b, th2, v.pl);
   if (sf.water) { RT.roverMsg = 'eau'; return 0; }
   const rr = sf.r + gm.comB; v.x = Math.cos(th2) * rr; v.y = Math.sin(th2) * rr; v.a = th2; v.water = false;
   resDraw(v, 'EC', R.ec * dt); v.odo = (v.odo || 0) + R.s * dt; RT.roverMsg = null; return 0;
@@ -468,7 +470,7 @@ function groundCheck(v, gm) {
   const dx = Math.cos(v.a), dy = Math.sin(v.a);
   const pts = [[v.x - dx * gm.comB, v.y - dy * gm.comB], [v.x + dx * gm.comT, v.y + dy * gm.comT], [v.x, v.y]];
   let pen = 0, water = false;
-  for (const [px, py] of pts) { const s = surfaceAt(b, Math.atan2(py, px)), d = s.r - Math.hypot(px, py); if (d > pen) { pen = d; water = s.water; } }
+  for (const [px, py] of pts) { const s = surfaceAt(b, Math.atan2(py, px), v.pl), d = s.r - Math.hypot(px, py); if (d > pen) { pen = d; water = s.water; } }
   if (pen <= 0) return;
   if (!v.landed) {
     const sp = Math.hypot(v.vx, v.vy), tol = legTol(v) * (water ? 1.7 : 1);
@@ -516,7 +518,7 @@ function evaStep(v, dt, isActive) {
   if (v.landed) {
     v.a = Math.atan2(uy, ux);
     if (inp[1] > 0 && v.eva.fuel > 0) { v.landed = false; v.vx += ux * 3.5; v.vy += uy * 3.5; }
-    else if (inp[0] !== 0) { const sp = 1.6 * inp[0], s = surfaceAt(b, Math.atan2(v.y, v.x)); const th = Math.atan2(v.y, v.x) + sp * dt / r; const s2 = surfaceAt(b, th); v.x = (s2.r + 0.9) * Math.cos(th); v.y = (s2.r + 0.9) * Math.sin(th); v.walk = (v.walk || 0) + dt * 6 * inp[0]; }
+    else if (inp[0] !== 0) { const sp = 1.6 * inp[0], s = surfaceAt(b, Math.atan2(v.y, v.x), v.pl); const th = Math.atan2(v.y, v.x) + sp * dt / r; const s2 = surfaceAt(b, th, v.pl); v.x = (s2.r + 0.9) * Math.cos(th); v.y = (s2.r + 0.9) * Math.sin(th); v.walk = (v.walk || 0) + dt * 6 * inp[0]; }
     v.vx = v.vy = 0; evaO2(v, dt); return;
   }
   evaO2(v, dt); if (v.dead) return;
@@ -527,7 +529,7 @@ function evaStep(v, dt, isActive) {
   v.vx += ax * dt; v.vy += ay * dt; v.x += v.vx * dt; v.y += v.vy * dt;
   // orientation : debout dans un champ de gravité, libre dans le vide
   v.a = angN(v.a + angDiff(Math.atan2(uy, ux), v.a) * Math.min(1, dt * (alt < 50000 ? 3 : 0.3)));
-  const s = surfaceAt(b, Math.atan2(v.y, v.x)), pen = s.r + 0.9 - Math.hypot(v.x, v.y);
+  const s = surfaceAt(b, Math.atan2(v.y, v.x), v.pl), pen = s.r + 0.9 - Math.hypot(v.x, v.y);
   if (pen > 0 && b.type !== 'gas') {
     const spd = Math.hypot(v.vx, v.vy);
     if (spd > 18) { destroyVessel(v, '💥 ' + v.name + ' a chuté trop vite (' + spd.toFixed(0) + ' m/s).'); return; }
@@ -541,7 +543,7 @@ function startEVA(v, crewId) {
   const k = G.crew.find(c => c.id === crewId), b = BODIES[v.body], gm = geom(v.parts);
   const dx = Math.cos(v.a), dy = Math.sin(v.a), off = gm.wmax / 2 + 1.2;
   let x = v.x + (-dy) * off, y = v.y + dx * off;
-  if (v.landed) { const th = Math.atan2(v.y, v.x) - off / Math.hypot(v.x, v.y), s = surfaceAt(b, th); x = (s.r + 0.9) * Math.cos(th); y = (s.r + 0.9) * Math.sin(th); }
+  if (v.landed) { const th = Math.atan2(v.y, v.x) - off / Math.hypot(v.x, v.y), s = surfaceAt(b, th, v.pl); x = (s.r + 0.9) * Math.cos(th); y = (s.r + 0.9) * Math.sin(th); }
   let suit = 6 * 3600; forEachInst(v.parts, (p, d) => { if (d.evaO2) suit = Math.max(suit, 6 * 3600 * d.evaO2); });
   if (v.o2 && !breathesAir(v)) { const got = resDraw(v, 'O2', suit / DAY); if (got * DAY < 600) { resAdd(v, 'O2', got); note('🫧 Pas assez d\'oxygène à bord pour remplir une combinaison.', true); return null; } suit = got * DAY; }
   v.crew = v.crew.filter(id => id !== crewId);
@@ -565,7 +567,7 @@ function board(e) {
 }
 function plantFlag(e) {
   if (!e || e.kind !== 'eva' || !e.landed) return; const k = G.crew.find(c => c.id === e.crew[0]);
-  const th = Math.atan2(e.y, e.x) + 1.5 / Math.hypot(e.x, e.y), s = surfaceAt(BODIES[e.body], th);
+  const th = Math.atan2(e.y, e.x) + 1.5 / Math.hypot(e.x, e.y), s = surfaceAt(BODIES[e.body], th, e.pl);
   newVessel({ pl: e.pl, kind: 'flag', name: 'Drapeau · ' + BODIES[e.body].name, body: e.body, x: s.r * Math.cos(th), y: s.r * Math.sin(th), a: th, landed: true, flew: true, crew: [], flagBy: k ? k.name : '' });
   note('🚩 Drapeau planté sur ' + BODIES[e.body].name + ' !', true); logEvent((k ? k.name : 'Un·e astronaute') + ' plante un drapeau sur ' + BODIES[e.body].name);
   if (e.body === 'selene') completeMission('mFlag');
@@ -652,7 +654,7 @@ function railsAdvance(v, tEnd, active) {
     if (margin < 30) {
       if (active) return false;
       if (b.atmo && r - b.R < b.atmo * 0.6) { destroyVessel(v, v.name + ' s\'est consumé dans l\'atmosphère de ' + b.name + '.'); return true; }
-      if (!b.atmo && r < b.R + b.hmax + 50) { const s = surfaceAt(b, Math.atan2(v.y, v.x)); if (r < s.r + 2) { destroyVessel(v, v.name + ' s\'est écrasé sur ' + b.name + '.'); return true; } }
+      if (!b.atmo && r < b.R + b.hmax + 50) { const s = surfaceAt(b, Math.atan2(v.y, v.x), v.pl); if (r < s.r + 2) { destroyVessel(v, v.name + ' s\'est écrasé sur ' + b.name + '.'); return true; } }
     }
     let h = clamp(0.02 * r / Math.max(sp, 1), 0.5, b.type === 'star' ? 40000 : 3000);
     const vr = (v.x * v.vx + v.y * v.vy) / r;
@@ -837,7 +839,7 @@ function stepDebris(dt) {
     let ax = -g * d.x / r, ay = -g * d.y / r; const sp = Math.hypot(d.vx, d.vy);
     if (b.atmo && alt < b.atmo && sp > 0.01) { const gm = geom(d.parts), rho = b.rho0 * Math.exp(-alt / b.H), ad = 0.5 * rho * sp * sp * 0.45 * gm.wmax * gm.wmax / 1000 / Math.max(gm.M, 0.05); ax -= ad * d.vx / sp; ay -= ad * d.vy / sp; }
     d.vx += ax * dt; d.vy += ay * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.a += d.w * dt;
-    const s = surfaceAt(b, Math.atan2(d.y, d.x));
+    const s = surfaceAt(b, Math.atan2(d.y, d.x), (activeV() || {}).pl);
     if (r < s.r + 0.5) { RT.ev.push({ type: 'boom', body: d.body, x: d.x, y: d.y, small: true }); RT.debris.splice(i, 1); continue; }
     if (d.life < 0 || Math.hypot(d.x - act.x, d.y - act.y) > 40000) RT.debris.splice(i, 1);
   }
@@ -897,7 +899,7 @@ function netCoverage() {
 /* ---------------- Science ---------------- */
 function subjectOf(exp, v) {
   const b = BODIES[v.body], sit = situation(v), E = EXPS[exp]; if (!E.sits.includes(sit)) return null;
-  const biome = E.biome.includes(sit) ? biomeOf(b, Math.atan2(v.y, v.x)) : null;
+  const biome = E.biome.includes(sit) ? biomeOf(b, Math.atan2(v.y, v.x), v.pl) : null;
   const mult = b.sci[sit] != null ? b.sci[sit] : 1;
   return { sub: exp + '@' + b.id + '.' + sit + (biome ? '.' + biome : ''), exp, body: b.id, sit, biome, cap: E.base * mult,
     title: E.name + ' ' + SITS[sit] + ' ' + (b.type === 'star' ? 'd\'' : 'de ') + b.name + (biome ? ' (' + biome + ')' : '') };

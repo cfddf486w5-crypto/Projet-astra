@@ -38,7 +38,7 @@ function navExtra() { return ''; }
     if (!st.hold) return _appr(v, st);
     const T = vById(st.vid), t = U().t; if (!T || T.dead) { apFail(v, 'cible disparue.'); return false; }
     if (T.body !== v.body) { apFail(v, 'la cible n\'est plus autour du même astre.'); return false; }
-    const q = stateAt(T, t), dx = q[0] - v.x, dy = q[1] - v.y, d = Math.hypot(dx, dy), rvx = v.vx - q[2], rvy = v.vy - q[3], rv = Math.hypot(rvx, rvy), HOLD = st.dist || 50;
+    const q = stateIn(T, t, v.pl), dx = q[0] - v.x, dy = q[1] - v.y, d = Math.hypot(dx, dy), rvx = v.vx - q[2], rvy = v.vy - q[3], rv = Math.hypot(rvx, rvy), HOLD = st.dist || 50;
     if (d < HOLD + 30 && rv < 0.3) { v.throttle = 0; RT.rcsOn = false; RT.rcs = [0, 0]; v.tgtV = T.id; return true; }
     const { F, m } = apThrust(v), k = rcsPower(v), ux = dx / (d || 1), uy = dy / (d || 1);
     const gap = d - HOLD, vdes = gap > 0 ? clamp(gap / 25, 0, 60) * (gap < 200 ? 0.55 : 1) : -0.3;
@@ -185,7 +185,7 @@ function navExtra() { return ''; }
     if ((L + ar > g * 1.0 && Math.abs(ngs) > 12) || ar > g * 1.05) {
       const ux = Math.cos(th), uy = Math.sin(th); v.landed = false; v.rwy = false; v.flew = true; v.vx = -uy * ngs + ux * 1.5; v.vy = ux * ngs + uy * 1.5; v.gs = 0; v.x += ux * 0.5; v.y += uy * 0.5;
       if (v.body === 'terra' && Math.abs(angDiff(th, PAD_TH)) < 0.02) completeMission('runway1'); note('✈ Décollage !', true); Hap.tick(25); systemsStep(v, dt, 0); return; }
-    const th2 = th + ngs * dt / r, sf = surfaceAt(b, th2);
+    const th2 = th + ngs * dt / r, sf = surfaceAt(b, th2, v.pl);
     if (sf.water) { v.gs = 0; if (isActive) RT.roverMsg = 'eau'; systemsStep(v, dt, 0); return; }
     const rr = sf.r + (v.rwyH || rwyClear(v.parts)); v.x = Math.cos(th2) * rr; v.y = Math.sin(th2) * rr; v.a = angN(v.a + (th2 - th)); v.gs = ngs; v.vx = v.vy = 0;
     if (Math.abs(ngs) > 0.2) v.odo = (v.odo || 0) + Math.abs(ngs) * dt; systemsStep(v, dt, 0);
@@ -195,7 +195,7 @@ function navExtra() { return ''; }
   const _ground = groundCheck;
   groundCheck = function (v, gm) {
     if (!v.landed && v.kind === 'ship' && !v.dead && wingArea(v) > 0 && gearOk(v)) { const b = BODIES[v.body];
-      if (b.type !== 'gas' && b.type !== 'star') { const r = Math.hypot(v.x, v.y), th = Math.atan2(v.y, v.x), sf = surfaceAt(b, th), h0 = rwyClear(v.parts);
+      if (b.type !== 'gas' && b.type !== 'star') { const r = Math.hypot(v.x, v.y), th = Math.atan2(v.y, v.x), sf = surfaceAt(b, th, v.pl), h0 = rwyClear(v.parts);
         if (!sf.water && r - sf.r < h0 + 0.4) { const ux = v.x / r, uy = v.y / r, vr = v.vx * ux + v.vy * uy, vt = -v.vx * uy + v.vy * ux, s = Math.cos(v.a - (th + PI / 2)) >= 0 ? 1 : -1, pu = -s * angDiff(v.a, th + s * PI / 2);
           if (Math.abs(pu) < 0.4 && vr > -legTol(v) && (Math.sign(vt) === s || Math.abs(vt) < 5) && Math.abs(vt) < 220) {
             v.landed = true; v.rwy = true; v.gs = vt; v.rwyH = h0; v.vx = v.vy = 0; v.w = 0; v.x = ux * (sf.r + h0); v.y = uy * (sf.r + h0); v.a = angN(th + s * PI / 2 - s * clamp(pu, 0, 0.3));

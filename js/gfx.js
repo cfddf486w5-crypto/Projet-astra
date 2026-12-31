@@ -969,21 +969,23 @@ const GFX = { ready: false };
       for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) { const d = Math.hypot(x - cx, y - cy) / r; if (d < 1) { const q = ((y + N) % N) * N + ((x + N) % N); H[q] += 0.3 * (1 - d * d) ** 2; } } }
     for (let q = 0; q < N * N; q++) { const v = Math.round(clamp(200 + (H[q] - 0.55) * 120, 130, 255)); D[q * 4] = D[q * 4 + 1] = D[q * 4 + 2] = v; D[q * 4 + 3] = 255; }
     c.putImageData(img, 0, 0); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; }
-  function rebuildPatch(b, thC, range) {
+  function rebuildPatch(b, thC, range, pl) {
     const P = F.patch, geo = P.geometry, pos = geo.attributes.position.array, col = geo.attributes.color.array;
     const dth = range / b.R, dl = range / b.R * 0.9, s = b.seed || 1, sink = b.sea ? -400 : (TERR[b.id + 'Base'] || 0) * 0.7 - 400;
     const ox = b.R * Math.cos(thC), oy = b.R * Math.sin(thC), uv = geo.attributes.uv.array, u0 = Math.floor(thC * b.R / TILE), aw = geo.attributes.aw.array;
     let k = 0;
     for (let j = 0; j <= PM; j++) { const fl = j / PM * 2 - 1, lat = fl * dl;
       for (let i = 0; i <= PN; i++) { const fi = i / PN * 2 - 1, th = thC + fi * dth;
-        let h = terrain3(b, th, lat);
-        if (b.id === 'terra') { const wd = clamp(1 - (Math.abs(angDiff(th, PAD_TH)) * b.R - 900) / 600, 0, 1) * clamp(1 - (Math.abs(lat) * b.R - 700) / 500, 0, 1); h = lerp(h, PAD_H, wd * wd * (3 - 2 * wd)); }
+        // globe réel : le morceau de sol suit le plan orbital du vaisseau (orbites polaires → pôles)
+        const gg = pl ? plGeo(pl, th, lat) : null, gLon = gg ? gg.lon : th, gLat = gg ? gg.lat : lat;
+        let h = gg ? globeH(b, gLon, gLat) : terrain3(b, th, lat);
+        if (b.id === 'terra') { const wd = clamp(1 - (Math.abs(angDiff(gLon, PAD_TH)) * b.R - 900) / 600, 0, 1) * clamp(1 - (Math.abs(gLat) * b.R - 700) / 500, 0, 1); h = lerp(h, PAD_H, wd * wd * (3 - 2 * wd)); }
         const edge = Math.max(Math.abs(fi), Math.abs(fl)), fade = clamp((1 - edge) / 0.12, 0, 1);
         let water = false; if (b.sea && h < 0) { water = true; } aw[k] = (b.sea || b.id === 'terra') && h < 0 ? 1 : 0;
         const hh = water ? 0 : h * fade + (1 - fade) * sink;
         const r = b.R + hh, cl = Math.cos(lat);
         pos[k * 3] = r * cl * Math.cos(th) - ox; pos[k * 3 + 1] = r * cl * Math.sin(th) - oy; pos[k * 3 + 2] = r * Math.sin(lat); uv[k * 2] = th * b.R / TILE - u0; uv[k * 2 + 1] = lat * b.R / TILE;
-        const n = fbm(th * 900, lat * 900, s, s, 3), c = surfColor(b, water ? h : h, n, lat);
+        const n = fbm(th * 900, lat * 900, s, s, 3), c = surfColor(b, water ? h : h, n, gLat);
         col[k * 3] = (c[0] / 255) ** 2.2; col[k * 3 + 1] = (c[1] / 255) ** 2.2; col[k * 3 + 2] = (c[2] / 255) ** 2.2; k++; } }
     geo.computeVertexNormals();
     // ombrage par la pente : roche nue et plus sombre sur les flancs raides
@@ -992,7 +994,7 @@ const GFX = { ready: false };
       const f = clamp((0.97 - c) / 0.2, 0, 1); if (f <= 0) continue; const m = 1 - 0.45 * f;
       for (let e = 0; e < 3; e++) col[q * 3 + e] = rock ? lerp(col[q * 3 + e], rock[e] * rock[e], f * 0.8) : col[q * 3 + e] * m; }
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.uv.needsUpdate = true; geo.computeBoundingSphere();
-    F.lastPatch = { body: b.id, th: thC, range, ox, oy }; F.rockAt = null;
+    F.lastPatch = { body: b.id, th: thC, range, ox, oy, pl: pl || null }; F.rockAt = null;
     F.patch.material.bumpScale = b.id === 'terra' || b.id === 'thalassa' ? 0.06 : b.id === 'glacia' ? 0.12 : 0.22;
     geo.attributes.aw.needsUpdate = true;
     if (QL() > 0) { const pm = F.patch.material, green = b.id === 'terra' || b.id === 'thalassa'; if (!_rockTex) _rockTex = pm.map; const tx = green ? grassTex() : _rockTex; if (pm.map !== tx) { pm.map = tx; pm.bumpMap = tx; }
@@ -1152,7 +1154,7 @@ const GFX = { ready: false };
     const showPatch = b.type !== 'star' && b.type !== 'gas' && agl < Math.max(160000, b.R * 0.25);
     if (showPatch) {
       const th = Math.atan2(act.y, act.x), range = clamp(Math.sqrt(2 * b.R * Math.max(agl, 60)) * 1.7 + 3000, 6000, b.R * 0.9), lp = F.lastPatch;
-      if (!lp || lp.body !== b.id || Math.abs(angDiff(lp.th, th)) * b.R > lp.range * 0.12 || Math.abs(range / lp.range - 1) > 0.35) rebuildPatch(b, th, range);
+      if (!lp || lp.body !== b.id || (lp.pl !== (act.pl || null) && plAngle(lp.pl, act.pl) + Math.abs(((lp.pl || [0, 0])[1] - (act.pl || [0, 0])[1]) * Math.sin((act.pl || [0])[0])) > 0.0004) || Math.abs(angDiff(lp.th, th)) * b.R > lp.range * 0.12 || Math.abs(range / lp.range - 1) > 0.35) rebuildPatch(b, th, range, act.pl);
       F.patch.visible = true; F.patch.position.set(F.lastPatch.ox - act.x, F.lastPatch.oy - act.y, 0);
       if (agl < 4000) { const ra = F.rockAt; if (!ra || ra.body !== b.id || Math.abs(angDiff(ra.th, th)) * b.R > 250) rebuildRocks(b, th); F_ROCKS.visible = true; } else F_ROCKS.visible = false;
       if (TREES) TREES.fol.visible = TREES.tr.visible = agl < 9000;
@@ -1203,7 +1205,7 @@ const GFX = { ready: false };
     const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0));
     F.cam.position.copy(off).add(panV); F.cam.up.copy(up); F.cam.lookAt(panV);
     if (agl < 3 * base && act.kind !== 'flag') { // éviter de passer sous le sol
-      const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x)).r + 1.5;
+      const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x), act.pl).r + 1.5;
       if (pr < sr) { const k = sr - pr; F.cam.position.addScaledVector(up, k); F.cam.lookAt(panV); } }
     F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
     { const pm = F.patch.material, sh = pm.userData.sh; if (sh) { sh.uniforms.uTime.value = F.t; sh.uniforms.uVar.value = pm.userData.uVar == null ? 0.6 : pm.userData.uVar; } }

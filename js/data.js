@@ -164,6 +164,20 @@ function terrain3(b, th, lat) {
   const k = Math.sin(lat * 3), det = terrainDetail(b, th, lat);
   return h0 + ex * Math.min(1, Math.abs(k) * 25) * (b.id === 'terra' ? 1.4 : 1) + (b.id === 'terra' ? det * (1 - padBlend(th)) : det);
 }
+/* ---- Globe réel (v24) : relief continu sur toute la sphère, pôles compris ----
+   lon/lat dans le repère équatorial du corps. Près de l'équateur = terrain3 (donc identique au relief d'avant). */
+function globeH(b, lon, lat) {
+  if (!TERR[b.id]) return 0; const a = Math.abs(lat); if (a < 1.15) return terrain3(b, lon, lat);
+  const s = b.seed || 1, hm = Math.max(1, b.hmax), X = Math.cos(lat) * Math.cos(lon), Y = Math.cos(lat) * Math.sin(lon), sg = lat > 0 ? 1 : -1;
+  // plateau polaire : calotte (glace sur les mondes à atmosphère/eau), bosses continues en X/Y (pas de singularité au pôle)
+  const pol = (TERR[b.id + 'Base'] || 0) + hm * (b.sea ? 0.18 : 0.3) * (sg > 0 ? 1 : 0.8) + hm * 0.14 * Math.sin(X * 23 + s) * Math.sin(Y * 19 + s * 2) + hm * 0.06 * Math.sin(X * 71 + s * 3) * Math.cos(Y * 67 + s) + 60 * Math.sin(X * 211) * Math.sin(Y * 197);
+  const w = Math.min(1, (a - 1.15) / 0.3), k = w * w * (3 - 2 * w); return k >= 1 ? pol : terrain3(b, lon, lat) * (1 - k) + pol * k;
+}
+// plan orbital (angle th, hauteur hors plan latp) → longitude/latitude du globe
+function plGeo(pl, th, latp) { const c = Math.cos(latp), x = c * Math.cos(th), y = c * Math.sin(th), z = Math.sin(latp); const M = typeof plM === 'function' ? plM(pl) : null;
+  if (!M) return { lon: th, lat: latp }; const X = M[0] * x + M[1] * y + M[2] * z, Y = M[3] * x + M[4] * y + M[5] * z, Z = M[6] * x + M[7] * y + M[8] * z; return { lon: Math.atan2(Y, X), lat: Math.asin(clamp(Z, -1, 1)) }; }
+// hauteur du sol vue depuis un plan orbital (pl absent : exactement le relief d'avant)
+function hPl(b, th, latp, pl) { if (!pl || !pl[0]) return latp ? terrain3(b, th, latp) : terrainRaw(b, th); const g = plGeo(pl, th, latp); return globeH(b, g.lon, g.lat); }
 /* Anciennes sauvegardes : recale les vaisseaux posés sur le nouveau relief. */
 function migrateTerrain(o) {
   if (!o || o.terrV === 2) return o;
@@ -173,9 +187,10 @@ function migrateTerrain(o) {
   fix(o.u); if (o.revert && o.revert.snap) { try { const r = JSON.parse(o.revert.snap); fix(r.u); o.revert.snap = JSON.stringify(r); } catch (e) { } }
   o.terrV = 2; return o;
 }
-function surfaceAt(b, th) { const h = terrainRaw(b, th); if (b.sea && h < 0) return { r: b.R, water: true, h: 0 }; return { r: b.R + h, water: false, h }; }
-function biomeOf(b, th) {
-  const h = terrainRaw(b, th);
+function surfaceAt(b, th, pl) { const h = pl ? hPl(b, th, 0, pl) : terrainRaw(b, th); if (b.sea && h < 0) return { r: b.R, water: true, h: 0 }; return { r: b.R + h, water: false, h }; }
+function biomeOf(b, th, pl) {
+  const h = pl ? hPl(b, th, 0, pl) : terrainRaw(b, th);
+  if (pl && b.type !== 'gas' && b.type !== 'star' && Math.abs(plGeo(pl, th, 0).lat) > 1.22) return (plGeo(pl, th, 0).lat > 0 ? 'Pôle Nord' : 'Pôle Sud');
   if (b.id === 'terra') {
     if (Math.abs(angDiff(th, PAD_TH)) < 0.012) return 'Centre spatial';
     if (h < 0) return 'Océans'; if (h < 400) return 'Plaines'; if (h < 900) return 'Collines'; return 'Montagnes';

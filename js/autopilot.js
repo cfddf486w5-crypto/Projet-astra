@@ -46,7 +46,7 @@ function apBuild(v, goal) {
   else if (goal.type === 'orbit' && S.some(x => x.k === 'capture')) S.push({ k: 'setAlt', alt: lowAlt(BODIES[dest]), at: dest }); // après un transfert : redescend en orbite basse
   if (goal.type === 'orbit' && incT != null && !(v.landed && dest === v.body) && Math.abs(incT - (dest === v.body ? curInc : 0)) > 0.006) S.push({ k: 'plane', inc: incT });
   if (goal.type === 'land') { const b = BODIES[dest]; if (useChutes(v, b) && !goal.near) S.push({ k: 'deorbit', atmo: true }, { k: 'reentry' }); else S.push({ k: 'deorbit', near: goal.near }, { k: 'descent' }); }
-  if (goal.type === 'rdv') S.push({ k: 'rdv', vid: goal.vid }, { k: 'approach', vid: goal.vid });
+  if (goal.type === 'rdv') S.push({ k: 'matchPlane', vid: goal.vid, at: dest }, { k: 'rdv', vid: goal.vid }, { k: 'approach', vid: goal.vid });
   return S;
 }
 /* Estimation grossière du Δv d'un itinéraire. */
@@ -64,6 +64,7 @@ function apEstimate(v, steps) {
     else if (s.k === 'descent') dv += vc(b, lowAlt(b)) * 1.12;
     else if (s.k === 'deorbit') dv += s.atmo ? 120 : 40;
     else if (s.k === 'rdv') dv += 400;
+    else if (s.k === 'matchPlane') { const o = vById(s.vid); if (o && !o.landed) { const ci = cur === v.body && !v.landed ? planeGap(v, o) : plAngle(o.pl, null); dv += vc(b, lowAlt(b)) * ci; } }
     else if (s.k === 'setAlt') dv += 300;
     else if (s.k === 'plane') { const ci = cur === v.body && !v.landed ? inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) : 0; dv += vc(b, lowAlt(b)) * Math.abs(s.inc - ci); } }
   return dv;
@@ -72,7 +73,6 @@ function apStart(v, goal) {
   if (!v || v.kind !== 'ship') return 'Le pilote auto ne fonctionne que sur un vaisseau.';
   if (!controllable(v)) return 'Aucun contrôle : équipage, ou sonde avec électricité et liaison radio.';
   if (goal.type === 'land' && BODIES[goal.body].type === 'gas') return 'Impossible de se poser sur une géante gazeuse.';
-  if (goal.type === 'rdv') { const o = vById(goal.vid); if (o && o.body === v.body && !v.landed && plAngle(o.pl, v.pl) > 0.02) return 'La cible tourne sur un autre plan orbital (' + (plAngle(o.pl, v.pl) * 180 / Math.PI).toFixed(1) + '°) : aligne d\'abord ton inclinaison avec NORMAL / ANTI-N au nœud.'; }
   const steps = apBuild(v, goal); if (!steps.length) return 'Déjà arrivé.';
   v.ap = { goal, steps, t0: U().t }; v.node = null; if (v.landed) v.throttle = 1; RT.rot = 0; return null;
 }
@@ -128,8 +128,26 @@ function planeNode(v, incT) {
   for (const sg of [1, -1]) { const ns = planeFrom3(r3, rotNormal(w3, n, sg * d * sp)), e = Math.abs(inclOf(ns.pl, ns.s) - incT); if (!best || e < best.e) best = { e, sg }; }
   void rot; setNode(v, tn, 0, 0, best.sg * hs * d * sp);
 }
+/* Angle entre le plan (orienté) du vaisseau et celui d'une cible */
+function hVec(o) { const s = stateAt(o, U().t), r = to3(o.pl, s[0], s[1]), w = to3(o.pl, s[2], s[3]); const h = [r[1] * w[2] - r[2] * w[1], r[2] * w[0] - r[0] * w[2], r[0] * w[1] - r[1] * w[0]], L = Math.hypot(...h) || 1; return h.map(x => x / L); }
+function planeGap(v, o) { const a = hVec(v), b = hVec(o); return Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)); }
+/* Aligne le plan orbital sur celui d'une cible : poussée normale là où les deux plans se croisent. */
+function matchPlaneNode(v, o) {
+  const b = BODIES[v.body], t = U().t, s0 = stateAt(v, t), el = apEl(v), P = el.closed ? el.period : 3600, hA = hVec(v), hB = hVec(o);
+  let L = [hA[1] * hB[2] - hA[2] * hB[1], hA[2] * hB[0] - hA[0] * hB[2], hA[0] * hB[1] - hA[1] * hB[0]]; const LL = Math.hypot(...L); if (LL < 1e-6) return false; L = L.map(x => x / LL);
+  let best = null; for (let k = 1; k <= 720; k++) { const tt = t + 60 + P * k / 720, q = kepler(...s0, tt - t, b.mu), r3 = to3(v.pl, q[0], q[1]), rr = Math.hypot(...r3), d = Math.abs(r3[0] * L[0] + r3[1] * L[1] + r3[2] * L[2]) / rr; if (!best || d > best.d) best = { d, tt }; if (best.d > 0.9995) break; }
+  const q = kepler(...s0, best.tt - t, b.mu), r3 = to3(v.pl, q[0], q[1]), w3 = to3(v.pl, q[2], q[3]), n = plNormal(v.pl), hs = (q[0] * q[3] - q[1] * q[2]) >= 0 ? 1 : -1, gap = Math.acos(clamp(hA[0] * hB[0] + hA[1] * hB[1] + hA[2] * hB[2], -1, 1)), sp = Math.hypot(...w3);
+  let pick = null; for (const sg of [1, -1]) { const w2 = rotNormal(w3, n, sg * gap * sp), h = [r3[1] * w2[2] - r3[2] * w2[1], r3[2] * w2[0] - r3[0] * w2[2], r3[0] * w2[1] - r3[1] * w2[0]], Lh = Math.hypot(...h), e = 1 - (h[0] * hB[0] + h[1] * hB[1] + h[2] * hB[2]) / Lh; if (!pick || e < pick.e) pick = { e, sg }; }
+  setNode(v, best.tt, 0, 0, pick.sg * hs * gap * sp); return true;
+}
 /* ---------------- Étapes ---------------- */
 const STEP = {
+  matchPlane(v, st) {
+    const o = vById(st.vid); if (!o || o.dead || o.landed || o.body !== v.body) return true;
+    if (v.node) { apExec(v); return false; }
+    const gap = planeGap(v, o); if (gap < 0.0035 || (st.tries || 0) >= 3) return true;
+    if (!inStableOrbit(v)) return true; st.tries = (st.tries || 0) + 1; if (!matchPlaneNode(v, o)) return true; return false;
+  },
   plane(v, st) {
     if (v.node) { apExec(v); return false; }
     if (st.made) { const ci = inclOf(v.pl, [v.x, v.y, v.vx, v.vy]); if (Math.abs(ci - st.inc) < 0.01 || (st.tries || 0) >= 2) { if (st.inc < 0.006 && Math.abs(ci) < 0.02) { const ns = planeFrom3(to3(v.pl, v.x, v.y), to3(v.pl, v.vx, v.vy)); if (ns.pl && ns.pl[0] < 0.02) { const r = to3(v.pl, v.x, v.y), w = to3(v.pl, v.vx, v.vy); v.pl = null; v.x = r[0]; v.y = r[1]; v.vx = w[0]; v.vy = w[1]; } } return true; } st.tries = (st.tries || 0) + 1; }
@@ -292,12 +310,12 @@ const STEP = {
     if (T.body !== v.body) { apFail(v, 'la cible n\'est plus autour du même astre.'); return false; }
     if (v.node) { apExec(v); return false; }
     if (st.made) {
-      if (!st.mid && st.tN && t > st.tN + (st.tCA - st.tN) * 0.4 && st.tCA - t > 600) { st.mid = true; const s1 = kepler(...stateAt(v, t), 120, b.mu), q1 = kepler(...stateAt(T, t), 120, b.mu), pr = proRad(s1), span = (st.tCA - t - 120) * 1.5; let best = null;
+      if (!st.mid && st.tN && t > st.tN + (st.tCA - st.tN) * 0.4 && st.tCA - t > 600) { st.mid = true; const s1 = kepler(...stateAt(v, t), 120, b.mu), q1 = kepler(...stateIn(T, t, v.pl), 120, b.mu), pr = proRad(s1), span = (st.tCA - t - 120) * 1.5; let best = null;
         for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) { const p = i * 6, r = j * 6, s2 = [s1[0], s1[1], s1[2] + pr.px * p + pr.rx * r, s1[3] + pr.py * p + pr.ry * r];
           for (let k = 1; k <= 120; k++) { const tt = span * k / 120, a2 = kepler(...s2, tt, b.mu), c2 = kepler(...q1, tt, b.mu), d = Math.hypot(a2[0] - c2[0], a2[1] - c2[1]) + Math.hypot(p, r) * 20; if (!best || d < best.d) best = { d, p, r, tCA: t + 120 + tt }; } }
         if (best && (best.p || best.r)) { setNode(v, t + 120, best.p, best.r); st.tCA = best.tCA; return false; } }
       if (t < st.tCA - 90) { v.throttle = 0; apWarpTo(st.tCA - 90); return false; } return true; }
-    const s = stateAt(v, t), q = stateAt(T, t), el = apEl(v), elT = orbitElems(...q, b.mu), r0 = el.a, rt = elT.a, n0 = Math.sqrt(b.mu / r0 ** 3), nT = Math.sqrt(b.mu / rt ** 3);
+    const s = stateAt(v, t), q = stateIn(T, t, v.pl), el = apEl(v), elT = orbitElems(...q, b.mu), r0 = el.a, rt = elT.a, n0 = Math.sqrt(b.mu / r0 ** 3), nT = Math.sqrt(b.mu / rt ** 3);
     if (Math.abs(r0 - rt) / rt < 0.1) { const alt = rt * 0.85 - b.R > lowAlt(b) ? rt * 0.85 - b.R : rt * 1.2 - b.R; v.ap.steps.splice(0, 0, { k: 'setAlt', alt }); return false; }
     const aT = (r0 + rt) / 2, tH = Math.PI * Math.sqrt(aT ** 3 / b.mu), need = Math.PI - nT * tH, phi0 = angN(Math.atan2(q[1], q[0]) - Math.atan2(s[1], s[0])), rate = nT - n0, per = TAU / Math.abs(rate);
     let dt0 = ((angN(need - phi0) / rate) % per + per) % per; if (dt0 < 120) dt0 += per;
@@ -309,7 +327,7 @@ const STEP = {
   approach(v, st) {
     const T = vById(st.vid), t = U().t; if (!T || T.dead) { if (astPart(v) || !st.grab) return true; apFail(v, 'cible disparue.'); return false; }
     if (st.grab && astPart(v)) { RT.rcsOn = false; return true; }
-    const q = stateAt(T, t), dx = q[0] - v.x, dy = q[1] - v.y, d = Math.hypot(dx, dy), rvx = v.vx - q[2], rvy = v.vy - q[3], rv = Math.hypot(rvx, rvy);
+    const q = stateIn(T, t, v.pl), dx = q[0] - v.x, dy = q[1] - v.y, d = Math.hypot(dx, dy), rvx = v.vx - q[2], rvy = v.vy - q[3], rv = Math.hypot(rvx, rvy);
     let { F, m } = apThrust(v); const ast = isAst(T), claw = clawEnds(v).includes('top');
     const ports = !ast && portEnds(v).includes('top') && rcsPower(v) > 0 && portList(T).length;
     // phase finale : amarrage ou grappin

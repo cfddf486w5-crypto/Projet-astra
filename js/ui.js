@@ -517,7 +517,7 @@ $('#hudTele').addEventListener('click', () => { UIP.tele = !UIP.tele; $('#hudTel
 $('#hudStages').addEventListener('click', () => { UIP.stages = !UIP.stages; uipSave(); updateHud(); });
 function updateHud() {
   const v = activeV(); if (!v) return; const b = BODIES[v.body], r = Math.hypot(v.x, v.y), alt = r - b.R, agl = aglOf(v), sp = Math.hypot(v.vx, v.vy), vv = (v.x * v.vx + v.y * v.vy) / r, sit = situation(v);
-  const bio = biomeOf(b, Math.atan2(v.y, v.x));
+  const bio = biomeOf(b, Math.atan2(v.y, v.x), v.pl);
   $('#hudBody').textContent = b.name + ' · ' + SITS[sit];
   const incD = v.landed || v.kind === 'flag' ? 0 : inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) * 180 / Math.PI;
   $('#hudTime').textContent = fmtDate(U().t) + (bio && (sit === 'sol' || sit === 'basse' || sit === 'eau') ? ' · ' + bio : '') + (incD > 0.5 ? ' · Inc ' + incD.toFixed(1) + '°' : '');
@@ -545,9 +545,9 @@ function updateHud() {
     if (v._labRate > 0) ch += `<span class="st-chip ok">🧪 ${v._labRate.toFixed(1)}/j</span>`; else if (v.kind === 'ship' && labParts(v).length && (v.labSci || 0) >= labCap(v) - 0.01) ch += `<span class="st-chip wa">🧪 plein</span>`;
     if (!controllable(v)) ch += `<span class="st-chip bad">⛔ Aucun contrôle</span>`;
     if (v.ap) ch += `<span class="st-chip ok">🧭 ${esc(apLabel(v))}</span>`;
-    const tg = v.tgtV ? vById(v.tgtV) : null; if (tg && tg.body === v.body && !tg.dead) { const s2 = stateAt(tg, U().t), dd = Math.hypot(s2[0] - v.x, s2[1] - v.y), rv = Math.hypot(s2[2] - v.vx, s2[3] - v.vy), ds = dd < 300 ? dockStatus(v, Object.assign({}, tg, { x: s2[0], y: s2[1], vx: s2[2], vy: s2[3] })) : null;
+    const tg = v.tgtV ? vById(v.tgtV) : null; if (tg && tg.body === v.body && !tg.dead) { const s2 = stateIn(tg, U().t, v.pl), dd = Math.hypot(s2[0] - v.x, s2[1] - v.y), rv = Math.hypot(s2[2] - v.vx, s2[3] - v.vy), ds = dd < 300 ? dockStatus(v, Object.assign({}, tg, { x: s2[0], y: s2[1], vx: s2[2], vy: s2[3] })) : null;
       ch += `<span class="st-chip ${ds && ds.ok ? 'ok' : ''}">🎯 ${esc(tg.name)} · ${fmtD(dd)} · ${fmtV(rv)}${ds ? ' · ports ' + (ds.match === false ? '✗ tailles ' + ds.A.sz + ' / ' + ds.B.sz + ' m · ' : '') + ds.d.toFixed(1) + ' m ' + (ds.face < -0.94 ? '✓ alignés' : '✗ ' + Math.round(Math.acos(clamp(-ds.face, -1, 1)) * 180 / Math.PI) + '°') : ''}</span>`; }
-    if (tg && isAst(tg) && clawEnds(v).length && tg.body === v.body) { const gs = grabStatus(v, Object.assign({}, tg, (() => { const q = stateAt(tg, U().t); return { x: q[0], y: q[1], vx: q[2], vy: q[3] }; })())); if (gs && gs.gap < 300) ch += `<span class="st-chip ${gs.ok ? 'ok' : ''}">🪝 grappin ${gs.gap.toFixed(1)} m ${gs.face > 0.6 ? '✓ face' : '✗ oriente le grappin'}</span>`; }
+    if (tg && isAst(tg) && clawEnds(v).length && tg.body === v.body) { const gs = grabStatus(v, Object.assign({}, tg, (() => { const q = stateIn(tg, U().t, v.pl); return { x: q[0], y: q[1], vx: q[2], vy: q[3] }; })())); if (gs && gs.gap < 300) ch += `<span class="st-chip ${gs.ok ? 'ok' : ''}">🪝 grappin ${gs.gap.toFixed(1)} m ${gs.face > 0.6 ? '✓ face' : '✗ oriente le grappin'}</span>`; }
     if (v.baseSize > 1) ch += `<span class="st-chip ok">🏕 Base · ${v.baseSize} modules</span>`;
   }
   $('#hudStatus').innerHTML = ch;
@@ -582,7 +582,7 @@ function renderEvaActs(v) {
 /* Navball : modes Orbite / Surface / Cible (touche pour changer) + panneau de détails. */
 const dialCv = $('#dial'), dialCtx = dialCv.getContext('2d'); let navInfoT = 0;
 const NAVM = ['auto', 'orb', 'surf', 'tgt'], NAVL = { orb: 'ORBITE', surf: 'SURFACE', tgt: 'CIBLE' };
-function navTgt(v) { const tg = v.tgtV ? vById(v.tgtV) : null; if (!tg || tg.dead || tg.body !== v.body) return null; const s2 = stateAt(tg, U().t); return { v: tg, x: s2[0], y: s2[1], vx: s2[2], vy: s2[3], d: Math.hypot(s2[0] - v.x, s2[1] - v.y) }; }
+function navTgt(v) { const tg = v.tgtV ? vById(v.tgtV) : null; if (!tg || tg.dead || tg.body !== v.body) return null; const s2 = stateIn(tg, U().t, v.pl); return { v: tg, x: s2[0], y: s2[1], vx: s2[2], vy: s2[3], d: Math.hypot(s2[0] - v.x, s2[1] - v.y) }; }
 function navMode(v, T) { let m = UIP.nav || 'auto'; if (m === 'tgt' && !T) m = 'auto';
   if (m !== 'auto') return m; if (T && T.d < 5000) return 'tgt'; const b = BODIES[v.body], alt = altOf(v);
   return v.landed || (b.atmo ? alt < b.atmo * 0.7 : alt < (b.hmax || 0) + 8000) ? 'surf' : 'orb'; }
@@ -733,7 +733,7 @@ function doRevert() { const d = revertFlight(); if (!d) return; RT.lost = null; 
 $('#bSci').onclick = () => { RT.sheet = 'sci'; sciSheet(); };
 function sciSheet() {
   const v = activeV(); if (!v) return; const items = availableExps(v), b = sciBonus(v);
-  let h = `<div class="muted" style="font-size:12px;margin:4px 0 8px">${BODIES[v.body].name} · ${SITS[situation(v)]}${biomeOf(BODIES[v.body], Math.atan2(v.y, v.x)) ? ' · ' + biomeOf(BODIES[v.body], Math.atan2(v.y, v.x)) : ''}</div>`;
+  let h = `<div class="muted" style="font-size:12px;margin:4px 0 8px">${BODIES[v.body].name} · ${SITS[situation(v)]}${biomeOf(BODIES[v.body], Math.atan2(v.y, v.x), v.pl) ? ' · ' + biomeOf(BODIES[v.body], Math.atan2(v.y, v.x), v.pl) : ''}</div>`;
   if (v.kind === 'ship' && doorParts(v).length) { const op = bayOpen(v); h += `<div class="row"><div class="grow"><b>🚪 Soute scientifique</b><div class="muted" style="font-size:12px">${op ? 'Portes ouvertes : instruments exposés.' : 'Portes fermées : les instruments sont protégés. Elles s\'ouvrent toutes seules quand tu mènes une expérience de la soute.'}</div></div><button id="sciBayT">${op ? 'Fermer' : 'Ouvrir'}</button></div>`; }
   if (!items.length) h += '<p class="muted">Aucune expérience à bord. Ajoute un thermomètre, un baromètre… au hangar, ou emmène un équipage (rapport d\'équipage).</p>';
   for (const [i, it] of items.entries()) { const E = EXPS[it.exp], ok = !!it.s, val = ok ? sciPreview(it.s.sub, it.s.cap, 1) * b : 0, stored = ok && v.data.some(d => d.sub === it.s.sub);
@@ -874,7 +874,7 @@ function predFor(v) {
     if (v.node && v.node.rem) { const aft = nodeApply({ s: stateAt(v, t), pl: v.pl }, { vec: v.node.rem, nrm: v.node.remN || 0 }, v); addChain(predictChain(aft.s, v.body, t, { maxSeg: 3, target: v.target, pl: aft.pl }), NODEC); }
   }
   const tg = v.tgtV ? vById(v.tgtV) : null;
-  if (tg && tg.body === v.body && !tg.dead && !tg.landed) { const b = BODIES[v.body], s0 = stateAt(v, t), q0 = stateAt(tg, t), e1 = orbitElems(...s0, b.mu), e2 = orbitElems(...q0, b.mu), T = Math.min(Math.max(e1.period, e2.period), 4 * DAY) || 3600; let best = null;
+  if (tg && tg.body === v.body && !tg.dead && !tg.landed) { const b = BODIES[v.body], s0 = stateAt(v, t), q0 = stateIn(tg, t, v.pl), e1 = orbitElems(...s0, b.mu), e2 = orbitElems(...q0, b.mu), T = Math.min(Math.max(e1.period, e2.period), 4 * DAY) || 3600; let best = null;
     for (let i = 1; i <= 360; i++) { const tt = T * i / 360, a = kepler(...s0, tt, b.mu), c = kepler(...q0, tt, b.mu), d = Math.hypot(a[0] - c[0], a[1] - c[1]); if (!best || d < best.d) best = { d, tt, a, c }; }
     if (best) { const an = { body: v.body, t: null }; out.marks.push({ an, x: best.a[0], y: best.a[1], text: 'Approche ' + fmtD(best.d) + ' · ' + fmtT(best.tt, 'T+'), cls: 'ca' }); out.marks.push({ an, x: best.c[0], y: best.c[1], text: '◌ ' + tg.name, cls: 'ca' }); } }
   return out;
