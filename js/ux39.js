@@ -41,7 +41,7 @@
   function buyTech(id) {
     const t = TECH.find(x => x.id === id); if (!t || G.tech[id]) return;
     if (t.cost > lim('tech')) { toast('R&D niveau ' + (facLevel('rd') + 1) + ' requis (Installations).'); return; }
-    if (G.science < t.cost) { toast('Il manque ' + fx(t.cost - G.science, 0) + ' 🔬.'); return; }
+    if (G.science < t.cost) { toast('Il manque ' + Math.ceil(t.cost - G.science) + ' 🔬.'); return; }
     G.science -= t.cost; G.tech[id] = true; logEvent('Technologie acquise : ' + t.name); save(); try { Snd.blip(); } catch (e) { }
     try { if (navigator.vibrate) navigator.vibrate([20, 40, 30]); } catch (e) { }
     celebrate(t); const sc = $('#pBody') && $('#pBody').scrollTop; panelRD(); if ($('#pBody')) $('#pBody').scrollTop = sc;
@@ -60,7 +60,7 @@
     const card = (t, i) => { const can = t.cost <= G.science, capped = t.cost > cap;
       return `<div class="rdc ${can && !capped ? 'ok' : ''}" data-t="${t.id}">${i === 0 && can && !capped ? '<span class="rec">⭐ Conseillée</span>' : ''}<div class="n">${BR_IC[branchOf(t)] || '🔬'} ${esc2(t.name)}</div>
         <div class="ps">${t.parts.slice(0, 5).map(p => `<img alt="" src="${GFX.thumb(p)}">`).join('') || '<span class="muted" style="font-size:11px">Bonus de science</span>'}</div>
-        <button class="${can && !capped ? 'btn-cyan' : ''}" data-buy="${t.id}">${capped ? 'R&D niv. ' + (facLevel('rd') + 1) : can ? 'Rechercher · ' + t.cost + ' 🔬' : 'Il manque ' + fx(t.cost - G.science, 0) + ' 🔬'}</button></div>`; };
+        <button class="${can && !capped ? 'btn-cyan' : ''}" data-buy="${t.id}">${capped ? 'R&D niv. ' + (facLevel('rd') + 1) : can ? 'Rechercher · ' + t.cost + ' 🔬' : 'Il manque ' + Math.ceil(t.cost - G.science) + ' 🔬'}</button></div>`; };
     const head = `<div class="rd39"><div class="rdprog"><div><b>${done}</b> / ${TECH.length} technologies</div><div class="bar"><i style="width:${(done / TECH.length * 100).toFixed(1)}%"></i></div></div>
       ${av.length ? `<div class="sec39">⚡ Prêtes à rechercher <span class="muted">(${av.length})</span></div><div class="rdrow">${av.map(card).join('')}</div>` : ''}
       <div class="seg39"><button data-v="tree" class="${view === 'tree' ? 'on' : ''}">🌳 Arbre</button><button data-v="list" class="${view === 'list' ? 'on' : ''}">📚 Par branche</button></div></div>`;
