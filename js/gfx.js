@@ -1237,9 +1237,9 @@ const GFX = { ready: false };
       for (let e = 0; e < 3; e++) col[q * 3 + e] = rock ? lerp(col[q * 3 + e], rock[e] * rock[e], f * 0.8) : col[q * 3 + e] * m; }
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.uv.needsUpdate = true; geo.computeBoundingSphere();
     F.lastPatch = { body: b.id, th: thC, range, ox, oy, pl: pl || null }; F.rockAt = null;
-    F.patch.material.bumpScale = b.id === 'terra' || b.id === 'thalassa' ? 0.06 : b.id === 'glacia' ? 0.12 : 0.22;
+    F.patch.material.bumpScale = b.id === 'terra' || b.id === 'thalassa' || b.id === 'eden' ? 0.06 : b.id === 'glacia' ? 0.12 : 0.22;
     geo.attributes.aw.needsUpdate = true;
-    if (QL() > 0) { const pm = F.patch.material, green = b.id === 'terra' || b.id === 'thalassa'; if (!_rockTex) _rockTex = pm.map; const tx = green ? grassTex() : _rockTex; if (pm.map !== tx) { pm.map = tx; pm.bumpMap = tx; }
+    if (QL() > 0) { const pm = F.patch.material, green = b.id === 'terra' || b.id === 'thalassa' || b.id === 'eden'; if (!_rockTex) _rockTex = pm.map; const tx = green ? grassTex() : _rockTex; if (pm.map !== tx) { pm.map = tx; pm.bumpMap = tx; }
       if (green) pm.bumpScale = 0.09; pm.userData.uVar = green ? 1.4 : b.id === 'glacia' || b.id === 'nevee' || b.id === 'eolys' ? 0.25 : 0.55; }
   }
   /* Rochers dispersés autour du vaisseau (décor 3D, ancrés au sol : ils ne bougent pas quand on se déplace). */
