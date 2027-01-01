@@ -807,7 +807,7 @@ const GFX = { ready: false };
       u.uSp.value = 1.12 + v15 * 5.6 * K[3];                  // demi-angle qui s'ouvre quand la pression ambiante chute
       u.uEx.value = 2.2 + vac * 8; u.uPi.value = clamp((p - 0.35) / 0.65, 0, 1) * thr; u.uCl.value = 1;
       u.uFa.value = 2.1 - v15 * 0.6 - (k === 'sf' ? 0.5 : 0); u.uCo.value = K[1];
-      u.uA.value = (0.4 + 0.6 * thr) * (0.75 + 0.25 * p) * K[0] * (0.97 + 0.03 * Math.sin(t * 47));
+      u.uA.value = (GFX.plumeDim || 1) * (0.4 + 0.6 * thr) * (0.75 + 0.25 * p) * K[0] * (0.97 + 0.03 * Math.sin(t * 47));
       u.uDia.value = QL() > 0 ? clamp((p - 0.12) * 1.5, 0, 1) * thr * K[2] : 0; u.uDs.value = 0.08 + vac * 0.2;
     }
     u.uT.value = t + U2.r;
@@ -1460,7 +1460,7 @@ const GFX = { ready: false };
     F.chute.visible = false;
     for (const [id, e] of F.vmeshes) { const v = vById(id), o = e.obj; if (!v || v.kind !== 'ship' || !o.visible || !o.userData.chutes) continue; chuteAnim(o, v); }
     // plasma de rentrée
-    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1, k = clamp((RT.flux - 0.003) * 14, 0, 1), u = F.plasma.material.uniforms; F.plasma.visible = true; u.uA.value = k * (0.75 + 0.1 * Math.sin(F.t * 31)); u.uK.value = k; u.uT.value = F.t;
+    if ((RT.fluxV || RT.flux) > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1, k = clamp(1 - Math.exp(-Math.max(0, (RT.fluxV || RT.flux) - 0.004) * 12), 0, 1), u = F.plasma.material.uniforms; F.plasma.visible = true; u.uA.value = k * (0.55 + 0.08 * Math.sin(F.t * 31)); u.uK.value = k; u.uT.value = F.t;
       const L0 = window.leadPt ? leadPt(act) : { x: act.vx / sp * gm.H * 0.5, y: act.vy / sp * gm.H * 0.5 }, so = gm.wmax * (0.18 - 0.06 * k); F.plasma.position.set(L0.x + act.vx / sp * so, L0.y + act.vy / sp * so, 0);
       const L = gm.H * (0.7 + 0.6 * k) + gm.wmax, W = gm.wmax * (0.8 + 0.45 * (1 - k)); F.plasma.scale.set(W, L, W); F.plasma.rotation.set(0, 0, Math.atan2(act.vy, act.vx) - Math.PI / 2);
       if (GFX.plasmaTrail) GFX.plasmaTrail(F, act, gm, k); }
@@ -1485,11 +1485,12 @@ const GFX = { ready: false };
       const n = new T.Vector3(Math.cos(act.a) * Math.cos(act.na || 0), Math.sin(act.a) * Math.cos(act.na || 0), Math.sin(act.na || 0)), top = (gmA.comT || gmA.H / 2) + 0.4;
       let cu = up.clone().addScaledVector(n, -up.dot(n)); if (cu.lengthSq() < 0.01) cu = Z.clone(); cu.normalize();
       F.cam.position.copy(n).multiplyScalar(top).addScaledVector(cu, 0.25 + (F.panY || 0) * 0.1); F.cam.up.copy(cu); const look = F.cam.position.clone().addScaledVector(n, 100).addScaledVector(cu, Math.tan(clamp(F.pitch - 0.6, -1.2, 1.2)) * 100).addScaledVector(new T.Vector3().crossVectors(n, cu), Math.tan((F.yaw - Math.PI) * 0.5) * 100); F.cam.lookAt(look); }
+    if (GFX.cineCam) try { GFX.cineCam(F, act, up, gmA, base); } catch (e) { console.error(e); }
     F.sky.position.copy(F.cam.position); F.stars.position.copy(F.cam.position);
     { const mw = F.stars.userData.mw, sy = typeof vSys === 'function' ? vSys(act) : 'helios'; if (mw && mw.userData.sys !== sy) { mw.userData.sys = sy; const C = { helios: [1, 1, 1, 0], astree: [1.25, 0.72, 0.95, 2.1], ondine: [0.6, 1.15, 1.1, 4.2], rubis: [1.3, 0.62, 0.55, 5.6] }[sy] || [1, 1, 1, 0]; mw.material.color.setRGB(C[0], C[1], C[2]); mw.rotation.set(C[3] * 0.4, C[3], C[3] * 0.2); } }
     { const pm = F.patch.material, sh = pm.userData.sh; if (sh) { sh.uniforms.uTime.value = F.t; sh.uniforms.uVar.value = pm.userData.uVar == null ? 0.6 : pm.userData.uVar; } }
     F.sc.environment = QL() > 0 ? (rho > 0.05 && lit ? GFX.envDay : GFX.envSpace) : null;
-    F.cam.near = GFX.cockpit ? 0.05 : clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
+    F.cam.near = GFX.cockpit || F.near45 ? 0.05 : clamp(base * 0.01, 0.05, 50); F.cam.updateProjectionMatrix();
     // ombres : caméra d'ombre centrée sur le vaisseau
     F.sun.castShadow = QL() > 0 && agl < 400 && lit;
     R.autoClear = false; R.clear(); R.render(F.bg, F.cam); R.clearDepth(); R.render(F.sc, F.cam); R.autoClear = true;

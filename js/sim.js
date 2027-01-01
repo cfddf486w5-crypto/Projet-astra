@@ -423,19 +423,19 @@ function physStep(v, dt, isActive) {
     if (v.chute === 'semi' && agl < 1000) v.chute = 'full';
     const tg = v.landed ? 0 : v.chute === 'full' ? 1 : v.chute === 'semi' ? 0.12 : 0; v.chuteDep += (tg - v.chuteDep) * Math.min(1, dt * 0.8);
   } else v.chuteDep = 0;
-  let flux = 0;
+  let flux = 0, fluxV = 0;
   if (rho > 0) depAero(v, 0.5 * rho * sp * sp, isActive);
   if (rho > 0 && sp > 0.01) {
     const cda = 0.3 * gm.wmax * gm.wmax * gm.aero + nc * v.chuteDep * 650, ad = 0.5 * rho * sp * sp * cda / 1000 / m;
     ax -= ad * v.vx / sp; ay -= ad * v.vy / sp;
     const S = wingArea(v); if (S > 0 && sp > 2) { const aoa = angDiff(v.a, Math.atan2(v.vy, v.vx)), cl = 1.1 * Math.sin(2 * clamp(aoa, -0.7, 0.7)), L = 0.5 * rho * sp * sp * S * cl / 1000 / m, di = Math.abs(L) * 0.25;
       ax += -v.vy / sp * L - v.vx / sp * di; ay += v.vx / sp * L - v.vy / sp * di; if (isActive) RT.lift = L; }
-    flux = rho * sp * sp * sp * 1.6e-10; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
+    flux = rho * sp * sp * sp * 1.6e-10; fluxV = flux; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
     if (last && PARTS[last.id].shield && (dx * v.vx + dy * v.vy) / sp < -0.6) { // bouclier ablatif : il s'use à chaque rentrée
       const w = last.wear || 0, raw = flux; flux *= w >= 1 ? 0.7 : 0.12; last.wear = Math.min(1, w + raw * dt / (SH_CAP * (PARTS[last.id].w || 1.3) / 1.3 * (PARTS[last.id].abl || 1)));
       if (isActive && w < 0.5 && last.wear >= 0.5) note('🛡 Bouclier thermique usé à 50 %.'); if (isActive && w < 0.9 && last.wear >= 0.9) note('🔥 Bouclier presque épuisé (90 %) : la protection va chuter !', true); }
   }
-  v.heat = Math.max(0, v.heat + (flux - 0.05 * v.heat) * dt); if (isActive) RT.flux = flux;
+  v.heat = Math.max(0, v.heat + (flux - 0.05 * v.heat) * dt); if (isActive) { RT.flux = flux; RT.fluxV = fluxV; }
   if (v.heat > 1) { destroyVessel(v, '🔥 ' + v.name + ' s\'est désintégré dans la rentrée atmosphérique. Garde le bouclier face au vent (SAS RÉTRO).'); return; }
   if (b.type === 'gas' && alt < -b.R * 0.002 * (partFlag(v, 'deepHull') ? 4 : 1)) { destroyVessel(v, '💥 ' + v.name + ' a été écrasé par la pression de ' + b.name + '.'); return; }
   if (isActive) RT.gforce = v.landed ? 1 : Math.hypot(ax + g * ux, ay + g * uy) / G0;

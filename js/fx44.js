@@ -61,7 +61,7 @@
       if (vr > 0 && warp <= 1) { if (!FL.m1 && M >= 1 && rho > 0.05 && WET[b.id]) { FL.m1 = true; toast('🔊 Mach 1 : passage du mur du son'); }
         if (q > FL.qmax) FL.qmax = q; else if (!FL.mq && FL.qmax > 12 && q < FL.qmax * 0.97) { FL.mq = true; note('📈 <b>Max Q</b> : contrainte aérodynamique maximale franchie (' + FL.qmax.toFixed(1) + ' kPa). La fusée souffre moins à partir d\'ici.'); try { Hap.tick(25); } catch (e) { } } }
       // tremblement : pression dynamique + tremblement transsonique (buffeting)
-      if (warp <= 1 && !RT.map) { const buf = Math.exp(-Math.pow((M - 1) / 0.12, 2)) * cl01(rho * 3), amp = (cl01((q - 8) / 45) * 0.6 + buf * 0.5) * gm.wmax * 0.05 * (G.shake44 === false ? 0 : 1);
+      if (warp <= 1 && !RT.map) { const buf = Math.exp(-Math.pow((M - 1) / 0.12, 2)) * cl01(rho * 3), amp = (cl01((q - 8) / 45) * 0.6 + buf * 0.5) * gm.wmax * 0.05 * ((typeof UIP !== 'undefined' && UIP.shake44 === false) ? 0 : 1);
         if (amp > 0.0005) { const tt = F.t; F.shake44.set((Math.sin(tt * 61) + Math.sin(tt * 97 + 1.3) * 0.6) * amp, (Math.sin(tt * 73 + 2.1) + Math.sin(tt * 131) * 0.5) * amp, Math.sin(tt * 89 + 0.7) * amp * 0.6); } }
       // cône de vapeur
       const vs = WET[b.id] ? Math.exp(-Math.pow((M - 0.99) / 0.14, 2)) * cl01((12000 - alt) / 4000) * cl01(rho * 4) : 0;

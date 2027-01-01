@@ -452,11 +452,11 @@
           emit(D, gx + dx * 1.5 + ux * 0.4, gy + dy * 1.5 + uy * 0.4, dz * 1.5, dx * sp + ux * (1 + Math.random() * 3), dy * sp + uy * (1 + Math.random() * 3), dz * sp, 2.2 + Math.random() * 2, 1.2 + gm.wmax * 0.4, 5 + gm.wmax * 2.2 + Math.random() * 4); } }
       D.o.material.uniforms.uPx.value = pxs; partStep(D, act, dt, k => Math.sin(Math.PI * Math.min(1, k * 1.6)) * 0.75 * (1 - k * 0.8)); }
     // braises et lueur de rentrée
-    if (hi) { if (!SC.emb) { SC.emb = partSys(F, 260, true); SC.embL = new T.PointLight(0xff7a30, 0, 60, 2); F.sc.add(SC.embL); } const E = SC.emb, fl = RT.flux || 0;
+    if (hi) { if (!SC.emb) { SC.emb = partSys(F, 260, true); SC.embL = new T.PointLight(0xff7a30, 0, 60, 2); F.sc.add(SC.embL); } const E = SC.emb, fl = RT.fluxV || RT.flux || 0;
       // v43 : repère de la fusée (jamais devant elle, même si l'iPhone ralentit) ; naissance au point d'attaque, écoulement le long de la coque
-      if (fl > 0.004 && act.kind === 'ship' && !act.dead) { const k = cl01((fl - 0.003) * 32), L0 = leadPt(act), fx = L0.ux, fy = L0.uy; E.o.material.uniforms.uCol.value.setRGB(1, 0.5 + 0.3 * k, 0.2 + 0.25 * k * k);
+      if (fl > 0.004 && act.kind === 'ship' && !act.dead) { const k = cl01(1 - Math.exp(-Math.max(0, fl - 0.004) * 14)), L0 = leadPt(act), fx = L0.ux, fy = L0.uy; E.o.material.uniforms.uCol.value.setRGB(1, 0.5 + 0.3 * k, 0.2 + 0.25 * k * k);
         embAcc += dt * 200 * k; while (embAcc > 1) { embAcc--; const a = Math.random() * TAU2, r0 = L0.r * (0.15 + Math.random() * 0.5), ca = Math.cos(a), sa = Math.sin(a), wake = Math.random() < 0.35, sp = (wake ? 40 + Math.random() * 60 : 6 + Math.random() * 14) * (0.6 + 0.8 * k), out = (wake ? 4 : 1.5) + Math.random() * 6 * (1 - 0.5 * k);
-          emit(E, L0.x - fy * ca * r0, L0.y + fx * ca * r0, sa * r0, -fx * sp - fy * ca * out, -fy * sp + fx * ca * out, sa * out, wake ? 0.35 + Math.random() * 0.5 : 0.5 + Math.random() * 0.6, 0.35 + 1.1 * k, wake ? 0.1 : 0.25); }
+          emit(E, L0.x - fy * ca * r0, L0.y + fx * ca * r0, sa * r0, -fx * sp - fy * ca * out, -fy * sp + fx * ca * out, sa * out, wake ? 0.35 + Math.random() * 0.5 : 0.5 + Math.random() * 0.6, Math.min(0.35 + 1.1 * k, L0.r * (0.14 + 0.3 * k)), wake ? 0.06 : 0.15); }
         SC.embL.intensity = 3.5 * k * (0.85 + 0.15 * Math.sin(F.t * 30)); SC.embL.position.set(L0.x, L0.y, 0); } else if (SC.embL) SC.embL.intensity = 0;
       E.o.material.uniforms.uPx.value = pxs; partStep(E, ORIGIN, dt, k => (1 - k) * 0.95); } }
 

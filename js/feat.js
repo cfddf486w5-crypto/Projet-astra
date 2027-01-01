@@ -174,7 +174,7 @@ function navExtra() { return ''; }
     const b = BODIES[v.body], gm = geom(v.parts), r = Math.hypot(v.x, v.y), th = Math.atan2(v.y, v.x), m = gm.M, g = b.mu / (r * r), alt = r - b.R;
     let rho = 0; if (b.atmo && alt < b.atmo) rho = b.rho0 * Math.exp(-alt / b.H); const pf = b.atmo ? Math.min(1, rho / Math.max(b.rho0, 1)) : 0;
     const ctl = isActive && controllable(v), on = RT.engOn[v.id] || (RT.engOn[v.id] = []), thr = burnEngines(v, dt, pf, ctl ? v.throttle : 0, on);
-    if (isActive) { RT.thrNow = thr; RT.pf = pf; RT.flux = 0; RT.gforce = 1; }
+    if (isActive) { RT.thrNow = thr; RT.pf = pf; RT.flux = 0; RT.fluxV = 0; RT.gforce = 1; }
     const gs = v.gs || 0; rotateStep(v, dt, thr, gm, rho, Math.abs(gs), ctl);
     const s = Math.cos(v.a - (th + PI / 2)) >= 0 ? 1 : -1, ta = th + s * PI / 2; let pu = -s * angDiff(v.a, ta);
     if (pu < -0.02) { pu = -0.02; v.w = 0; } if (pu > 0.32) { pu = 0.32; v.w = 0; } v.a = angN(ta - s * pu);
@@ -294,7 +294,7 @@ function navExtra() { return ''; }
     init() { const c = Snd.ctx; if (!c || this.g) return; try { this.g = c.createGain(); this.g.gain.value = 0; const d = c.createDelay(2), fb = c.createGain(), lp = c.createBiquadFilter(); d.delayTime.value = 0.47; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 1600;
       this.g.connect(c.destination); this.g.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); const wet = c.createGain(); wet.gain.value = 0.55; lp.connect(wet); wet.connect(c.destination); this.next = c.currentTime + 0.5; } catch (e) { this.g = null; } },
     pick() { if (screen === 'hangar') return 'hangar'; if (screen !== 'flight') return 'center'; const v = activeV(); if (!v || v.dead) return 'center'; const b = BODIES[v.body];
-      if ((RT.flux || 0) > 0.004) return 'reentry'; if (v.landed && v.body !== 'terra') return 'surface'; if (['terra', 'selene', 'minara'].includes(v.body) || v.body === 'helios' && Math.hypot(v.x, v.y) < BODIES.terra.orbitR * 1.3) { if (b.atmo && altOf(v) < b.atmo) return 'launch'; return 'orbit'; } return 'deep'; },
+      if ((RT.fluxV || RT.flux || 0) > 0.004) return 'reentry'; if (v.landed && v.body !== 'terra') return 'surface'; if (['terra', 'selene', 'minara'].includes(v.body) || v.body === 'helios' && Math.hypot(v.x, v.y) < BODIES.terra.orbitR * 1.3) { if (b.atmo && altOf(v) < b.atmo) return 'launch'; return 'orbit'; } return 'deep'; },
     note(f, t0, dur, vol, type) { const c = Snd.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(1.4, dur * 0.35)); g.gain.exponentialRampToValueAtTime(0.0005, t0 + dur); o.connect(g); g.connect(this.g); o.start(t0); o.stop(t0 + dur + 0.05); },
     bell(f, t0, vol) { const c = Snd.ctx, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 2.6); o.connect(g); g.connect(this.g); o.start(t0); o.stop(t0 + 2.7); },
     tick() { const c = Snd.ctx; if (!c) return; if (!this.g) this.init(); if (!this.g) return; const on = G.sound && UIP.music !== false && c.state === 'running';

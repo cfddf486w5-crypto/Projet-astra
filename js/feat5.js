@@ -238,7 +238,7 @@
   setInterval(() => { try { if (!X || !S.ctx) return; const t = S.ctx.currentTime, on = G.sound && typeof screen !== 'undefined' && screen === 'flight' && RT.warp <= PHYS_MAX;
     const v = on ? activeV() : null; let wind = 0, crk = 0;
     if (v && !v.dead && !v.landed) { const b = BODIES[v.body], alt = Math.hypot(v.x, v.y) - b.R, sp = Math.hypot(v.vx, v.vy); if (b.atmo && alt < b.atmo) { const k = Math.pow(1 - alt / b.atmo, 3); wind = Math.min(0.32, k * sp / 900 * 0.4); }
-      crk = Math.min(0.5, (RT.flux || 0) / 0.06 * 0.45) * (0.6 + Math.random() * 0.8); }
+      crk = Math.min(0.5, (RT.fluxV || RT.flux || 0) / 0.06 * 0.45) * (0.6 + Math.random() * 0.8); }
     X.rum.g.gain.setTargetAtTime(on ? eng * (air ? 1.7 : 0.22) * (0.85 + Math.random() * 0.3) : 0, t, 0.08);
     X.wind.g.gain.setTargetAtTime(on ? wind : 0, t, 0.3); X.wind.fl.frequency.setTargetAtTime(380 + wind * 1400, t, 0.4);
     X.crk.g.gain.setTargetAtTime(on ? crk : 0, t, 0.05);
