@@ -188,13 +188,13 @@
   function sparksTick(dt) { if (!SPK) { sparksInit(); if (!SPK) return; } const v = activeV(), on = screen === 'flight' && !RT.map && v && v.kind === 'ship' && !v.dead && (RT.flux || 0) > 0.02 && RT.warp <= 3;
     const k = on ? clamp((RT.flux - 0.02) * 9, 0, 1) : 0, sp = v ? Math.hypot(v.vx, v.vy) || 1 : 1, ux = v ? v.vx / sp : 0, uy = v ? v.vy / sp : 1, gm = on ? geom(v.parts) : null;
     for (const p of SPK.P) { if (p.l <= 0 && on && Math.random() < k * 0.9) { const r = gm.wmax * 0.55, a = Math.random() * TAU; // naissance sur le bord du bouclier, face au vent
-        p.x = ux * gm.H * 0.45 - uy * Math.cos(a) * r; p.y = uy * gm.H * 0.45 + ux * Math.cos(a) * r; p.z = Math.sin(a) * r; const s = 25 + Math.random() * 60 * k;
+        const L0 = window.leadPt ? leadPt(v) : { x: ux * gm.H * 0.45, y: uy * gm.H * 0.45 }, r0 = r * 0.5; p.x = L0.x - uy * Math.cos(a) * r0; p.y = L0.y + ux * Math.cos(a) * r0; p.z = Math.sin(a) * r0; const s = (Math.random() < 0.4 ? 25 + Math.random() * 60 * k : 6 + Math.random() * 16);
         p.vx = -ux * s + (Math.random() - 0.5) * 8; p.vy = -uy * s + (Math.random() - 0.5) * 8; p.vz = (Math.random() - 0.5) * 8; p.l = 0.35 + Math.random() * 0.6; }
       if (p.l > 0) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; } }
     for (let i = 0; i < SPK.N; i++) { const p = SPK.P[i], j = i * 3, f = Math.max(0, Math.min(1, p.l / 0.6)); SPK.pos[j] = p.x; SPK.pos[j + 1] = p.y; SPK.pos[j + 2] = p.z; SPK.col[j] = f; SPK.col[j + 1] = f * (0.45 + 0.4 * f); SPK.col[j + 2] = f * 0.15; }
     SPK.g.attributes.position.needsUpdate = true; SPK.g.attributes.color.needsUpdate = true; SPK.pts.visible = on || SPK.P.some(p => p.l > 0);
     const hk = v && !v.dead ? clamp((v.heat || 0) * 2.2, 0, 1) : 0; SPK.glow.visible = on && hk > 0.05;
-    if (SPK.glow.visible) { SPK.glow.position.set(ux * gm.H * 0.42, uy * gm.H * 0.42, 0); const s = gm.wmax * (0.55 + 0.25 * hk); SPK.glow.scale.set(s, s, s); SPK.glow.material.opacity = 0.25 + 0.55 * hk; SPK.glow.material.color.setRGB(1, 0.35 + 0.45 * hk, 0.12 + 0.5 * hk * hk); } }
+    if (SPK.glow.visible) { { const L0 = window.leadPt ? leadPt(v) : { x: ux * gm.H * 0.42, y: uy * gm.H * 0.42 }; SPK.glow.position.set(L0.x, L0.y, 0); } const s = gm.wmax * (0.55 + 0.25 * hk); SPK.glow.scale.set(s, s, s); SPK.glow.material.opacity = 0.25 + 0.55 * hk; SPK.glow.material.color.setRGB(1, 0.35 + 0.45 * hk, 0.12 + 0.5 * hk * hk); } }
   // --- vue cockpit ---
   function cockpitSet(on) { GFX.cockpit = !!on; let ov = document.getElementById('cockpitOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'cockpitOv'; const sf = $('#scr-flight'); if (sf) sf.insertBefore(ov, sf.firstChild); else document.body.appendChild(ov); }
     ov.classList.toggle('on', GFX.cockpit); const b = $('#bCock'); if (b) b.classList.toggle('on', GFX.cockpit); if (on) toast('👁 Vue cockpit : glisse pour regarder autour. Touche 👁 pour revenir.'); }

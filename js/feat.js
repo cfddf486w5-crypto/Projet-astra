@@ -459,7 +459,7 @@ function navExtra() { return ''; }
     if (!TRAIL) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,240,220,1)'); gr.addColorStop(0.25, 'rgba(255,150,70,.85)'); gr.addColorStop(0.6, 'rgba(255,80,140,.35)'); gr.addColorStop(1, 'rgba(120,60,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 4, 128);
       const tex = new THREE.CanvasTexture(cv); TRAIL = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.15, 1, 20, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); TRAIL.frustumCulled = false; F.sc.add(TRAIL); }
     const sp = Math.hypot(act.vx, act.vy) || 1, ux = act.vx / sp, uy = act.vy / sp, L = gm.H * (1.2 + k * 5) * (0.9 + 0.1 * Math.sin(F.t * 23)), w = gm.wmax * (0.7 + k * 0.4);
-    TRAIL.visible = k > 0.05; TRAIL.material.opacity = clamp(k * 1.3, 0, 0.95); TRAIL.scale.set(w, L, w); TRAIL.position.set(-ux * (L / 2 + gm.H * 0.1), -uy * (L / 2 + gm.H * 0.1), 0); TRAIL.rotation.set(0, 0, Math.atan2(uy, ux) + PI / 2); };
+    TRAIL.visible = k > 0.05; TRAIL.material.opacity = clamp(k * 1.3, 0, 0.95); TRAIL.scale.set(w, L, w); const tl = (window.leadPt && !leadPt(act).nose ? gm.comT : gm.comB) * 0.85; TRAIL.position.set(-ux * (L / 2 + tl), -uy * (L / 2 + tl), 0); TRAIL.rotation.set(0, 0, Math.atan2(uy, ux) + PI / 2); };
 
   /* ================= crochets divers ================= */
   const _doStage = doStage; doStage = function (v) { Hap.tick(14); return _doStage(v); };

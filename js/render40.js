@@ -415,6 +415,11 @@
   function motesInit(F) { const n = 420, g = new T.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = (hsh(i) - 0.5) * 70; a[i * 3 + 1] = (hsh(i + 900) - 0.5) * 70; a[i * 3 + 2] = (hsh(i + 1800) - 0.5) * 70; }
     g.setAttribute('position', new T.BufferAttribute(a, 3)); const o = new T.Points(g, new T.PointsMaterial({ map: glowTex(), size: 0.28, sizeAttenuation: true, transparent: true, opacity: 0.6, depthWrite: false, color: 0xffffff })); o.frustumCulled = false; o.renderOrder = 4; F.sc.add(o); SC.motes = o; }
   function mistInit(F) { const g = new T.Group(); for (const [h, r] of [[1.5, 380], [5, 460], [11, 560]]) { const t = mistTex().clone(); t.needsUpdate = true; t.repeat.set(5, 5); const m = new T.Mesh(new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ map: t, alphaMap: mistFade(), transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide, fog: true })); m.userData.h = h; m.renderOrder = 3; g.add(m); } g.visible = false; F.sc.add(g); SC.mist = g; }
+  // point d'attaque : le bout de la fusée qui fend l'air (le nez en montée, le bouclier en rentrée à reculons), en coordonnées relatives au centre de masse
+  const ORIGIN = { x: 0, y: 0 };
+  function leadPt(v) { const gm = geom(v.parts), sp = Math.hypot(v.vx, v.vy) || 1, ux = v.vx / sp, uy = v.vy / sp, ax = Math.cos(v.a), ay = Math.sin(v.a), d = ax * ux + ay * uy, L = d >= -0.15 ? gm.comT : -gm.comB, r = gm.wmax * 0.5;
+    const px = ux - d * ax, py = uy - d * ay; return { x: ax * L + px * r * 0.6, y: ay * L + py * r * 0.6, ux, uy, r, nose: d >= -0.15 }; }
+  window.leadPt = leadPt;
   function partSys(F, n, additive) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSize', new T.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aAlpha', new T.BufferAttribute(new Float32Array(n), 1));
     const m = new T.ShaderMaterial({ uniforms: { uCol: { value: new T.Color(1, 1, 1) }, uTex: { value: glowTex() }, uPx: { value: 800 } }, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending,
       vertexShader: 'attribute float aSize; attribute float aAlpha; uniform float uPx; varying float vA; void main(){ vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(512.0,aSize*uPx/max(0.1,-mv.z)); gl_Position=projectionMatrix*mv; }',
@@ -448,11 +453,12 @@
       D.o.material.uniforms.uPx.value = pxs; partStep(D, act, dt, k => Math.sin(Math.PI * Math.min(1, k * 1.6)) * 0.75 * (1 - k * 0.8)); }
     // braises et lueur de rentrée
     if (hi) { if (!SC.emb) { SC.emb = partSys(F, 260, true); SC.embL = new T.PointLight(0xff7a30, 0, 60, 2); F.sc.add(SC.embL); } const E = SC.emb, fl = RT.flux || 0;
-      if (fl > 0.004 && act.kind === 'ship' && !act.dead) { const k = cl01(fl * 45), sp = Math.hypot(act.vx, act.vy) || 1, gm = geom(act.parts), fx = act.vx / sp, fy = act.vy / sp; E.o.material.uniforms.uCol.value.setRGB(1, 0.55 + 0.2 * k, 0.25);
-        embAcc += dt * 220 * k; while (embAcc > 1) { embAcc--; const r = gm.wmax * (0.5 + Math.random() * 0.6), a = Math.random() * TAU2, ox = -fy * Math.cos(a) * r, oy = fx * Math.cos(a) * r, oz = Math.sin(a) * r, back = 0.965 + Math.random() * 0.03;
-          emit(E, act.x + fx * gm.H * 0.3 + ox, act.y + fy * gm.H * 0.3 + oy, oz, act.vx * back + (Math.random() - 0.5) * 8, act.vy * back + (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 0.5 + Math.random() * 0.7, 0.6 + 1.2 * k, 0.15); }
-        SC.embL.intensity = 3.5 * k * (0.85 + 0.15 * Math.sin(F.t * 30)); SC.embL.position.set(fx * gm.H * 0.4, fy * gm.H * 0.4, 0); } else if (SC.embL) SC.embL.intensity = 0;
-      E.o.material.uniforms.uPx.value = pxs; partStep(E, act, dt, k => (1 - k) * 0.95); } }
+      // v43 : repère de la fusée (jamais devant elle, même si l'iPhone ralentit) ; naissance au point d'attaque, écoulement le long de la coque
+      if (fl > 0.004 && act.kind === 'ship' && !act.dead) { const k = cl01((fl - 0.003) * 32), L0 = leadPt(act), fx = L0.ux, fy = L0.uy; E.o.material.uniforms.uCol.value.setRGB(1, 0.5 + 0.3 * k, 0.2 + 0.25 * k * k);
+        embAcc += dt * 200 * k; while (embAcc > 1) { embAcc--; const a = Math.random() * TAU2, r0 = L0.r * (0.15 + Math.random() * 0.5), ca = Math.cos(a), sa = Math.sin(a), wake = Math.random() < 0.35, sp = (wake ? 40 + Math.random() * 60 : 6 + Math.random() * 14) * (0.6 + 0.8 * k), out = (wake ? 4 : 1.5) + Math.random() * 6 * (1 - 0.5 * k);
+          emit(E, L0.x - fy * ca * r0, L0.y + fx * ca * r0, sa * r0, -fx * sp - fy * ca * out, -fy * sp + fx * ca * out, sa * out, wake ? 0.35 + Math.random() * 0.5 : 0.5 + Math.random() * 0.6, 0.35 + 1.1 * k, wake ? 0.1 : 0.25); }
+        SC.embL.intensity = 3.5 * k * (0.85 + 0.15 * Math.sin(F.t * 30)); SC.embL.position.set(L0.x, L0.y, 0); } else if (SC.embL) SC.embL.intensity = 0;
+      E.o.material.uniforms.uPx.value = pxs; partStep(E, ORIGIN, dt, k => (1 - k) * 0.95); } }
 
   /* ================= D. Rendu global ================= */
   const GRADE = { terra: [[1.03, 1.0, 0.96], [0.0, 0.008, 0.025]], eden: [[0.98, 1.04, 0.99], [0.0, 0.018, 0.01]], rubra: [[1.07, 0.97, 0.88], [0.025, 0.008, 0]], vespera: [[1.04, 0.95, 1.06], [0.02, 0, 0.03]],

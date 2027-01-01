@@ -768,16 +768,16 @@ const GFX = { ready: false };
   /* Panache moteur v22 : volume doux (bords estompés selon l'angle de vue), profil qui se dilate dans le vide,
      cœur blanc à la tuyère, diamants de choc sur l'axe en atmosphère, turbulence qui défile, halo à la sortie. */
   const plumeMat = () => new T.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uL: { value: 1 }, uR: { value: 1 }, uSp: { value: 1.2 }, uCl: { value: 0.7 }, uFa: { value: 2.6 }, uDia: { value: 0 }, uDs: { value: 0.1 },
+    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uL: { value: 1 }, uR: { value: 1 }, uSp: { value: 1.2 }, uCl: { value: 0.7 }, uFa: { value: 2.6 }, uDia: { value: 0 }, uDs: { value: 0.1 }, uEx: { value: 3 }, uPi: { value: 0 }, uCo: { value: 1 },
       uH: { value: new T.Color(1, 0.95, 0.85) }, uM: { value: new T.Color(1, 0.62, 0.25) }, uC: { value: new T.Color(0.9, 0.3, 0.08) } },
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    vertexShader: LOG_V + 'uniform float uT,uL,uR,uSp,uCl; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=clamp(-position.y,0.0,1.0); vS=s; vA=atan(position.z,position.x);' +
-      'float prof=mix(1.0,uSp,pow(s,0.55))*(1.0-0.88*smoothstep(uCl,1.0,s)); prof*=1.0+0.04*sin(uT*31.0+s*19.0)*s; vec3 p=vec3(position.x*uR*prof,-s*uL,position.z*uR*prof);' +
-      'float dr=uR*(uSp-1.0)*0.55*pow(max(s,1e-3),-0.45)/uL; vec3 n=normalize(vec3(normal.x,dr,normal.z)); vN=normalize(normalMatrix*n); vec4 mv=modelViewMatrix*vec4(p,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
-    fragmentShader: LOG_F + 'uniform float uT,uA,uFa,uDia,uDs; uniform vec3 uH,uM,uC; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=vS; float f=abs(dot(normalize(vN),normalize(-vP)));' +
+    vertexShader: LOG_V + 'uniform float uT,uL,uR,uSp,uCl,uEx,uPi; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=clamp(-position.y,0.0,1.0); vS=s; vA=atan(position.z,position.x);' +
+      'float ex=1.0-exp(-s*uEx); float prof=1.0+(uSp-1.0)*ex; prof*=1.0-uPi*0.22*sin(3.14159*clamp(s/0.32,0.0,1.0)); prof*=1.0+0.035*sin(uT*31.0+s*19.0)*s; vec3 p=vec3(position.x*uR*prof,-s*uL,position.z*uR*prof);' +
+      'float dr=uR*(uSp-1.0)*uEx*exp(-s*uEx)/uL; vec3 n=normalize(vec3(normal.x,dr,normal.z)); vN=normalize(normalMatrix*n); vec4 mv=modelViewMatrix*vec4(p,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+    fragmentShader: LOG_F + 'uniform float uT,uA,uFa,uDia,uDs,uCo; uniform vec3 uH,uM,uC; varying float vS; varying vec3 vN; varying vec3 vP; varying float vA; void main(){ float s=vS; float f=abs(dot(normalize(vN),normalize(-vP)));' +
       'float th=pow(f,1.7); float tu=0.78+0.13*sin(s*34.0-uT*55.0+sin(vA*3.0+uT*7.0)*1.6)+0.09*sin(s*71.0-uT*90.0+vA*5.0);' +
-      'vec3 c=mix(uH,uM,smoothstep(0.0,0.3,s)); c=mix(c,uC,smoothstep(0.3,0.85,s)); float I=th*exp(-s*uFa)*tu*smoothstep(1.0,0.75,s)*smoothstep(0.0,0.03,s);' +
-      'float core=exp(-s*14.0)*pow(f,3.0)*1.6; float ph=fract(s/uDs); float dia=uDia*exp(-pow((ph-0.5)/0.13,2.0))*pow(f,7.0)*smoothstep(0.03,0.09,s)*(1.0-smoothstep(0.28,0.5,s));' +
+      'vec3 c=mix(uH,uM,smoothstep(0.0,0.3,s)); c=mix(c,uC,smoothstep(0.3,0.85,s)); float I=th*exp(-s*uFa)*tu*(1.0-smoothstep(0.55,1.0,s))*smoothstep(0.0,0.02,s);' +
+      'float core=exp(-s*11.0)*pow(f,4.0)*1.9*uCo; float ph=fract(s/uDs); float dia=uDia*exp(-pow((ph-0.5)/0.13,2.0))*pow(f,7.0)*smoothstep(0.03,0.09,s)*(1.0-smoothstep(0.28,0.5,s));' +
       'vec3 col=c*I+uH*core+vec3(1.0,0.86,0.7)*dia*1.3; gl_FragColor=vec4(col*uA*0.6,1.0);\n#include <logdepthbuf_fragment>\n}'
   });
   let _glowTex = null;
@@ -801,11 +801,14 @@ const GFX = { ready: false };
     const U2 = f.userData, u = U2.m.material.uniforms, k = U2.kind, p = clamp(pf, 0, 1), vac = 1 - p;
     if (k === 'ion') { u.uL.value = U2.len; u.uSp.value = 1.6; u.uCl.value = 0.6; u.uFa.value = 2.2; u.uA.value = 0.55 + 0.25 * thr; u.uDia.value = 0; }
     else {
-      u.uL.value = U2.len * (0.55 + 0.9 * thr) * (1 + vac * 1.6);
-      u.uSp.value = 1.08 + vac * vac * 2.6;                // le panache s'ouvre en altitude
-      u.uCl.value = 0.55 + vac * 0.25; u.uFa.value = 2.0 + p * 1.2;
-      u.uA.value = (0.4 + 0.6 * thr) * (0.5 + 0.5 * p) * (k === 'sf' ? 0.9 : k === 'lh' ? 0.75 : 1) * (0.97 + 0.03 * Math.sin(t * 47));
-      u.uDia.value = QL() > 0 && k !== 'sf' ? clamp((p - 0.15) * 1.6, 0, 1) * thr : 0; u.uDs.value = 0.085 + vac * 0.05;
+      // v43 : panache sur-détendu au sol (col resserré, diamants serrés), sous-détendu en altitude (éventail qui s'ouvre, plus pâle et transparent)
+      const K = { lf: [1, 1, 1, 1], lh: [0.5, 1.25, 1.2, 0.85], sf: [1.15, 0.9, 0, 0.8], nuke: [0.7, 1.1, 0.4, 1] }[k] || [1, 1, 1, 1], v15 = Math.pow(vac, 1.5);
+      u.uL.value = U2.len * (0.55 + 0.9 * thr) * (1 + v15 * 3.2);
+      u.uSp.value = 1.12 + v15 * 5.6 * K[3];                  // demi-angle qui s'ouvre quand la pression ambiante chute
+      u.uEx.value = 2.2 + vac * 8; u.uPi.value = clamp((p - 0.35) / 0.65, 0, 1) * thr; u.uCl.value = 1;
+      u.uFa.value = 2.1 - v15 * 0.6 - (k === 'sf' ? 0.5 : 0); u.uCo.value = K[1];
+      u.uA.value = (0.4 + 0.6 * thr) * (0.75 + 0.25 * p) * K[0] * (0.97 + 0.03 * Math.sin(t * 47));
+      u.uDia.value = QL() > 0 ? clamp((p - 0.12) * 1.5, 0, 1) * thr * K[2] : 0; u.uDs.value = 0.08 + vac * 0.2;
     }
     u.uT.value = t + U2.r;
     U2.glow.material.opacity = (0.35 + 0.55 * thr) * (k === 'lh' ? 0.6 : k === 'sf' ? 0.55 : 1); U2.glow.scale.setScalar(U2.r * (2.6 + 1.2 * thr + vac * 1.4));
@@ -977,7 +980,7 @@ const GFX = { ready: false };
   function updateParticles(ps, dt, ox, oy) {
     const u = ps.userData, L = u.list; let n = 0;
     for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; p.life -= dt; if (p.life <= 0) { L.splice(i, 1); continue; } const d = Math.exp(-dt * (p.drag == null ? 1 : p.drag)); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
-    for (const p of L) { const a = p.life / p.max, k = n * 3, c = n * 4; u.pos[k] = p.x - ox; u.pos[k + 1] = p.y - oy; u.pos[k + 2] = p.z; u.col[c] = p.r; u.col[c + 1] = p.g; u.col[c + 2] = p.b; u.col[c + 3] = p.a * (p.fade ? a : Math.min(1, a * 3)); u.size[n] = p.s * (p.grow ? 1 + (1 - a) * p.grow : 1); n++; }
+    for (const p of L) { const a = p.life / p.max, k = n * 3, c = n * 4; u.pos[k] = p.x - ox; u.pos[k + 1] = p.y - oy; u.pos[k + 2] = p.z; u.col[c] = p.r; u.col[c + 1] = p.g; u.col[c + 2] = p.b; u.col[c + 3] = p.a * (p.fade ? a : Math.min(1, a * 3)) * (p.fi ? Math.min(1, (p.max - p.life) / p.fi) : 1); u.size[n] = p.s * (p.grow ? 1 + (1 - a) * p.grow : 1); n++; }
     for (let i = n; i < Math.min(u.max, n + 4); i++) { u.size[i] = 0; u.col[i * 4 + 3] = 0; }
     ps.geometry.setDrawRange(0, n); ps.geometry.attributes.position.needsUpdate = true; ps.geometry.attributes.color.needsUpdate = true; ps.geometry.attributes.size.needsUpdate = true;
   }
@@ -1122,9 +1125,11 @@ const GFX = { ready: false };
     const patch = makePatch(); sc.add(patch); patch.add(makeRocks());
     const pad = buildPad(); sc.add(pad);
     const smoke = particleSystem(1400, false), fire = particleSystem(900, true); sc.add(smoke); sc.add(fire);
-    const plasma = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({ uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      vertexShader: LOG_V + 'varying vec3 vN; varying vec3 vP; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
-      fragmentShader: LOG_F + 'uniform float uA; varying vec3 vN; varying vec3 vP; void main(){ float r=1.0-abs(dot(normalize(vN),normalize(-vP))); float a=uA*(0.35+r*0.9); gl_FragColor=vec4(vec3(1.0,0.55,0.2)*a,a);\n#include <logdepthbuf_fragment>\n}' }));
+    // v43 : onde de choc d'étrave — calotte arrondie devant le point d'attaque qui s'ouvre en cône vers l'arrière (plus de bulle autour de la fusée)
+    const shockPts = []; for (let i = 0; i <= 24; i++) { const t = i / 24; shockPts.push(new T.Vector2(Math.max(1e-3, Math.sqrt(t) * 0.5 + t * 0.5), -t)); }
+    const plasma = new T.Mesh(new T.LatheGeometry(shockPts, 32), new T.ShaderMaterial({ uniforms: { uA: { value: 0 }, uK: { value: 0 }, uT: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+      vertexShader: LOG_V + 'varying vec3 vN; varying vec3 vP; varying float vY; void main(){ vY=-position.y; vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+      fragmentShader: LOG_F + 'uniform float uA,uK,uT; varying vec3 vN; varying vec3 vP; varying float vY; void main(){ float r=1.0-abs(dot(normalize(vN),normalize(-vP))); float fl=0.88+0.12*sin(vY*40.0-uT*60.0); float a=uA*(0.25+pow(r,1.5)*0.9)*exp(-vY*(3.2-uK*1.6))*fl*smoothstep(1.0,0.7,vY); vec3 c=mix(vec3(1.0,0.42,0.12),vec3(1.0,0.85,0.7),exp(-vY*6.0)*uK); gl_FragColor=vec4(c*a,a);\n#include <logdepthbuf_fragment>\n}' }));
     plasma.visible = false; sc.add(plasma);
     const chute = buildChuteMesh(); chute.visible = false; sc.add(chute);
     F = { sc, bg, cam, sun, amb, hemi, plume, sky, stars, bodies, patch, pad, smoke, fire, plasma, chute, vmeshes: new Map(), dmeshes: new Map(), selB: new T.Box3(), selObj: null, ray: new T.Raycaster(), yaw: Math.PI, pitch: 0.12, dist: 0, zoom: 1, t: 0, lastPatch: null };
@@ -1455,8 +1460,9 @@ const GFX = { ready: false };
     F.chute.visible = false;
     for (const [id, e] of F.vmeshes) { const v = vById(id), o = e.obj; if (!v || v.kind !== 'ship' || !o.visible || !o.userData.chutes) continue; chuteAnim(o, v); }
     // plasma de rentrée
-    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1, k = clamp(RT.flux * 14, 0, 1); F.plasma.visible = true; F.plasma.material.uniforms.uA.value = k * (0.85 + 0.15 * Math.sin(F.t * 31));
-      F.plasma.position.set(act.vx / sp * gm.H * 0.25, act.vy / sp * gm.H * 0.25, 0); const L = gm.wmax * 1.3 + gm.H * (0.35 + k * 1.1); F.plasma.scale.set(gm.wmax * (1.2 + k * 0.35), L, gm.wmax * (1.2 + k * 0.35)); F.plasma.rotation.set(0, 0, Math.atan2(act.vy, act.vx) - Math.PI / 2);
+    if (RT.flux > 0.004 && act.kind === 'ship' && !act.dead) { const gm = geom(act.parts), sp = Math.hypot(act.vx, act.vy) || 1, k = clamp((RT.flux - 0.003) * 14, 0, 1), u = F.plasma.material.uniforms; F.plasma.visible = true; u.uA.value = k * (0.75 + 0.1 * Math.sin(F.t * 31)); u.uK.value = k; u.uT.value = F.t;
+      const L0 = window.leadPt ? leadPt(act) : { x: act.vx / sp * gm.H * 0.5, y: act.vy / sp * gm.H * 0.5 }, so = gm.wmax * (0.18 - 0.06 * k); F.plasma.position.set(L0.x + act.vx / sp * so, L0.y + act.vy / sp * so, 0);
+      const L = gm.H * (0.7 + 0.6 * k) + gm.wmax, W = gm.wmax * (0.8 + 0.45 * (1 - k)); F.plasma.scale.set(W, L, W); F.plasma.rotation.set(0, 0, Math.atan2(act.vy, act.vx) - Math.PI / 2);
       if (GFX.plasmaTrail) GFX.plasmaTrail(F, act, gm, k); }
     else { F.plasma.visible = false; if (GFX.plasmaTrail) GFX.plasmaTrail(F, null); }
     // lumière de la flamme
@@ -1521,9 +1527,9 @@ const GFX = { ready: false };
     for (const v of loadedSet(act)) { const on = RT.engOn[v.id]; if (!on || !on.length || v.kind !== 'ship') continue; const gm = geom(v.parts), dx = Math.cos(v.a), dy = Math.sin(v.a);
       const s = stateAt(v, U().t), bx = s[0] - dx * gm.comB, by = s[1] - dy * gm.comB, n = rho > 0.02 ? Math.ceil(2 * Math.min(on.length, 3)) : 1;
       for (let i = 0; i < n; i++) { const sp = 30 + Math.random() * 30, spread = gm.wmax * 0.4;
-        if (rho > 0.02) emit(F.smoke, { x: bx - dx * 2 + (Math.random() - 0.5) * spread, y: by - dy * 2 + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.2 - dx * sp + (Math.random() - 0.5) * 6, vy: s[3] * 0.2 - dy * sp + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 4 + Math.random() * 3, max: 7, s: gm.wmax * 2.2, r: 0.92 * (F.smokeL || 1), g: 0.9 * (F.smokeL || 1), b: 0.88 * (F.smokeL || 1), a: 0.55, drag: 0.9, fade: true, grow: 4 });
+        const lag = 2 + gm.wmax * 3 * (1 - clamp(rho, 0, 1)); if (rho > 0.02) emit(F.smoke, { x: bx - dx * lag + (Math.random() - 0.5) * spread, y: by - dy * lag + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.2 - dx * sp + (Math.random() - 0.5) * 6, vy: s[3] * 0.2 - dy * sp + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 4 + Math.random() * 3, max: 7, s: gm.wmax * 2.2, r: 0.86 * (F.smokeL || 1), g: 0.85 * (F.smokeL || 1), b: 0.84 * (F.smokeL || 1), a: 0.3 + 0.25 * clamp(rho, 0, 1), drag: 0.9, fade: true, grow: 5, fi: 0.5 });
  } }
-    if (RT.flux > 0.02 && act.kind === 'ship') { const sp = Math.hypot(act.vx, act.vy) || 1; for (let i = 0; i < 3; i++) emit(F.fire, { x: act.x + act.vx / sp * 2, y: act.y + act.vy / sp * 2, z: (Math.random() - 0.5) * 2, vx: act.vx * 0.7 + (Math.random() - 0.5) * 30, vy: act.vy * 0.7 + (Math.random() - 0.5) * 30, vz: (Math.random() - 0.5) * 30, life: 0.5, max: 0.5, s: 1.5, r: 1, g: 0.6, b: 0.3, a: 0.9, drag: 3, fade: true }); }
+    // v43 : les particules de chaleur sont gérées par render40 (repère de la fusée, nées au point d'attaque)
   }
 
   /* ======================================================================
