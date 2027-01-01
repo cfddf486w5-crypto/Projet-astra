@@ -31,7 +31,7 @@
     const r = Math.hypot(act.x, act.y) || 1; _u.set(act.x / r, act.y / r, 0);
     const cov = Math.min(1, (b.R / r) * (b.R / r)); _s.copy(F.sun.position).normalize();
     const day = Math.max(0, Math.min(1, 0.25 + _s.dot(_u) * 1.1));
-    let bc = bodyCol[b.id]; if (!bc) { const c = b.col || [128, 128, 128]; bc = bodyCol[b.id] = new T.Color(c[0] / 255, c[1] / 255, c[2] / 255); if (b.sea) bc.lerp(new T.Color(0.25, 0.45, 0.8), 0.45); }
+    const bk = b.id + (b.col || []).join(','); let bc = bodyCol[bk]; if (!bc) { const c = b.col || [128, 128, 128]; bc = bodyCol[bk] = new T.Color(c[0] / 255, c[1] / 255, c[2] / 255); if (b.sea) bc.lerp(new T.Color(0.25, 0.45, 0.8), 0.45); }
     F.hemi.position.copy(_u);
     F.hemi.groundColor.copy(bc).multiplyScalar(0.55 + 0.45 * day);
     if (rho < 0.05) F.hemi.color.setRGB(0.06, 0.07, 0.1);

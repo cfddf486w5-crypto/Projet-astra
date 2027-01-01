@@ -204,11 +204,11 @@ function navExtra() { return ''; }
   // --- colonies ---
   function colOf(v) { G.col = G.col || {}; return G.col[v.id] || (G.col[v.id] = { mods: {}, pop: 0, grow: 0, t: U().t }); }
   function colonyCand(v) { return v && !v.dead && v.kind === 'ship' && v.landed && v.body !== 'terra' && (v.parts.some(p => p.id === 'baseHab') || (v.crew.length && seats(v) >= 3)); }
-  function colStats(v) { const c = colOf(v), M = c.mods, crew = v.crew.length; return { c, cap: seats(v) + 4 * (M.hab || 0), res: crew + c.pop, food: 3 * (M.serre || 0) + (v.body === 'eden' ? 4 : 0), air: v.body === 'eden' || BODIES[v.body].breathable ? 99 : 4 * (M.o2 || 0) }; }
+  function colStats(v) { const c = colOf(v), M = c.mods, crew = v.crew.length; return { c, cap: seats(v) + 4 * (M.hab || 0), res: crew + c.pop, food: 3 * (M.serre || 0) + (v.body === 'eden' ? 4 : 0), air: v.body === 'eden' || BODIES[v.body].breathable ? 99 : 4 * (M.o2 || 0) + (c.ice42 ? 2 * (M.hab || 0) : 0) }; }
   function colTick(dtDays) {
     if (!G.col) return; for (const id in G.col) { const v = vById(+id); if (!v || v.dead || !v.landed) { if (!v || v.dead) delete G.col[id]; continue; } const S = colStats(v), c = S.c, M = c.mods;
       if (c.pop > 0 && (S.food < c.pop || S.air < c.pop)) { c.grow -= dtDays / 10; if (c.grow <= -1) { c.grow = 0; c.pop--; note('⚠ Colonie de ' + v.name + ' : un·e habitant·e repart (vivres ou air insuffisants).'); } }
-      else if (S.food >= c.pop + 1 && S.air >= c.pop + 1 && S.cap > S.res && v.crew.length) { c.grow += dtDays / 20; if (c.grow >= 1) { c.grow = 0; c.pop++; note('👶 La colonie de ' + v.name + ' grandit : ' + (v.crew.length + c.pop) + ' habitants.', true); logEvent('Colonie ' + v.name + ' : ' + (v.crew.length + c.pop) + ' habitants'); } }
+      else if (S.food >= c.pop + 1 && S.air >= c.pop + 1 && S.cap > S.res && v.crew.length) { c.grow += dtDays / 20 * (window.GROW42 ? GROW42(v, c) : 1); if (c.grow >= 1) { c.grow = 0; c.pop++; note('👶 La colonie de ' + v.name + ' grandit : ' + (v.crew.length + c.pop) + ' habitants.', true); logEvent('Colonie ' + v.name + ' : ' + (v.crew.length + c.pop) + ' habitants'); } }
       else c.grow = Math.max(0, c.grow);
       const inc = c.pop * 600 + (M.atelier || 0) * 1500, sci = (M.labo || 0) * 2 + (M.atelier || 0) * 0.5 + c.pop * 0.1;
       if (usesFunds()) G.funds += inc * dtDays; if (usesScience()) G.science += sci * dtDays; if (v.crew.length + c.pop >= 6) completeMission('colony1'); } }

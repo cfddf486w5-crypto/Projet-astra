@@ -29,7 +29,7 @@
     parc: { ic: '🌳', n: 'Parc sous dôme', met: 2, d: 'Un coin de verdure : le moral de l\'équipage remonte.', conn: true },
     route: { ic: '▫️', n: 'Route', met: 0.2, d: 'Allée pavée entre les bâtiments.', conn: false },
     cata: { ic: '🎯', n: 'Catapulte électromagnétique', met: 8, d: 'Rail de 40 m qui envoie des capsules de cargo en orbite sans carburant. Mondes sans air épais seulement.', conn: false, len: 4 },
-    terraf: { ic: '🌋', n: 'Usine de terraformation', met: 15, d: 'Rejette des gaz à effet de serre et réchauffe la planète, lentement (des années de jeu). Seulement sur Rubra (la seule planète froide qui a déjà un peu d\'air). Plus il y en a (et plus leur niveau est haut), plus ça va vite.', conn: false },
+    terraf: { ic: '🌋', n: 'Usine de terraformation', met: 15, d: 'Rejette des gaz à effet de serre et réchauffe la planète, lentement (des années de jeu). Sur Rubra (qui a déjà un peu d\'air), ou sur Glacia et Névée où c\'est bien plus long : il faut d\'abord créer une atmosphère (aidez-vous de comètes dirigées). Plus il y en a (et plus leur niveau est haut), plus ça va vite.', conn: false },
     ascenseur: { ic: '🚡', n: 'Ascenseur spatial', met: 40, d: 'Un câble jusqu\'à l\'orbite : la cabine monte métaux et équipages vers une station sans fusée. Pas sur les mondes à atmosphère épaisse.', conn: true } };
   const pieceOf = k => INFRA[k] ? INFRA[k] : COLMODS[k] ? { ic: COLMODS[k].ic, n: COLMODS[k].name, met: COLMODS[k].met, d: COLMODS[k].desc, conn: true, mod: true } : null;
   const PIECE_KEYS = () => Object.keys(COLMODS).concat(Object.keys(INFRA));
@@ -130,7 +130,7 @@
 
 
   /* ---------- v41 : API commune de construction (plan 2D, chantier 3D, sortie) ---------- */
-  const NOUP = { route: 1, cata: 1, ascenseur: 1, pad: 1 }, LVMAX = 3, TFOK = { rubra: 1 };
+  const NOUP = { route: 1, cata: 1, ascenseur: 1, pad: 1 }, LVMAX = 3, TFOK = { rubra: 1, glacia: 1, nevee: 1 };
   const terrOf = c => (c.terr = c.terr || []), isTerr = (c, i, j) => terrOf(c).includes(i + ',' + j);
   function siteTime(v, c, met, BI, opt, it) { let f = BI.f; if (it && isTerr(c, it.i, it.j)) f *= 0.75; return Math.max(0.1, met * (opt.eva ? 0.8 : 1)) * DAY * f; }
   function schedule(v, c, it, met, opt, BI) { const t = U().t, pend = c.layout.filter(x => x.b1 && x !== it).map(x => x.b1).sort((a, b) => a - b), dl = BI.who === 'robot' && window.sigDelay ? sigDelay(v) : 0;
@@ -140,7 +140,7 @@
   function freeCells(c, it) { for (const [a, q] of cellsOf(it)) if (Math.abs(a) > H || Math.abs(q) > H || occupied(c, a, q) || (a === SHIP[0] && q === SHIP[1])) return false; return true; }
   function placeOk(v, k, i, j) { const c = ensureLayout(v), b = BODIES[v.body], p = pieceOf(k); if (!c || !p) return { ok: false, why: 'Pièce inconnue.' };
     const airless = !b.atmo || b.rho0 < 0.1; if ((k === 'cata' || k === 'ascenseur') && !airless) return { ok: false, why: 'Impossible sous une atmosphère épaisse.' };
-    if (k === 'terraf' && !TFOK[v.body]) return { ok: false, why: 'La terraformation ne marche que sur Rubra.' };
+    if (k === 'terraf' && !TFOK[v.body]) return { ok: false, why: 'La terraformation ne marche que sur Rubra, Glacia et Névée.' };
     if (!freeCells(c, { k, i, j })) return { ok: false, why: 'Place occupée ou hors du terrain.' }; return { ok: true }; }
   function place(v, k, i, j, r, opt) { opt = opt || {}; const c = ensureLayout(v), p = pieceOf(k), chk = placeOk(v, k, i, j); if (!chk.ok) { toast(chk.why); return false; }
     const BI = canOrder(v); if (!BI) return false; if (!payMet(v, c, p.met, opt.eva)) return false; const it = { k, i, j, r: r || 0, lv: 1 }; c.layout.push(it);

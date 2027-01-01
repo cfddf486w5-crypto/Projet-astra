@@ -24,6 +24,8 @@ const GFX = { ready: false };
 
   /* ---------------- Couleurs de surface (partagées texture / terrain proche) ---------------- */
   const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  // v42 : monde glacé terraformé : la glace grisonne, les creux deviennent mers froides, puis toundra
+  function tfIce(c, k, h, hm, n) { const lo = clamp((0.5 - h / hm) * 2.4 + n * 0.3 - 0.15, 0, 1); if (k >= 0.25) c = mix3(c, [c[0] * 0.8, c[1] * 0.84, c[2] * 0.86], k * 0.5); if (k >= 0.5) c = mix3(c, [70, 104, 128], lo * 0.8); if (k >= 0.75) c = mix3(c, [100, 122, 70], clamp(1 - lo * 1.4, 0, 1) * Math.min(0.9, (k - 0.5) * 2.2)); return c; }
   function surfColor(b, h, n, lat) {
     const id = b.id, hm = Math.max(1, b.hmax);
     if (id === 'terra') {
@@ -42,8 +44,8 @@ const GFX = { ready: false };
     if (id === 'cendre') return mix3([55, 40, 34], [165, 130, 105], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
     if (id === 'eolys') return mix3([140, 145, 160], [238, 240, 246], clamp((h / hm) * 0.5 + n * 0.6, 0, 1));
     if (id === 'thalassa') { if (h < 0) return mix3([12, 55, 100], [40, 130, 170], clamp(1 + h / 900, 0, 1)); if (h < 15) return [200, 185, 140]; return mix3([70, 120, 70], [140, 120, 95], clamp(h / 1500 + n * 0.3, 0, 1)); }
-    if (id === 'glacia') { const c = mix3([150, 185, 215], [244, 250, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); return c; }
-    if (id === 'nevee') { let c = mix3([200, 214, 226], [252, 253, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); const st = Math.sin(lat * 9 + h * 0.004); if (st > 0.86) c = mix3(c, [120, 150, 175], (st - 0.86) * 5); return c; }
+    if (id === 'glacia') { let c = mix3([150, 185, 215], [244, 250, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); return b.tfk ? tfIce(c, b.tfk, h, hm, n) : c; }
+    if (id === 'nevee') { let c = mix3([200, 214, 226], [252, 253, 255], clamp((h / hm) * 0.5 + n * 0.6, 0, 1)); const st = Math.sin(lat * 9 + h * 0.004); if (st > 0.86) c = mix3(c, [120, 150, 175], (st - 0.86) * 5); return b.tfk ? tfIce(c, b.tfk, h, hm, n) : c; }
     if (id === 'nyx') { let c = mix3([110, 62, 50], [214, 170, 150], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (h > hm * 0.7) c = mix3(c, [238, 232, 226], clamp((h / hm - 0.7) * 4, 0, 1)); return c; }
     if (id === 'erebe') { let c = mix3([92, 90, 88], [176, 172, 166], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (Math.abs(lat) > 1.2) c = mix3(c, [60, 52, 50], clamp((Math.abs(lat) - 1.2) * 6, 0, 1)); return c; }
     // astres sans palette dédiée (v23+) : teinte propre à chaque monde, océans, calottes polaires
@@ -64,7 +66,7 @@ const GFX = { ready: false };
     if (texCache[b.id]) return texCache[b.id];
     const [W, H] = texSize(b), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), D = img.data;
     const s = b.seed || 1; let craters = []; const solid = b.type !== 'star' && b.type !== 'gas', HB = solid ? new Uint8ClampedArray(W * H) : null, RG = solid && b.sea ? new Uint8ClampedArray(W * H) : null, NL = b.id === 'terra' ? c.createImageData(W, H) : null, hs = Math.max(1500, b.hmax || 0) * 2.2;
-    if (!b.atmo || b.id === 'rubra') for (let i = 0; i < 70; i++) { const a = hash3(i, 1, 2, s) * TAU, z = hash3(i, 3, 4, s) * 2 - 1, rr = Math.sqrt(1 - z * z); craters.push([rr * Math.cos(a), rr * Math.sin(a), z, 0.02 + Math.pow(hash3(i, 5, 6, s), 3) * 0.16]); }
+    if (airless(b) || b.id === 'rubra') for (let i = 0; i < 70; i++) { const a = hash3(i, 1, 2, s) * TAU, z = hash3(i, 3, 4, s) * 2 - 1, rr = Math.sqrt(1 - z * z); craters.push([rr * Math.cos(a), rr * Math.sin(a), z, 0.02 + Math.pow(hash3(i, 5, 6, s), 3) * 0.16]); }
     for (let j = 0; j < H; j++) {
       const lat = Math.PI / 2 - Math.PI * (j + 0.5) / H, cl = Math.cos(lat), sl = Math.sin(lat);
       for (let i = 0; i < W; i++) {
@@ -1274,7 +1276,7 @@ const GFX = { ready: false };
         const c = surfColor(b, h, thash(id + 11 + u, s), lat), dk = 0.55 + 0.25 * thash(id + 12 + u, s);
         _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); R.setColorAt(n, _c); n++; } }
     R.count = n; R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; plantTrees(b, thC);
-    const C = R.userData.cr; if (C) { let m = 0; if (!b.atmo && b.type !== 'gas') { const cs = 150, CW = 7, cj = Math.round(thC * b.R / cs);
+    const C = R.userData.cr; if (C) { let m = 0; if (airless(b) && b.type !== 'gas') { const cs = 150, CW = 7, cj = Math.round(thC * b.R / cs);
       for (let a = -CW; a <= CW && m < 90; a++) for (let j = -CW; j <= CW && m < 90; j++) { const id = (cj + a) * 733 + j * 197 + 17, h0 = thash(id, s + 9); if (h0 > 0.42) continue;
         const th = ((cj + a) + thash(id + 1, s)) * cs / b.R, lat = (j + thash(id + 2, s) - 0.5) * cs / b.R; if (Math.abs(lat) * b.R < 30 && Math.abs(angDiff(th, thC)) * b.R < 30) continue;
         const z = thash(id + 3, s), rad = 4 + 34 * z * z, h = terrain3(b, th, lat), rr = b.R + h + 0.05, cl = Math.cos(lat), up = new T.Vector3(cl * Math.cos(th), cl * Math.sin(th), Math.sin(lat));
@@ -1468,7 +1470,7 @@ const GFX = { ready: false };
     const E = new T.Vector3(uy, -ux, 0), Z = new T.Vector3(0, 0, 1);
     const off = new T.Vector3().addScaledVector(E, Math.cos(F.pitch) * Math.sin(F.yaw)).addScaledVector(up, Math.sin(F.pitch)).addScaledVector(Z, Math.cos(F.pitch) * Math.cos(F.yaw)).multiplyScalar(base);
     F.lastBase = base; const fw = off.clone().negate().normalize(), rgt = new T.Vector3().crossVectors(fw, up).normalize(), cup = new T.Vector3().crossVectors(rgt, fw).normalize();
-    const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0));
+    const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0)); if (F.focus41) panV.add(F.focus41);
     F.cam.position.copy(off).add(panV); F.cam.up.copy(up); F.cam.lookAt(panV);
     if (agl < 3 * base && act.kind !== 'flag') { // éviter de passer sous le sol
       const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x), act.pl).r + 1.5;
@@ -1490,7 +1492,7 @@ const GFX = { ready: false };
   const SKYP = { terra: [0x1c5cc4, 0x9fcdf2, 0xff8148, 0.42, 0xffffff, 1 / 48000], thalassa: [0x1a64ae, 0xa6d8e6, 0xff9a5a, 0.55, 0xf4fbff, 1 / 38000],
     rubra: [0x8a5a40, 0xd8a47e, 0x7a9ed8, 0.0, 0xf0c8a8, 1 / 30000], vespera: [0x4e2480, 0xc89ae0, 0xff6aa0, 0.3, 0xf0d8ff, 1 / 24000] };
   const _fc = new T.Color(), _fc2 = new T.Color();
-  GFX.SKYP = SKYP; GFX.retex = function (b) { try { if (F) { F.lastPatch = null; F.rockAt = null; } delete texCache[b.id]; const g = F && F.bodies[b.id]; if (g && g.userData.sphere) { const m = g.userData.sphere.material; if (m.map) m.map.dispose(); m.map = planetTexture(b); m.needsUpdate = true; } if (g && g.userData.atmo && g.userData.atmo.material.uniforms && g.userData.atmo.material.uniforms.uCol) g.userData.atmo.material.uniforms.uCol.value.setRGB(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255); } catch (e) { console.error(e); } };
+  GFX.SKYP = SKYP; GFX.retex = function (b) { try { if (F) { F.lastPatch = null; F.rockAt = null; } { const g0 = F && F.bodies[b.id]; if (g0 && b.atmo && !g0.userData.atmo) { const am = new T.Mesh(new T.SphereGeometry(1, 64, 32), atmoMat(b.col)); am.scale.setScalar(b.R + b.atmo * 1.25); g0.add(am); g0.userData.atmo = am; } else if (g0 && g0.userData.atmo && b.atmo) g0.userData.atmo.scale.setScalar(b.R + b.atmo * 1.25); } delete texCache[b.id]; const g = F && F.bodies[b.id]; if (g && g.userData.sphere) { const m = g.userData.sphere.material; if (m.map) m.map.dispose(); m.map = planetTexture(b); m.needsUpdate = true; } if (g && g.userData.atmo && g.userData.atmo.material.uniforms && g.userData.atmo.material.uniforms.uCol) g.userData.atmo.material.uniforms.uCol.value.setRGB(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255); } catch (e) { console.error(e); } };
   function skyLook(b, sk, up, sunDir, rho, lit) {
     const P = SKYP[b.id] || [0xb08458, 0xe0c498, 0xff9040, 0.0, 0xffffff, 1 / 34000];
     sk.uZen.value.set(P[0]); sk.uHor.value.set(P[1]); sk.uSet.value.set(P[2]); sk.uCl.value = P[3] * clamp(rho * 3, 0, 1); sk.uClC.value.set(P[4]); sk.uT.value = U().t;

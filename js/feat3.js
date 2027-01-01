@@ -148,7 +148,7 @@
     g.traverse(o => { if (o.material && o.material.emissiveIntensity) o.material.userData.e0 = o.material.emissiveIntensity; });
     const lamp = new THREE.PointLight(0xffd9a0, 1.2, 120, 2); lamp.position.y = 12; g.add(lamp); g.userData.lamp = lamp; return g; }
   function colony3DTick() { if (!sceneOK()) return; const a = activeV(), keep = {};
-    if (a && inFlight() && G.col) for (const id in G.col) { const b = vById(+id); if (!b || b.dead || !b.landed || b.body !== a.body) continue; const c = G.col[id], key = JSON.stringify(c.mods) + '|' + Math.min(30, c.pop || 0) + '|' + JSON.stringify(c.layout || 0) + '|' + JSON.stringify([c.terr || 0, c.links || 0, (c.rov || []).length]);
+    if (a && inFlight() && G.col) for (const id in G.col) { const b = vById(+id); if (!b || b.dead || !b.landed || b.body !== a.body) continue; const c = G.col[id], key = JSON.stringify(c.mods) + '|' + Math.min(30, c.pop || 0) + '|' + JSON.stringify(c.layout || 0) + '|' + JSON.stringify([c.terr || 0, c.links || 0, (c.rov || []).length, c.ice42 || 0, (G.tfS || {})[b.body] || 0]);
       let e = COLG[id]; if (!e || e.key !== key) { if (e) GFX.F.sc.remove(e.g); e = COLG[id] = { key, g: colMesh(c, +id) }; GFX.F.sc.add(e.g); }
       let s = [b.x, b.y, 0, 0], dz = 0; if (b.pl !== a.pl && typeof rebase === 'function') { const rb = rebase(s, b.pl, a.pl); s = rb.s; dz = rb.z; } const dx = s[0] - a.x, dy = s[1] - a.y;
       if (Math.hypot(dx, dy) > 40000) { e.g.visible = false; keep[id] = 1; continue; } const th = Math.atan2(b.y, b.x), sr = surfaceAt(BODIES[b.body], th, b.pl).r;

@@ -153,7 +153,7 @@ function thash(i, s) { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; r
 const TDET = {};
 function tdet(b) { let c = TDET[b.id]; if (c) return c; const s = b.seed || 1, A = Math.max(1, b.hmax) * (b.id === 'terra' ? 0.07 : 0.06);
   c = { A, waves: [[0.42, 1300], [0.27, 560], [0.17, 240], [0.09, 100]].map(([a, l], i) => [A * a, Math.max(1, Math.round(b.R / l)), thash(i, s) * TAU, 0.5 + thash(i + 7, s) * 0.6, 0.9 + thash(i + 13, s) * 0.8]),
-    crat: !b.atmo || b.id === 'rubra', N: Math.max(8, Math.round(TAU * b.R / 2200)) }; c.cA = TAU / c.N; TDET[b.id] = c; return c; }
+    crat: airless(b) || b.id === 'rubra', N: Math.max(8, Math.round(TAU * b.R / 2200)) }; c.cA = TAU / c.N; TDET[b.id] = c; return c; }
 // cratère de la cellule (i, j) ; j = 0 : sur la ligne de vol (physique), j ≠ 0 : décor 3D qui ne touche jamais la ligne
 function tcrater(c, s, i, j) { i = ((i % c.N) + c.N) % c.N; const k = i * 131 + j * 7919, e = thash(k, s); if (e < (j ? 0.45 : 0.5)) return null;
   const rr = (0.1 + 0.22 * thash(k + 1, s)) * c.cA; return { th: (i + 0.25 + 0.5 * thash(k + 2, s)) * c.cA, lat: j ? (j + (thash(k + 3, s) - 0.5) * 0.25) * c.cA : 0, rr, dep: 0.17 + 0.08 * thash(k + 4, s) }; }
@@ -166,13 +166,15 @@ function terrainDetail(b, th, lat) {
   if (c.crat) { const tn = ((th % TAU) + TAU) % TAU, i0 = Math.floor(tn / c.cA), j0 = Math.round((lat || 0) / c.cA);
     for (let j = j0 - 1; j <= j0 + 1; j++) { if (!lat && j) continue; for (let i = i0 - 1; i <= i0 + 1; i++) { const cr = tcrater(c, s, i, j); if (!cr) continue; let dth = tn - cr.th; if (dth > Math.PI) dth -= TAU; else if (dth < -Math.PI) dth += TAU; h += tcratH(cr, dth, (lat || 0) - cr.lat, b.R); } } }
   return h; }
+// relief d'origine : un monde terraformé garde ses cratères même quand une atmosphère apparaît
+function airless(b) { return !(b.atmo0 != null ? b.atmo0 : b.atmo); }
 function padBlend(th) { const d = Math.abs(angDiff(th, PAD_TH)), w = clamp(1 - (d - 0.004) / 0.01, 0, 1); return w * w * (3 - 2 * w); }
 function terrainOld(b, th) {
   const L = TERR[b.id]; if (!L) return 0;
   let h = TERR[b.id + 'Base'] || 0;
   for (const [a, f, p] of L) h += a * Math.sin(f * th + p);
   if (b.id === 'terra') return lerp(h, PAD_H, padBlend(th));
-  if (!b.atmo || b.id === 'rubra') {
+  if (airless(b) || b.id === 'rubra') {
     const c = Math.sin(29 * th + 0.4 + b.seed); if (c > 0.85) h -= (c - 0.85) / 0.15 * 350;
     const c2 = Math.sin(113 * th + 1.3 + b.seed); if (c2 > 0.9) h -= (c2 - 0.9) / 0.1 * 120;
   }
