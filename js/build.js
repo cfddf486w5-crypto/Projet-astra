@@ -29,6 +29,7 @@
     parc: { ic: '🌳', n: 'Parc sous dôme', met: 2, d: 'Un coin de verdure : le moral de l\'équipage remonte.', conn: true },
     route: { ic: '▫️', n: 'Route', met: 0.2, d: 'Allée pavée entre les bâtiments.', conn: false },
     cata: { ic: '🎯', n: 'Catapulte électromagnétique', met: 8, d: 'Rail de 40 m qui envoie des capsules de cargo en orbite sans carburant. Mondes sans air épais seulement.', conn: false, len: 4 },
+    terraf: { ic: '🌋', n: 'Usine de terraformation', met: 15, d: 'Rejette des gaz à effet de serre et réchauffe la planète, lentement (des années de jeu). Seulement sur Rubra (la seule planète froide qui a déjà un peu d\'air). Plus il y en a (et plus leur niveau est haut), plus ça va vite.', conn: false },
     ascenseur: { ic: '🚡', n: 'Ascenseur spatial', met: 40, d: 'Un câble jusqu\'à l\'orbite : la cabine monte métaux et équipages vers une station sans fusée. Pas sur les mondes à atmosphère épaisse.', conn: true } };
   const pieceOf = k => INFRA[k] ? INFRA[k] : COLMODS[k] ? { ic: COLMODS[k].ic, n: COLMODS[k].name, met: COLMODS[k].met, d: COLMODS[k].desc, conn: true, mod: true } : null;
   const PIECE_KEYS = () => Object.keys(COLMODS).concat(Object.keys(INFRA));
@@ -40,7 +41,7 @@
       let n = 0; for (let r = 1; r <= H && want.length; r++) for (let i = -r; i <= r && want.length; i++) for (let j = -r; j <= r && want.length; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (occupied(c, i, j) || (i === SHIP[0] && j === SHIP[1])) continue; c.layout.push({ k: want.shift(), i, j, r: (n++) % 4 }); } }
     c.met = c.met || 0; return c; }
   function occupied(c, i, j) { for (const it of c.layout || []) for (const [a, b] of cellsOf(it)) if (a === i && b === j) return it; return null; }
-  const count = (c, k) => (c.layout || []).filter(x => x.k === k && !x.b1).length, done = c => (c.layout || []).filter(x => !x.b1).length;
+  const count = (c, k) => (c.layout || []).reduce((s, x) => s + (x.k === k && (!x.b1 || x.up) ? (x.lv || 1) : 0), 0), done = c => (c.layout || []).filter(x => !x.b1 || x.up).length;
   /* ---------- Qui construit ? équipage ×1 (ingénieur ×0,8), robots ×2,5 ---------- */
   function crewAt(v) { const ids = new Set(v.crew || []); for (const o of live()) if (o !== v && (o.kind === 'eva' || o.kind === 'ship') && o.landed !== false && o.body === v.body && (o.crew || []).length && Math.hypot(o.x - v.x, o.y - v.y) < 300) for (const id of o.crew) ids.add(id); return [...ids].map(id => G.crew.find(k => k.id === id)).filter(Boolean); }
   function botsOf(v, only) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.builder && (!only || p.id === only)) n += p.n || 1; }); return n; }
@@ -58,11 +59,11 @@
   function rates(v, c) { const sun = Math.max(0, Math.min(2, sunFactor(v) || 0)); return { ec: 4 * count(c, 'solaire') * sun + 10 * count(c, 'fission'), ecDay: 4 * count(c, 'solaire') + 10 * count(c, 'fission'), met: 0.4 * count(c, 'mine'), sci: 0.4 * count(c, 'radio') }; }
 
   /* ---------- Production des bases ---------- */
-  setInterval(() => { try { const t = U().t; for (const id in G.col || {}) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || !c.layout) continue; for (const it of c.layout) if (it.b1) { if (t >= it.b1) { const p = pieceOf(it.k); delete it.b0; delete it.b1; delete it.q; if (p.mod) c.mods[it.k] = (c.mods[it.k] || 0) + 1; const who = it.who === 'robot' ? '🤖' : '👷'; if (it.who === 'robot') c.roboN = (c.roboN || 0) + 1; delete it.who;
-          logEvent(who + ' ' + v.name + ' : ' + p.n + ' terminé'); note(who + ' <b>' + esc(p.n) + '</b> terminé à ' + esc(v.name) + ' (' + esc(BODIES[v.body].name) + ').'); if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); save(); }
+  setInterval(() => { try { const t = U().t; for (const id in G.col || {}) { const v = vById(+id), c = G.col[id]; if (!v || v.dead || !v.landed || !c.layout) continue; for (const it of c.layout) if (it.b1) { if (t >= it.b1) { const p = pieceOf(it.k), upg = !!it.up; delete it.b0; delete it.b1; delete it.q; if (upg) { it.lv = (it.lv || 1) + 1; delete it.up; } if (p.mod) c.mods[it.k] = (c.mods[it.k] || 0) + 1; const who = it.who === 'robot' ? '🤖' : '👷'; if (it.who === 'robot') c.roboN = (c.roboN || 0) + 1; delete it.who;
+          logEvent(who + ' ' + v.name + ' : ' + p.n + (upg ? ' amélioré (niveau ' + it.lv + ')' : ' terminé')); note(who + ' <b>' + esc(p.n) + '</b> ' + (upg ? 'passe au niveau ' + it.lv : 'terminé') + ' à ' + esc(v.name) + ' (' + esc(BODIES[v.body].name) + ').'); if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); save(); }
         else { const q = Math.max(0, Math.min(3, Math.floor((t - it.b0) / (it.b1 - it.b0) * 4))); if (t >= it.b0 && it.q !== q) it.q = q; } }
       const dd = Math.min(10, Math.max(0, (t - (c.lt || t)) / DAY)); c.lt = t; if (!dd) continue;
-      const R = rates(v, c); if (R.ec > 0) resAdd(v, 'EC', R.ec * dd * DAY); if (R.met) c.met = Math.min(metCap(c), (c.met || 0) + R.met * dd); if (R.sci && usesScience()) G.science += R.sci * dd;
+      const R = rates(v, c); if (R.ec > 0) resAdd(v, 'EC', R.ec * dd * DAY); if (window.LOGI) { try { LOGI.tick(v, c, dd, R); } catch (e) { console.error(e); } } else if (R.met) c.met = Math.min(metCap(c), (c.met || 0) + R.met * dd); if (R.sci && usesScience()) G.science += R.sci * dd;
       if (count(c, 'parc')) for (const cid of v.crew || []) { const k = G.crew.find(x => x.id === cid); if (k) k.mor = Math.min(100, (k.mor ?? 70) + 1.2 * dd * count(c, 'parc')); }
       if (count(c, 'garage')) for (const o of live()) if (o !== v && o.landed && o.body === v.body && o.kind === 'ship' && Math.hypot(o.x - v.x, o.y - v.y) < 400) resAdd(o, 'EC', 30 * dd * DAY);
       if (R.ecDay >= 20) completeMission('powerBase');
@@ -127,18 +128,54 @@
     g.traverse(o => { if (o.material && o.material.emissiveIntensity) o.material.userData.e0 = o.material.emissiveIntensity; });
     const lamp = new THREE.PointLight(0xffd9a0, 1.2, 140, 2); lamp.position.y = 14; g.add(lamp); g.userData.lamp = lamp; g.userData.hAt = hAt; g.userData.lay = c.layout; return g; };
 
+
+  /* ---------- v41 : API commune de construction (plan 2D, chantier 3D, sortie) ---------- */
+  const NOUP = { route: 1, cata: 1, ascenseur: 1, pad: 1 }, LVMAX = 3, TFOK = { rubra: 1 };
+  const terrOf = c => (c.terr = c.terr || []), isTerr = (c, i, j) => terrOf(c).includes(i + ',' + j);
+  function siteTime(v, c, met, BI, opt, it) { let f = BI.f; if (it && isTerr(c, it.i, it.j)) f *= 0.75; return Math.max(0.1, met * (opt.eva ? 0.8 : 1)) * DAY * f; }
+  function schedule(v, c, it, met, opt, BI) { const t = U().t, pend = c.layout.filter(x => x.b1 && x !== it).map(x => x.b1).sort((a, b) => a - b), dl = BI.who === 'robot' && window.sigDelay ? sigDelay(v) : 0;
+    const start = Math.max(t + dl, pend.length >= BI.slots ? pend[pend.length - BI.slots] : t), dur = siteTime(v, c, met, BI, opt, it); it.b0 = start; it.b1 = start + dur; it.who = BI.who; return { start, dur, dl }; }
+  function canOrder(v) { const BI = builderInfo(v); if (!BI && !sandbox()) { toast('Personne pour construire : il faut un équipage sur place, ou un bras constructeur Dédale / un robot Atlas sur le vaisseau.'); return null; }
+    if (BI && BI.who === 'robot' && !sandbox() && window.roboLink && !roboLink(v)) { toast('📡 Pas de liaison avec ' + v.name + ' : les robots ne reçoivent plus de nouveaux ordres (le chantier en cours continue).'); return null; } return BI || { who: 'crew', f: 1, slots: 99 }; }
+  function freeCells(c, it) { for (const [a, q] of cellsOf(it)) if (Math.abs(a) > H || Math.abs(q) > H || occupied(c, a, q) || (a === SHIP[0] && q === SHIP[1])) return false; return true; }
+  function placeOk(v, k, i, j) { const c = ensureLayout(v), b = BODIES[v.body], p = pieceOf(k); if (!c || !p) return { ok: false, why: 'Pièce inconnue.' };
+    const airless = !b.atmo || b.rho0 < 0.1; if ((k === 'cata' || k === 'ascenseur') && !airless) return { ok: false, why: 'Impossible sous une atmosphère épaisse.' };
+    if (k === 'terraf' && !TFOK[v.body]) return { ok: false, why: 'La terraformation ne marche que sur Rubra.' };
+    if (!freeCells(c, { k, i, j })) return { ok: false, why: 'Place occupée ou hors du terrain.' }; return { ok: true }; }
+  function place(v, k, i, j, r, opt) { opt = opt || {}; const c = ensureLayout(v), p = pieceOf(k), chk = placeOk(v, k, i, j); if (!chk.ok) { toast(chk.why); return false; }
+    const BI = canOrder(v); if (!BI) return false; if (!payMet(v, c, p.met, opt.eva)) return false; const it = { k, i, j, r: r || 0, lv: 1 }; c.layout.push(it);
+    if (sandbox() || !builderInfo(v)) { if (p.mod) c.mods[k] = (c.mods[k] || 0) + 1; }
+    else { const S = schedule(v, c, it, p.met, opt, BI); toast((BI.who === 'robot' ? '🤖 ' : '👷 ') + p.n + ' : chantier de ' + fmtT(S.dur) + (S.start > U().t + 1 ? ', démarre dans ' + fmtT(S.start - U().t) + (S.dl > 1 ? ' (📡 délai du signal ' + fmtT(S.dl) + ')' : '') : '') + '.'); }
+    if (opt.eva) for (const id of (activeV() || {}).crew || []) { const kk = G.crew.find(q => q.id === id); if (kk) kk.xp = (kk.xp || 0) + 1; }
+    if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); (G.stats = G.stats || {}).built = ((G.stats || {}).built || 0) + 1;
+    logEvent('🏗 ' + v.name + ' : ' + p.n + (it.b1 ? ' en chantier' : ' construit')); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); return it; }
+  function removeIt(v, at) { const c = ensureLayout(v), p = pieceOf(at.k); c.layout.splice(c.layout.indexOf(at), 1); c.links = (c.links || []).filter(L => !((L[0] === at.i && L[1] === at.j) || (L[2] === at.i && L[3] === at.j)));
+    if (at.b1 && !at.up) { c.met = Math.min(metCap(c) + p.met, (c.met || 0) + p.met); save(); return; } const lv = at.lv || 1; if (p.mod && c.mods[at.k] > 0) c.mods[at.k] = Math.max(0, c.mods[at.k] - (lv - (at.up ? 0 : 0))); c.met = Math.min(metCap(c), (c.met || 0) + p.met * 0.5 * lv); logEvent('🗑 ' + v.name + ' : ' + p.n + ' démonté'); save(); }
+  function upCost(it) { const p = pieceOf(it.k); return p.met * 0.75 * ((it.lv || 1) + 1); }
+  function upgrade(v, it, opt) { opt = opt || {}; const c = ensureLayout(v), p = pieceOf(it.k); if (NOUP[it.k]) { toast('Cette pièce n\'a pas de niveaux.'); return false; } if ((it.lv || 1) >= LVMAX) { toast('Déjà au niveau maximal.'); return false; } if (it.b1) { toast('Un chantier est déjà en cours ici.'); return false; }
+    const BI = canOrder(v); if (!BI) return false; const met = upCost(it); if (!payMet(v, c, met, opt.eva)) return false;
+    if (sandbox() || !builderInfo(v)) { it.lv = (it.lv || 1) + 1; if (p.mod) c.mods[it.k] = (c.mods[it.k] || 0) + 1; toast('⬆ ' + p.n + ' : niveau ' + it.lv + '.'); }
+    else { it.up = true; const S = schedule(v, c, it, met, opt, BI); toast('⬆ ' + p.n + ' → niveau ' + ((it.lv || 1) + 1) + ' : chantier de ' + fmtT(S.dur) + '.'); }
+    logEvent('⬆ ' + v.name + ' : ' + p.n + ' en amélioration'); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); return true; }
+  function terrace(v, i, j, opt) { const c = ensureLayout(v); if (Math.abs(i) > H || Math.abs(j) > H || (i === SHIP[0] && j === SHIP[1])) return false; const key = i + ',' + j, T = terrOf(c);
+    if (T.includes(key)) { T.splice(T.indexOf(key), 1); save(); return true; } if (!canOrder(v)) return false; if (!payMet(v, c, 0.3, opt && opt.eva)) return false; T.push(key); save(); return true; }
+  function link(v, a, b2, opt) { const c = ensureLayout(v); c.links = c.links || []; const same = L => (L[0] === a.i && L[1] === a.j && L[2] === b2.i && L[3] === b2.j) || (L[2] === a.i && L[3] === a.j && L[0] === b2.i && L[1] === b2.j);
+    const ex = c.links.find(same); if (ex) { c.links.splice(c.links.indexOf(ex), 1); save(); toast('🔗 Couloir retiré.'); return true; } const d = Math.hypot(a.i - b2.i, a.j - b2.j) * CELL; if (d > 60) { toast('Trop loin : un couloir fait au plus 60 m.'); return false; }
+    if (!canOrder(v)) return false; const met = Math.max(0.3, d / 10 * 0.3); if (!payMet(v, c, met, opt && opt.eva)) return false; c.links.push([a.i, a.j, b2.i, b2.j]); save(); toast('🔗 Couloir pressurisé tracé (' + fx(d) + ' m).'); return true; }
+  window.BASE = { CELL, SHIP, H, N, INFRA, NOUP, LVMAX, TFOK, pieceOf, cellsOf, occupied, count, done, rates: (v, c) => rates(v, c), metCap, payMet, builderInfo, ensureLayout, PIECE_KEYS, place, placeOk, removeIt, upgrade, upCost, terrace, isTerr, link, canOrder };
+
   /* ---------- Éditeur de plan ---------- */
   let tool = 'hab';
   window.openBasePlan = function (v, opt) { opt = opt || {}; const c = ensureLayout(v); if (!c) { toast('Ce vaisseau ne peut pas devenir une base (il faut un équipage ou un module d\'habitat posé sur un autre monde).'); return; }
     const b = BODIES[v.body], R = rates(v, c), airless = !b.atmo || b.rho0 < 0.1, keys = PIECE_KEYS(), cs = 25;
-    const pal = keys.map(k => { const p = pieceOf(k), dis = (k === 'cata' || k === 'ascenseur') && !airless; return `<button data-pk="${k}" class="${tool === k ? 'btn-accent' : ''}" ${dis ? 'disabled' : ''} title="${esc(p.d)}" style="padding:4px 7px;font-size:12px;margin:2px">${p.ic} ${esc(p.n)}<small style="display:block;opacity:.7">${fx(p.met * (opt.eva ? 0.8 : 1), 1)} t</small></button>`; }).join('') + `<button data-pk="del" class="${tool === 'del' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🗑 Retirer<small style="display:block;opacity:.7">rend 50 %</small></button><button data-pk="rot" class="${tool === 'rot' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🔄 Tourner<small style="display:block;opacity:.7">gratuit</small></button>`;
+    const pal = keys.map(k => { const p = pieceOf(k), dis = (k === 'cata' || k === 'ascenseur') && !airless; return `<button data-pk="${k}" class="${tool === k ? 'btn-accent' : ''}" ${dis ? 'disabled' : ''} title="${esc(p.d)}" style="padding:4px 7px;font-size:12px;margin:2px">${p.ic} ${esc(p.n)}<small style="display:block;opacity:.7">${fx(p.met * (opt.eva ? 0.8 : 1), 1)} t</small></button>`; }).join('') + `<button data-pk="del" class="${tool === 'del' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🗑 Retirer<small style="display:block;opacity:.7">rend 50 %</small></button><button data-pk="rot" class="${tool === 'rot' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">🔄 Tourner<small style="display:block;opacity:.7">gratuit</small></button><button data-pk="up" class="${tool === 'up' ? 'btn-accent' : ''}" style="padding:4px 7px;font-size:12px;margin:2px">⬆ Améliorer<small style="display:block;opacity:.7">niveau 2 et 3</small></button>`;
     const P = pieceOf(tool);
     const h = `<p class="muted" style="font-size:12px;margin:0 0 6px">${opt.eva ? '🧑‍🚀 Construction sur place : −20 % de métaux. ' : ''}Choisis une pièce puis touche une case. Les bâtiments habitables se relient tout seuls par des couloirs pressurisés. La ligne centrale (en surbrillance) est l'axe de vol : une aire d'atterrissage placée dessus guide le pilote auto pile au centre.</p>
       <canvas id="bpC" width="${N * cs}" height="${N * cs}" style="width:100%;max-width:${N * cs * 1.4}px;display:block;margin:auto;border-radius:10px;touch-action:none;background:#111"></canvas>
       <div class="mono" style="font-size:12px;margin:6px 0">🔩 Stock ${fx(c.met, 1)}/${metCap(c)} t${resTotal(v, 'MET') > 0.01 ? ' (+ ' + fx(resTotal(v, 'MET'), 1) + ' t à bord)' : ''} · ⚡ ${fx(R.ec, 1)}/s maintenant (${fx(R.ecDay)}/s au soleil) · ⛏ ${fx(R.met, 1)} t/j · 🔬 ${fx(R.sci, 1)}/j · 🏗 ${c.layout.length} bâtiment(s)</div>
       <div style="font-size:12px;margin:2px 0;color:#9fe0ff">${(() => { const BI = builderInfo(v); return BI ? BI.txt + ' · ' + BI.slots + ' chantier(s) en parallèle' : '⛔ Ni équipage ni robot constructeur : ajoute un bras Dédale ou un robot Atlas.'; })()}</div>${c.layout.filter(x => x.b1).sort((a, b) => a.b1 - b.b1).map(x => `<div style="font-size:12px">🚧 ${pieceOf(x.k).ic} ${esc(pieceOf(x.k).n)} — ${U().t < x.b0 ? 'démarre dans ' + fmtT(x.b0 - U().t) : 'prêt dans ' + fmtT(x.b1 - U().t)} ${x.who === 'robot' ? '🤖' : '👷'}</div>`).join('')}
-      <div id="bpTool" style="font-size:12px;margin:4px 0;color:#ffd24a">${tool === 'del' ? '🗑 Touche un bâtiment pour le retirer.' : tool === 'rot' ? '🔄 Touche un bâtiment pour le tourner.' : P ? P.ic + ' <b>' + esc(P.n) + '</b> — ' + esc(P.d) : ''}</div>
-      <div style="display:flex;flex-wrap:wrap">${pal}</div>${count(c, 'cata') ? '<button id="bpCata" class="btn-cyan" style="width:100%;margin-top:8px">🎯 Utiliser la catapulte</button>' : ''}`;
+      <div id="bpTool" style="font-size:12px;margin:4px 0;color:#ffd24a">${tool === 'del' ? '🗑 Touche un bâtiment pour le retirer.' : tool === 'rot' ? '🔄 Touche un bâtiment pour le tourner.' : tool === 'up' ? '⬆ Touche un bâtiment pour le faire passer au niveau suivant (plus de production, nouveau modèle).' : P ? P.ic + ' <b>' + esc(P.n) + '</b> — ' + esc(P.d) : ''}</div>
+      <div style="display:flex;flex-wrap:wrap">${pal}</div>${window.chantier3D && inFlight() && activeV() && (activeV() === v || Math.hypot(activeV().x - v.x, activeV().y - v.y) < 300) ? '<button id="bp3D" class="btn-accent" style="width:100%;margin-top:8px">🏗 Chantier 3D sur place</button>' : ''}${count(c, 'cata') ? '<button id="bpCata" class="btn-cyan" style="width:100%;margin-top:8px">🎯 Utiliser la catapulte</button>' : ''}`;
     sheet('🏗 Plan de ' + esc(v.name) + ' · ' + esc(b.name), h, B => { const cv = B.querySelector('#bpC'), x = cv.getContext('2d'), bc = b.col || [150, 150, 150];
       const draw = () => { x.fillStyle = `rgb(${bc[0] * 0.55 | 0},${bc[1] * 0.55 | 0},${bc[2] * 0.55 | 0})`; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = 'rgba(255,210,74,.12)'; x.fillRect(0, H * cs, cv.width, cs);
         x.strokeStyle = 'rgba(255,255,255,.08)'; for (let n = 0; n <= N; n++) { x.beginPath(); x.moveTo(n * cs, 0); x.lineTo(n * cs, N * cs); x.stroke(); x.beginPath(); x.moveTo(0, n * cs); x.lineTo(N * cs, n * cs); x.stroke(); }
@@ -148,26 +185,16 @@
         for (const it of c.layout) { const p = pieceOf(it.k); if (!p) continue; if (it.k === 'cata') { x.fillStyle = 'rgba(70,208,255,.35)'; x.fillRect((it.i + H) * cs + 3, (it.j + H) * cs + 3, cs - 6, cs * 4 - 6); }
           else { x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.45, 0, TAU); x.fill(); }
           if (it.b1) { const tt = U().t, f = Math.max(0, Math.min(1, (tt - it.b0) / (it.b1 - it.b0))); x.globalAlpha = 0.45; x.fillText(p.ic, ...cen(it.i, it.j)); x.globalAlpha = 1; x.strokeStyle = '#f2a33a'; x.lineWidth = 3; x.beginPath(); x.arc(...cen(it.i, it.j), cs * 0.44, -Math.PI / 2, -Math.PI / 2 + TAU * f); x.stroke(); x.lineWidth = 1; }
-          else x.fillText(p.ic, ...cen(it.i, it.j)); }
+          else x.fillText(p.ic, ...cen(it.i, it.j)); if ((it.lv || 1) > 1) { x.save(); x.font = 'bold ' + (cs * 0.34) + 'px sans-serif'; x.fillStyle = '#ffd24a'; x.fillText('★'.repeat(it.lv - 1), cen(it.i, it.j)[0], cen(it.i, it.j)[1] + cs * 0.36); x.restore(); } }
         x.fillText('🚀', ...cen(SHIP[0], SHIP[1])); };
       draw();
       cv.onclick = ev => { const r = cv.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left) / r.width * N) - H, j = Math.floor((ev.clientY - r.top) / r.height * N) - H; if (Math.abs(i) > H || Math.abs(j) > H) return; const at = occupied(c, i, j);
         if (tool === 'del') { if (!at) return; const p = pieceOf(at.k); c.layout.splice(c.layout.indexOf(at), 1); if (at.b1) { c.met = Math.min(metCap(c) + p.met, (c.met || 0) + p.met); save(); openBasePlan(v, opt); return; } if (p.mod && c.mods[at.k] > 0) c.mods[at.k]--; c.met = Math.min(metCap(c), (c.met || 0) + p.met * 0.5); logEvent('🗑 ' + v.name + ' : ' + p.n + ' démonté'); save(); openBasePlan(v, opt); return; }
         if (tool === 'rot') { if (at) { at.r = ((at.r || 0) + 1) % 4; save(); draw(); } return; }
-        const p = pieceOf(tool); if (!p) return; const it = { k: tool, i, j, r: 0 };
-        for (const [a, q] of cellsOf(it)) if (Math.abs(a) > H || Math.abs(q) > H || occupied(c, a, q) || (a === SHIP[0] && q === SHIP[1])) { toast('Place occupée ou hors du terrain.'); return; }
-        const BI = builderInfo(v); if (!BI && !sandbox()) { toast('Personne pour construire : il faut un équipage sur place, ou un bras constructeur Dédale / un robot Atlas sur le vaisseau.'); return; }
-        if (BI && BI.who === 'robot' && !sandbox() && window.roboLink && !roboLink(v)) { toast('📡 Pas de liaison avec ' + v.name + ' : les robots ne reçoivent plus de nouveaux ordres (le chantier en cours continue).'); return; }
-        if (!payMet(v, c, p.met, opt.eva)) return; c.layout.push(it);
-        if (sandbox() || !BI) { if (p.mod) c.mods[tool] = (c.mods[tool] || 0) + 1; }
-        else { const t = U().t, pend = c.layout.filter(x => x.b1 && x !== it).map(x => x.b1).sort((a, b) => a - b), dl = BI.who === 'robot' && window.sigDelay ? sigDelay(v) : 0;
-          const start = Math.max(t + dl, pend.length >= BI.slots ? pend[pend.length - BI.slots] : t), dur = Math.max(0.1, p.met * (opt.eva ? 0.8 : 1)) * DAY * BI.f; it.b0 = start; it.b1 = start + dur; it.who = BI.who;
-          toast((BI.who === 'robot' ? '🤖 ' : '👷 ') + p.n + ' : chantier de ' + fmtT(dur) + (start > t + 1 ? ', démarre dans ' + fmtT(start - t) + (dl > 1 ? ' (📡 délai du signal ' + fmtT(dl) + ')' : '') : '') + '.'); }
-        if (opt.eva) for (const id of (activeV() || {}).crew || []) { const k = G.crew.find(q => q.id === id); if (k) k.xp = (k.xp || 0) + 1; }
-        if (done(c) >= 5) completeMission('base5'); if (done(c) >= 20) completeMission('base20'); (G.stats = G.stats || {}).built = ((G.stats || {}).built || 0) + 1;
-        logEvent('🏗 ' + v.name + ' : ' + p.n + (it.b1 ? ' en chantier' : ' construit')); try { Hap.tick(12); Snd.clack(); } catch (e) { } save(); openBasePlan(v, opt); };
+        if (tool === 'up') { if (at) { upgrade(v, at, opt); openBasePlan(v, opt); } return; }
+        if (!pieceOf(tool)) return; if (place(v, tool, i, j, 0, opt)) openBasePlan(v, opt); };
       B.querySelectorAll('[data-pk]').forEach(bt => bt.onclick = () => { tool = bt.dataset.pk; openBasePlan(v, opt); });
-      const cb = B.querySelector('#bpCata'); if (cb) cb.onclick = () => openCatapult(v); }); };
+      const cb = B.querySelector('#bpCata'); if (cb) cb.onclick = () => openCatapult(v); const c3 = B.querySelector('#bp3D'); if (c3) c3.onclick = () => { closeSheet(); chantier3D(v, opt); }; }); };
 
   // Liste des bases + infrastructures de Terra
   window.openBases = function () { const bases = live().filter(v => v.landed && v.kind === 'ship' && v.body !== 'terra' && (G.col && G.col[v.id] || (() => { try { return colonyCand(v); } catch (e) { return false; } })()));

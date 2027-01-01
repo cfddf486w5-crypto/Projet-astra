@@ -36,7 +36,7 @@ const GFX = { ready: false };
     }
     if (id === 'selene') return mix3([88, 88, 92], [182, 182, 188], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
     if (id === 'keron') return mix3([80, 66, 56], [150, 128, 110], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
-    if (id === 'rubra') { let c = mix3([120, 46, 26], [212, 112, 62], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); if (Math.abs(lat) > 1.25) c = mix3(c, [240, 230, 225], clamp((Math.abs(lat) - 1.25) * 8, 0, 1)); return c; }
+    if (id === 'rubra') { let c = mix3([120, 46, 26], [212, 112, 62], clamp((h / hm) * 0.6 + n * 0.5, 0, 1)); const tk = b.tfk || 0; if (tk > 0) { c = mix3(c, [c[0] * 0.78, c[1] * 0.86, c[2] * 0.9], tk * 0.6); if (tk >= 0.75) c = mix3(c, [84, 104, 52], clamp((0.55 - h / hm) * 2.2 + n * 0.4 - 0.3, 0, 1) * (tk - 0.5) * 1.4); } if (Math.abs(lat) > 1.25) c = mix3(c, [240, 230, 225], clamp((Math.abs(lat) - 1.25) * 8, 0, 1)); return c; }
     if (id === 'vespera') return mix3([70, 36, 96], [176, 128, 214], clamp((h / hm) * 0.5 + n * 0.6, 0, 1));
     if (id === 'minara') return mix3([110, 185, 165], [225, 246, 238], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
     if (id === 'cendre') return mix3([55, 40, 34], [165, 130, 105], clamp((h / hm) * 0.6 + n * 0.5, 0, 1));
@@ -1490,6 +1490,7 @@ const GFX = { ready: false };
   const SKYP = { terra: [0x1c5cc4, 0x9fcdf2, 0xff8148, 0.42, 0xffffff, 1 / 48000], thalassa: [0x1a64ae, 0xa6d8e6, 0xff9a5a, 0.55, 0xf4fbff, 1 / 38000],
     rubra: [0x8a5a40, 0xd8a47e, 0x7a9ed8, 0.0, 0xf0c8a8, 1 / 30000], vespera: [0x4e2480, 0xc89ae0, 0xff6aa0, 0.3, 0xf0d8ff, 1 / 24000] };
   const _fc = new T.Color(), _fc2 = new T.Color();
+  GFX.SKYP = SKYP; GFX.retex = function (b) { try { if (F) { F.lastPatch = null; F.rockAt = null; } delete texCache[b.id]; const g = F && F.bodies[b.id]; if (g && g.userData.sphere) { const m = g.userData.sphere.material; if (m.map) m.map.dispose(); m.map = planetTexture(b); m.needsUpdate = true; } if (g && g.userData.atmo && g.userData.atmo.material.uniforms && g.userData.atmo.material.uniforms.uCol) g.userData.atmo.material.uniforms.uCol.value.setRGB(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255); } catch (e) { console.error(e); } };
   function skyLook(b, sk, up, sunDir, rho, lit) {
     const P = SKYP[b.id] || [0xb08458, 0xe0c498, 0xff9040, 0.0, 0xffffff, 1 / 34000];
     sk.uZen.value.set(P[0]); sk.uHor.value.set(P[1]); sk.uSet.value.set(P[2]); sk.uCl.value = P[3] * clamp(rho * 3, 0, 1); sk.uClC.value.set(P[4]); sk.uT.value = U().t;

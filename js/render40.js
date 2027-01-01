@@ -94,6 +94,7 @@
     return MT;
   }
   const bermMats = {};
+  const terrMats = {}; function terrMat(b) { const id = b ? b.id : 'x'; if (terrMats[id]) return terrMats[id]; const c = (b && b.col) || [140, 130, 120]; return terrMats[id] = new T.MeshStandardMaterial({ color: new T.Color(Math.min(1, c[0] / 255 * 0.85 + 0.12), Math.min(1, c[1] / 255 * 0.85 + 0.12), Math.min(1, c[2] / 255 * 0.85 + 0.12)), roughness: 0.95, metalness: 0, flatShading: true }); }
   function bermMat(b) { const id = b ? b.id : 'x'; if (bermMats[id]) return bermMats[id]; const c = (b && b.col) || [140, 130, 120]; return bermMats[id] = new T.MeshStandardMaterial({ color: new T.Color(c[0] / 255 * 0.7, c[1] / 255 * 0.7, c[2] / 255 * 0.7), roughness: 1, metalness: 0, flatShading: true }); }
 
   /* ================= Outils de modélisation ================= */
@@ -211,10 +212,30 @@
     for (let k = 0; k < 4; k++) { const a = k / 4 * TAU2 + 0.78; put(g, cyl(0.06, 0.06, 2.2, 5), m.metal, Math.cos(a) * 1.7, 0.9, Math.sin(a) * 1.7, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45); put(g, cyl(0.3, 0.3, 0.08, 8), m.metal, Math.cos(a) * 2.2, 0.04, Math.sin(a) * 2.2); }
     put(g, cyl(0.5, 0.7, 0.6, 12), m.dark, 0, 1.2, 0); const f = new T.Mesh(new T.ConeGeometry(0.7, 4, 12, 1, true), m.flame); f.rotation.x = Math.PI; f.position.y = -1; g.add(f); g.userData.flame = f; return g; }
 
+  B40.terraf = function (p) { const m = M(); put(p, box(9, 0.35, 9), m.conc, 0, 0.17, 0); put(p, box(6.5, 3.2, 4.2), m.corr, -0.6, 1.9, -1.6); put(p, box(6.6, 0.3, 4.3), m.orange, -0.6, 3.6, -1.6);
+    for (const [x, z, h] of [[-2.6, 1.8, 9], [0, 2.2, 11], [2.6, 1.8, 9]]) { put(p, cyl(0.55, 0.75, h, 14), m.hull, x, h / 2 + 0.3, z); put(p, cyl(0.58, 0.58, 0.5, 14, true), m.haz, x, h * 0.8, z); put(p, cyl(0.5, 0.5, 0.15, 14), m.beaconY, x, h + 0.35, z); halo(p, x, h + 0.5, z, 'y'); }
+    for (const x of [2.8, 3.8]) { put(p, cyl(0.5, 0.5, 2.6, 12), m.hullG, x, 1.6, -2.6); put(p, hemi(0.5, 12), m.hullG, x, 2.9, -2.6); } put(p, cyl(0.12, 0.12, 5.4, 6), m.metal, 0.4, 3.1, 0.2, 0, 0, Math.PI / 2); put(p, box(0.08, 0.36, 3), m.winA, 2.66, 2.2, -1.6); };
+  function lvKit(p, k, lv) { const m = M(); // panneau de niveau près de l'entrée + ajouts visibles par niveau
+    put(p, cyl(0.05, 0.05, 1.6, 5), m.metal, 4.3, 0.8, 4.3); for (let n = 0; n < lv; n++) put(p, box(0.7, 0.16, 0.06), m.yellow, 4.3, 1.1 + n * 0.24, 4.34);
+    const L2 = lv >= 2, L3 = lv >= 3;
+    if (k === 'hab') { if (L2) { put(p, cyl(2.3, 2.3, 2.0, 24), m.hull, 0, 6.2, 0); ring(p, 8, 2.3, 6.3, box(0.7, 0.42, 0.12), m.winB, null, true); put(p, cyl(2.4, 2.4, 0.15, 24, true), m.orange, 0, 7.15, 0); }
+      if (L3) { put(p, hemi(1.6, 20), m.glass, 0, 7.25, 0); put(p, tor(2.9, 0.08, 6, 32), m.metal, 0, 7.2, 0, Math.PI / 2); put(p, sph(0.14, 8, 6), m.beacon, 0, 8.9, 0); halo(p, 0, 9, 0, 'r'); } else if (L2) put(p, cyl(1.2, 1.2, 0.3, 16), m.metal, 0, 7.3, 0); }
+    else if (k === 'labo') { if (L2) { const d = animNode(p, 'spinSlow', -2.4, 5.2, -1.6); put(d, cyl(0.06, 0.06, 1.4, 6), m.metal, 0, 0.7, 0); put(d, sph(0.9, 14, 6, 0, TAU2, 0, Math.PI / 2.4), m.hull, 0, 1.6, 0.2, -0.9); } if (L3) { put(p, cyl(1.9, 1.9, 1.1, 20), m.hullG, 0, 5.6, 0); put(p, sph(1.9, 20, 10, 0, TAU2, 0, Math.PI / 2), m.hull, 0, 6.15, 0); put(p, box(0.5, 2.2, 0.08), m.dark, 0, 6.9, 1.7, -0.5); } }
+    else if (k === 'solaire') { if (L2) for (const s2 of [-1, 1]) { put(p, box(0.9, 0.7, 0.7), m.hullG, s2 * 1.1, 0.35, 0); put(p, sph(0.07, 6, 4), m.lightG, s2 * 1.1, 0.75, 0.36); } if (L3) { put(p, cyl(0.25, 0.4, 7, 8), m.lat, 0, 3.5, 0); put(p, cyl(0.6, 0.6, 0.9, 12), m.gold, 0, 7.3, 0); put(p, sph(0.35, 10, 6), m.lightW, 0, 7.3, 0); halo(p, 0, 7.4, 0, 'w'); } }
+    else if (k === 'fission') { if (L2) for (let n = 0; n < 4; n++) { const a = n * Math.PI / 2; put(p, box(0.12, 2.4, 1.8), m.radHot, Math.cos(a) * 3.3, 4.8, Math.sin(a) * 3.3, 0, -a, 0); } if (L3) { put(p, cyl(1.3, 1.3, 1.4, 18), m.hull, 0, 6.6, 0); put(p, hemi(1.3, 18), m.hull, 0, 7.3, 0); } }
+    else if (k === 'o2' || k === 'silo') { const rr = k === 'o2' ? 1.0 : 1.2; if (L2) { put(p, cyl(rr, rr, 4.2, 18), m.hull, 0, 2.4 + (k === 'silo' ? 0.4 : 0), k === 'o2' ? 2.2 : -2.9); put(p, hemi(rr, 18), m.hull, 0, 4.5 + (k === 'silo' ? 0.4 : 0), k === 'o2' ? 2.2 : -2.9); } if (L3) { put(p, cyl(0.4, 0.4, 3, 10), m.blue, 3.6, 1.8, 3.4); put(p, box(2.4, 0.1, 2.4), m.lat, 0, 9.4, 0); } }
+    else if (k === 'mine') { if (L2) { put(p, cyl(0.3, 1.0, 6, 4, true), m.latY, -3, 3.3, -3, 0, Math.PI / 4); put(p, box(0.9, 0.5, 0.9), m.orange, -3, 6.4, -3); } if (L3) { put(p, box(2.6, 2.4, 2.2), m.corr, 3.1, 1.5, 3.1); put(p, cyl(0.5, 0.2, 1.2, 8), m.dark, 3.1, 3.3, 3.1); } }
+    else if (k === 'garage') { if (L2) for (const x of [-4.2, 4.2]) { put(p, box(0.5, 1.8, 0.5), m.hullG, x, 1.15, 4.6); put(p, sph(0.1, 6, 4), m.lightG, x, 2.1, 4.6); } if (L3) { put(p, box(6, 0.1, 3), m.solar, 0, 3.9, -1.5, 0.2); put(p, box(6, 0.1, 3), m.solar, 0, 3.9, 1.5, -0.2); } }
+    else if (k === 'atelier') { if (L2) { put(p, box(3.2, 0.08, 2.2), m.solar, 0, 5.15, -1.5, 0.15); put(p, box(3.2, 0.08, 2.2), m.solar, 0, 5.15, 1.5, -0.15); } if (L3) { put(p, box(4.2, 2.2, 3.6), m.hull, -1.6, 6.2, 0); put(p, box(3.8, 0.4, 0.08), m.winC, -1.6, 6.5, 1.82); } }
+    else if (k === 'serre') { if (L2) for (let n = 0; n < 3; n++) put(p, tor(2.2, 0.06, 6, 20, Math.PI), m.grow, -2.6 + n * 2.6, 0.5, 0, 0, Math.PI / 2); if (L3) { put(p, cyl(0.9, 0.9, 2.4, 14), m.blue, -4.6, 1.6, -2.4); for (const z of [-3.2, 3.2]) put(p, box(7, 1.2, 0.5), m.soil, 0, 0.6, z); } }
+    else if (k === 'parc') { if (L2) for (let n = 0; n < 6; n++) { const a = n / 6 * TAU2; put(p, sph(0.1, 6, 4), m.lightW, Math.cos(a) * 3.6, 0.9, Math.sin(a) * 3.6); } if (L3) { put(p, cyl(0.9, 1.1, 0.3, 12), m.trunk, -1.2, 0.75, 1.8); put(p, cyl(1.3, 0.1, 0.7, 12, false), m.orange, -1.2, 2.3, 1.8); for (const a of [0, 2.1, 4.2]) put(p, cyl(0.04, 0.04, 1.4, 4), m.metal, -1.2 + Math.cos(a), 1.3, 1.8 + Math.sin(a)); } }
+    else if (k === 'radio') { if (L2) { put(p, cyl(0.05, 0.05, 3, 6), m.metal, 2.0, 3.2, -1.5); put(p, sph(0.8, 12, 6, 0, TAU2, 0, Math.PI / 2.4), m.hull, 2.0, 4.8, -1.5, -0.8); } if (L3) for (let n = 0; n < 4; n++) put(p, cyl(0.03, 0.03, 2.2, 4), m.metal, -2.4 + n * 0.5, 1.1, 2.6); }
+    else if (k === 'terraf') { if (L2) { put(p, cyl(0.5, 0.7, 8, 14), m.hull, -3.6, 4.3, -3.6); put(p, cyl(0.45, 0.45, 0.15, 14), m.beaconY, -3.6, 8.35, -3.6); halo(p, -3.6, 8.5, -3.6, 'y'); } if (L3) { put(p, cyl(0.5, 0.7, 8, 14), m.hull, 3.6, 4.3, 1.0); put(p, cyl(0.45, 0.45, 0.15, 14), m.beaconY, 3.6, 8.35, 1.0); halo(p, 3.6, 8.5, 1.0, 'y'); } }
+    else if (L2) { put(p, box(2.4, 0.08, 1.6), m.solar, 0, 5, 0, 0.2); } }
   const TPL = {};
-  function tpl(k) { if (TPL[k]) return TPL[k]; const g = new T.Group(); B40[k](g); g.traverse(o => { if (o.isMesh && o.material === 'berm') o.userData.berm = 1; if (o.isMesh && o.material === 'ore') o.userData.ore = 1; });
+  function tpl(k, lv) { lv = Math.max(1, Math.min(3, lv || 1)); const key = k + '@' + lv; if (TPL[key]) return TPL[key]; const g = new T.Group(); B40[k](g); if (lv > 1 || k !== 'route') { if (!{ route: 1, pad: 1 }[k] && lv > 1) lvKit(g, k, lv); } g.traverse(o => { if (o.isMesh && o.material === 'berm') o.userData.berm = 1; if (o.isMesh && o.material === 'ore') o.userData.ore = 1; });
     g.traverse(o => { if (o.userData.berm || o.userData.ore) { o.material = M().dark; o.userData.keep = 1; } }); // recolorés par astre après clonage
-    const halos = g.userData.halos || []; mergeStatic(g); g.userData.halos = halos; return TPL[k] = g; }
+    const halos = g.userData.halos || []; mergeStatic(g); g.userData.halos = halos; return TPL[key] = g; }
 
   /* ================= B. Colonies vivantes ================= */
   const ROOTS = new Set(), CELL = 10, SHIPC = [4, 0];
@@ -227,6 +248,8 @@
     const addHalo = (v, c0) => { if (c0 === 'r' || c0 === 'y') { reds.push(v.x, v.y, v.z); return; } const C = { w: [1, 0.82, 0.55], b: [0.4, 0.7, 1], g: [0.4, 1, 0.6] }[c0] || [1, 0.8, 0.5]; halos.pos.push(v.x, v.y, v.z); halos.col.push(...C); if (c0 === 'w') pools.push(v.x, v.z); };
     for (let i = 0; i < L.length; i++) { const it = L[i], p = g.children[i]; if (!p || !p.isGroup || !B40[it.k]) continue; p.updateMatrix();
       const nd = new T.Vector3(it.i * CELL, hAt(it.i * CELL), it.j * CELL); ud.ext = Math.max(ud.ext, Math.hypot(nd.x - 20, nd.z) + 8);
+      if (it.b1 && it.up) { for (const o of [...p.children]) { if (o === p.children[0] && it.k !== 'route' && it.k !== 'pad') { o.material = m.conc; continue; } p.remove(o); disposeTree(o); }
+        const mdl = recolor(tpl(it.k, it.lv).clone(), b); p.add(mdl); const cr = craneModel(5.8, 0); p.add(cr); ud.cranes.push(cr.userData.top); if (hi) { const sp = sparksAt(0, 5.5, 0); p.add(sp); ud.sparks.push(sp); } blobs.push(nd.x, nd.y, nd.z, 6.8); if (conn(it.k)) nodes.push({ v: nd, k: it.k }); continue; }
       if (it.b1) { const bg = p.children.find(o => o.isGroup); if (bg) { for (const o of [...bg.children]) { bg.remove(o); disposeTree(o); } bg.add(recolor(tpl(it.k).clone(), b)); }
         const kill = p.children.filter(o => o.isMesh && o.material && o.material.color && (o.material.color.getHex() === 0xf2c230 || (o.material.emissive && o.material.emissive.getHex() === 0xff3010)));
         for (const o of kill) { p.remove(o); disposeTree(o); } const cr = craneModel(it.k === 'cata' ? 2.6 + 1.2 : 4.6 + 1.2, it.k === 'cata' ? 15 : 0); p.add(cr); ud.cranes.push(cr.userData.top);
@@ -234,8 +257,8 @@
         blobs.push(nd.x, nd.y, nd.z, 6.5); continue; }
       const keepFound = it.k !== 'route' && it.k !== 'cata' && it.k !== 'pad';
       for (const o of [...p.children]) { if (keepFound && o === p.children[0]) { o.material = m.conc; continue; } p.remove(o); disposeTree(o); }
-      const mdl = recolor(tpl(it.k).clone(), b); p.add(mdl); mdl.traverse(o => { if (o.userData.anim) ud.anims.push(o); });
-      for (const h of tpl(it.k).userData.halos || []) { const v = new T.Vector3(h[0], h[1], h[2]).applyMatrix4(p.matrix); addHalo(v, h[3]); }
+      const mdl = recolor(tpl(it.k, it.lv).clone(), b); p.add(mdl); mdl.traverse(o => { if (o.userData.anim) ud.anims.push(o); });
+      for (const h of tpl(it.k, it.lv).userData.halos || []) { const v = new T.Vector3(h[0], h[1], h[2]).applyMatrix4(p.matrix); addHalo(v, h[3]); }
       if (it.k !== 'route') blobs.push(nd.x, nd.y, nd.z, it.k === 'pad' ? 0 : 6.8);
       if (conn(it.k)) nodes.push({ v: nd, k: it.k }); if (it.k === 'pad') ud.pad = nd; if (it.k === 'garage') ud.garage = nd; }
     // lampadaires d'origine : halo + flaque de lumière
@@ -251,8 +274,17 @@
     // habitants, rovers, cargo
     const pop = (c.pop || 0) + ((hv && hv.crew && hv.crew.length) || 0);
     if (hi && edges.length) { const nW = Math.min(6, Math.ceil(pop / 3)); for (let k = 0; k < nW; k++) { const w = walkerModel(); const e = edges[k % edges.length]; w.userData.st = { e: k % edges.length, dir: k % 2 ? 1 : -1, s: hsh(k + seed) * 0.8, pause: 0, rnd: k * 7 + seed, lat: (k % 3 - 1) * 0.8 + 2.2 }; void e; g.add(w); ud.walkers.push(w); } }
-    const nR = hi ? (ud.garage ? 1 + (pop >= 12 ? 1 : 0) : pop >= 10 ? 1 : 0) : 0; for (let k = 0; k < nR; k++) { const r = roverModel(); r.userData.ph = k * 0.5; r.userData.wheels = []; r.traverse(o => { if (o.userData.wheel) r.userData.wheels.push(o); }); g.add(r); ud.rovers.push(r); }
-    if (hi && ud.pad) { const l = landerModel(); l.visible = false; g.add(l); ud.lander = l; }
+    for (const key of c.terr || []) { const [ti, tj] = key.split(',').map(Number), x = ti * CELL, z = tj * CELL, y = Math.max(hAt(x - 5), hAt(x), hAt(x + 5)); const tp = new T.Mesh(cyl(7.1, 8.4, 0.9 + Math.abs(hAt(x + 5) - hAt(x - 5)), 4), terrMat(b)); tp.rotation.y = Math.PI / 4; tp.position.set(x, y - 0.3, z); tp.receiveShadow = true; g.add(tp); const top = y - 0.3 + tp.geometry.parameters.height / 2; for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) put(g, cyl(0.07, 0.07, 0.9, 5), m.yellow, x + sx * 4.6, top + 0.45, z + sz * 4.6); }
+    for (const Lk of c.links || []) { const A = new T.Vector3(Lk[0] * CELL, hAt(Lk[0] * CELL), Lk[1] * CELL), B = new T.Vector3(Lk[2] * CELL, hAt(Lk[2] * CELL), Lk[3] * CELL), d = A.distanceTo(B), len = Math.max(0.5, d - 8); if (d < 1) continue;
+      const mid = A.clone().add(B).multiplyScalar(0.5), tb = put(g, cyl(1.05, 1.05, len, 14), m.hull, mid.x, mid.y + 1.4, mid.z); tb.rotation.order = 'YZX'; tb.rotation.z = Math.PI / 2; tb.rotation.y = -Math.atan2(B.z - A.z, B.x - A.x);
+      const dir = B.clone().sub(A).normalize(); for (let s2 = -2; s2 <= 2; s2++) { const rg = put(g, tor(1.12, 0.12, 6, 16), m.metal, 0, 0, 0); rg.position.copy(mid).addScaledVector(dir, s2 * len * 0.22); rg.position.y += 1.4; rg.lookAt(rg.position.clone().add(dir)); }
+      halo(g, mid.x, mid.y + 2.6, mid.z, 'w'); const hv2 = new T.Vector3(mid.x, mid.y + 2.6, mid.z); addHalo(hv2, 'w'); }
+    ud.mine = (L.find(it => it.k === 'mine' && (!it.b1 || it.up)) || null); ud.silo = (L.find(it => it.k === 'silo' && (!it.b1 || it.up)) || null);
+    if (ud.mine) ud.mineN = new T.Vector3(ud.mine.i * CELL, hAt(ud.mine.i * CELL), ud.mine.j * CELL); ud.dropN = ud.silo ? new T.Vector3(ud.silo.i * CELL, hAt(ud.silo.i * CELL), ud.silo.j * CELL) : shipN.clone();
+    const RV = c.rov || null, nR = RV ? RV.length : (hi ? (ud.garage ? 1 : 0) : 0);
+    for (let k = 0; k < nR; k++) { const r = roverModel(); r.userData.ph = k / Math.max(1, nR); r.userData.k = k; r.userData.wheels = []; r.traverse(o => { if (o.userData.wheel) r.userData.wheels.push(o); });
+      const load = put(r, box(1.1, 0.5, 1.0), bermMat(b), -0.55, 1.15, 0); load.userData.load = 1; r.userData.load = load; const bcn = put(r, sph(0.13, 8, 6), m.beaconY, 0.2, 1.75, 0); r.userData.bcn = bcn; g.add(r); ud.rovers.push(r); }
+    ud.col = c; if (hi && ud.pad) { const l = landerModel(); l.visible = false; g.add(l); ud.lander = l; }
     if (pop >= 8) { const f = new T.Group(); f.position.set(shipN.x - 8, shipN.y, 6); put(f, cyl(0.05, 0.05, 6, 6), m.metal, 0, 3, 0); put(f, new T.PlaneGeometry(1.8, 1.2), m.flag, 0.9, 5.3, 0); g.add(f); }
     if (g.userData.lamp && g.userData.lamp.isLight) { ud.lamp = g.userData.lamp; g.userData.lamp = { intensity: 0 }; ud.lamp.position.set(20, 22, 0); ud.lamp.distance = 110; ud.lamp.decay = 2; }
     g.userData.u40 = ud; ROOTS.add(g); }
@@ -284,8 +316,16 @@
     e = E[st.e % E.length]; const P0 = ud.nodes[st.dir > 0 ? e[0] : e[1]].v, P1 = ud.nodes[st.dir > 0 ? e[1] : e[0]].v, dd = P0.distanceTo(P1) || 1, dx = (P1.x - P0.x) / dd, dz = (P1.z - P0.z) / dd;
     const s = 5.5 + st.s * Math.max(0.5, dd - 11), x = P0.x + dx * s - dz * st.lat, z = P0.z + dz * s + dx * st.lat; w.position.set(x, ud.hAt(x) + 0.05, z); w.rotation.y = Math.atan2(dx, dz);
     const walking = st.pause <= 0, ph = t * 7 + st.rnd, sw = walking ? Math.sin(ph) * 0.55 : 0; w.userData.legs[0].rotation.x = sw; w.userData.legs[1].rotation.x = -sw; w.userData.arms[0].rotation.x = -sw * 0.7; w.userData.arms[1].rotation.x = sw * 0.7; w.position.y += walking ? Math.abs(Math.cos(ph)) * 0.06 : 0; }
-  function roverTick(r, ud, dt, t) { const R = ud.ext + 6, sp = 3.2 / R, a = t * sp + r.userData.ph * TAU2, cx = 20, x = cx + Math.cos(a) * R, z = Math.sin(a) * R; r.position.set(x, ud.hAt(x) + 0.02, z); r.rotation.y = -a; for (const wh of r.userData.wheels) wh.rotation.z -= dt * 3.2 / 0.38; }
-  function landerTick(l, ud, t) { const P = ud.pad, per = 70, ph = ((t + 11) % per); let y = -1, thr = 0;
+  function roverTick(r, ud, dt, t) { const RV = ud.col && ud.col.rov, st = RV && RV[r.userData.k], broken = st && st.w >= 1; r.userData.bcn.visible = !!broken || (ud.mineN && !!RV);
+    if (broken) { const G0 = ud.garage || ud.dropN, x = G0.x + 6 + r.userData.k * 3.2, z = G0.z + 7; r.position.set(x, ud.hAt(x) + 0.02, z); r.rotation.set(0, 0.4, 0.12); r.userData.load.visible = false; return; }
+    r.rotation.x = 0; r.rotation.z = 0;
+    if (ud.mineN && RV) { const A = ud.mineN, B = ud.dropN, d = Math.max(8, A.distanceTo(B) - 10), per = (d * 2) / 3.6 + 12, ph = ((t + r.userData.ph * per) % per) / per; let s2, fwd; // aller chargé, retour à vide
+      if (ph < 0.08) { s2 = 0; fwd = 1; } else if (ph < 0.5) { s2 = (ph - 0.08) / 0.42; fwd = 1; } else if (ph < 0.58) { s2 = 1; fwd = -1; } else { s2 = 1 - (ph - 0.58) / 0.42; fwd = -1; }
+      const dx = (B.x - A.x), dz = (B.z - A.z), L0 = Math.hypot(dx, dz) || 1, ux = dx / L0, uz = dz / L0, off = 5 + r.userData.k * 0.2, lat = (fwd > 0 ? 3.2 : -3.2);
+      const x = A.x + ux * (off + s2 * d) - uz * lat, z = A.z + uz * (off + s2 * d) + ux * lat; r.position.set(x, ud.hAt(x) + 0.02, z); r.rotation.y = Math.atan2(-uz * fwd, ux * fwd); r.userData.load.visible = fwd > 0 && ph >= 0.04;
+      if (ph > 0.08 && ph < 0.5 || ph > 0.58) for (const wh of r.userData.wheels) wh.rotation.z -= dt * 3.6 / 0.38; return; }
+    r.userData.load.visible = false; const R = ud.ext + 6, sp = 3.2 / R, a = t * sp + r.userData.ph * TAU2, cx = 20, x = cx + Math.cos(a) * R, z = Math.sin(a) * R; r.position.set(x, ud.hAt(x) + 0.02, z); r.rotation.y = -a; for (const wh of r.userData.wheels) wh.rotation.z -= dt * 3.2 / 0.38; }
+  function landerTick(l, ud, t) { const P = ud.pad, ev = (window.LANDEV || {})[ud.hv], ph = ev ? (performance.now() - ev) / 1000 : 99; let y = -1, thr = 0;
     if (ph < 12) { const k = ph / 12; y = 140 * (1 - k) ** 2.2; thr = 1 - k * 0.3; } else if (ph < 34) { y = 0; thr = 0; } else if (ph < 46) { const k = (ph - 34) / 12; y = 140 * k * k; thr = 1; }
     l.visible = y >= 0; if (!l.visible) return; l.position.set(P.x, P.y + 0.3 + y, P.z); const f = l.userData.flame; f.visible = thr > 0.05; f.scale.set(1, 0.5 + thr * (0.8 + Math.sin(t * 40) * 0.1), 1); }
   (function loop(ts) { requestAnimationFrame(loop); const dt = Math.min(0.1, lastTs ? (ts - lastTs) / 1000 : 0.016); lastTs = ts; if (!ROOTS.size) return; const t = ts / 1000, m = MT; if (!m) return;
@@ -293,7 +333,7 @@
     for (const g of ROOTS) { if (!g.parent) { ROOTS.delete(g); continue; } if (!g.visible) continue; const ud = g.userData.u40; const d = g.position.lengthSq(); if (d < nd) { nd = d; near = g; }
       if (F && F.sun) { _v.copy(F.sun.position).sub(F.sun.target.position).normalize(); _v2.set(0, 1, 0).applyQuaternion(g.quaternion); ud.nightT = cl01((0.06 - _v2.dot(_v)) / 0.16); }
       ud.night += (ud.nightT - ud.night) * Math.min(1, dt * 0.35); if (ud.lamp) ud.lamp.intensity = 0.1 + 0.55 * ud.night;
-      if (QL() > 0) { for (const w of ud.walkers) walkTick(w, ud, dt, t); for (const r of ud.rovers) roverTick(r, ud, dt, t); if (ud.lander) landerTick(ud.lander, ud, t); }
+      if (QL() > 0) { for (const w of ud.walkers) { w.visible = !GFX.lite41; if (!GFX.lite41) walkTick(w, ud, dt, t); } for (const r of ud.rovers) roverTick(r, ud, dt, t); if (ud.lander) landerTick(ud.lander, ud, t); }
       for (const top of ud.cranes) { top.rotation.y = Math.sin(t * 0.22 + top.userData.ph) * 1.1; const hk = top.userData.hook; if (hk) hk.position.y = 0.4 + Math.sin(t * 0.5 + top.userData.ph) * 1.6; }
       for (const sp of ud.sparks) { const a = sp.geometry.attributes.position.array, on = Math.sin(t * 2.3 + sp.id) > -0.2; for (let i = 0; i < sp.userData.n; i++) { const u = hsh(i + Math.floor(t * 20) * 31 + sp.id); a[i * 3] = on ? (hsh(u * 91) - 0.5) * 1.6 : 1e5; a[i * 3 + 1] = (hsh(u * 57) - 0.3) * 1.2; a[i * 3 + 2] = (hsh(u * 13) - 0.5) * 1.6; } sp.geometry.attributes.position.needsUpdate = true; }
       if (F && F.sun) { _v.copy(F.sun.position).sub(F.sun.target.position).normalize(); }
@@ -325,7 +365,7 @@
     const cols = colonyCenters(b.id), nearCol = (th, lat) => cols.some(tc => Math.hypot((th - tc) * b.R, lat * b.R) < 78), m4 = new T.Matrix4(), q = new T.Quaternion(), q2 = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(), col = new T.Color();
     const place = (th, lat, h, lift) => { const rr = b.R + h + lift, c0 = Math.cos(lat); p.set(rr * c0 * Math.cos(th) - lp.ox, rr * c0 * Math.sin(th) - lp.oy, rr * Math.sin(lat)); up.set(c0 * Math.cos(th), c0 * Math.sin(th), Math.sin(lat)); q.setFromUnitVectors(UP, up); };
     // herbes et fleurs
-    const gd = GREEN[b.id] || 0; if (!SC.grass) { SC.grass = grassMesh(); const fm = new T.InstancedMesh(new T.IcosahedronGeometry(0.11, 0), new T.MeshStandardMaterial({ roughness: 0.6, emissive: 0x222222, emissiveIntensity: 0.2 }), 600); fm.setColorAt(0, col); fm.count = 0; fm.frustumCulled = false; fm.instanceMatrix.setUsage(T.DynamicDrawUsage); SC.flow = fm; }
+    const tfp = (G.tf && G.tf[b.id]) || 0, gd = GREEN[b.id] || (b.id === 'rubra' ? cl01((tfp - 0.7) / 0.3) * 0.8 : 0); if (!SC.grass) { SC.grass = grassMesh(); const fm = new T.InstancedMesh(new T.IcosahedronGeometry(0.11, 0), new T.MeshStandardMaterial({ roughness: 0.6, emissive: 0x222222, emissiveIntensity: 0.2 }), 600); fm.setColorAt(0, col); fm.count = 0; fm.frustumCulled = false; fm.instanceMatrix.setUsage(T.DynamicDrawUsage); SC.flow = fm; }
     if (SC.grass.parent !== F.patch) { F.patch.add(SC.grass); F.patch.add(SC.flow); }
     let n = 0, nf = 0; const GR = SC.grass, FL = SC.flow;
     if (gd && (b.id !== 'terra' || Math.abs(angDiff(thC, PAD_TH)) * b.R > 1500)) { const cell = 3.6, W = 30, ci = Math.round(thC * b.R / cell), sd = b.id === 'eden' ? 7 : 3;
@@ -335,7 +375,7 @@
         place(th, lat, h, -0.05); q2.setFromAxisAngle(UP, thash(id + 3, sd) * 6.3); q.multiply(q2); const hh = 0.45 + 0.75 * thash(id + 4, sd), ww = 0.8 + 0.7 * thash(id + 5, sd); s.set(ww, hh, ww); m4.compose(p, q, s); GR.setMatrixAt(n, m4);
         const g0 = 0.55 + 0.35 * thash(id + 6, sd); if (b.id === 'eden') col.setRGB(0.62 * g0, 1.15 * g0, 0.78 * g0); else col.setRGB(0.8 * g0, 1.05 * g0, 0.5 * g0); GR.setColorAt(n, col); n++;
         if (nf < 600 && thash(id + 7, sd) < (b.id === 'eden' ? 0.3 : 0.1)) { place(th, lat, h, hh * 0.75); s.setScalar(0.8 + thash(id + 8, sd)); m4.compose(p, q, s); FL.setMatrixAt(nf, m4); const fc = [[1, 0.9, 0.2], [1, 1, 1], [1, 0.45, 0.7], [0.7, 0.5, 1], [1, 0.55, 0.2]][Math.floor(thash(id + 9, sd) * 5)]; col.setRGB(fc[0], fc[1], fc[2]); FL.setColorAt(nf, col); nf++; } } }
-    GR.count = n; FL.count = nf; GR.instanceMatrix.needsUpdate = true; FL.instanceMatrix.needsUpdate = true; if (GR.instanceColor) GR.instanceColor.needsUpdate = true; if (FL.instanceColor) FL.instanceColor.needsUpdate = true;
+    if (GFX.lite41) { n = Math.min(n, 0); nf = 0; } GR.count = n; FL.count = nf; GR.instanceMatrix.needsUpdate = true; FL.instanceMatrix.needsUpdate = true; if (GR.instanceColor) GR.instanceColor.needsUpdate = true; if (FL.instanceColor) FL.instanceColor.needsUpdate = true;
     // pics de glace (pénitents)
     const id0 = ICE[b.id] || 0; if (!SC.ice) { const cg = new T.ConeGeometry(0.5, 1, 6); cg.translate(0, 0.5, 0); SC.ice = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.05, envMapIntensity: 1.6, flatShading: true }), 420); SC.ice.setColorAt(0, col); SC.ice.count = 0; SC.ice.castShadow = true; SC.ice.receiveShadow = true; SC.ice.frustumCulled = false; SC.ice.instanceMatrix.setUsage(T.DynamicDrawUsage); }
     if (SC.ice.parent !== F.patch) F.patch.add(SC.ice); let ni = 0;
@@ -377,7 +417,7 @@
     const hi = QL() > 0, R = Math.hypot(act.x, act.y) || 1, ux = act.x / R, uy = act.y / R, agl = typeof aglOf === 'function' ? aglOf(act) : 1e9, alt = R - b.R, inAtmo = b.atmo && alt < b.atmo;
     const pxs = (GFX.R ? GFX.R.getDrawingBufferSize(new T.Vector2()).y : innerHeight) / (2 * Math.tan((F.cam.fov || 50) * Math.PI / 360));
     // poussière en suspension
-    const dc = DUSTY[b.id]; if (hi && dc && inAtmo && agl < 400) { if (!SC.motes) motesInit(F); const o = SC.motes, a = o.geometry.attributes.position.array, wx = -uy * 2.2, wy = ux * 2.2;
+    const dc = DUSTY[b.id] && !(b.id === 'rubra' && (G.tf && G.tf.rubra || 0) > 0.6) ? DUSTY[b.id] : null; if (hi && !GFX.lite41 && dc && inAtmo && agl < 400) { if (!SC.motes) motesInit(F); const o = SC.motes, a = o.geometry.attributes.position.array, wx = -uy * 2.2, wy = ux * 2.2;
       for (let i = 0; i < a.length; i += 3) { a[i] += wx * dt + Math.sin(i + F.t) * 0.02; a[i + 1] += wy * dt; a[i + 2] += Math.cos(i * 0.7 + F.t * 0.8) * 0.03; for (let k = 0; k < 3; k++) { if (a[i + k] > 35) a[i + k] -= 70; else if (a[i + k] < -35) a[i + k] += 70; } }
       o.geometry.attributes.position.needsUpdate = true; o.visible = true; o.material.color.setRGB(dc[0], dc[1], dc[2]); o.material.opacity = 0.55 * cl01(1 - agl / 400); } else if (SC.motes) SC.motes.visible = false;
     // brume au sol
@@ -431,5 +471,22 @@
       const sh = F.sun && F.sun.shadow && F.sun.shadow.camera; if (sh) { let ext = 40; for (const g of ROOTS) { if (!g.parent || !g.visible) continue; const d = g.position.length(); if (d < 320) ext = Math.max(ext, Math.min(150, d + g.userData.u40.ext + 10)); }
         if (sh.right !== ext) { sh.left = -ext; sh.right = ext; sh.top = ext; sh.bottom = -ext; sh.far = Math.max(400, ext * 4); sh.updateProjectionMatrix(); F.sun.shadow.bias = ext > 60 ? -0.0009 : -0.0005; } } } catch (e) { }
   };
-  GFX.v40 = { ROOTS, SC, tpl, B40, enhance, gradeNow };
+  /* lacs de Rubra terraformée (visuels seulement) */
+  let LAKES = null; const lakeMat = () => new T.MeshLambertMaterial({ color: new T.Color(0x2a6a9e).convertSRGBToLinear(), emissive: new T.Color(0x0a2a48).convertSRGBToLinear(), transparent: true, opacity: 0.9, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  function lakes(F, b) { const p = (G.tf && G.tf[b.id]) || 0, lp = F.lastPatch; if (!LAKES) { LAKES = new T.Group(); LAKES.userData.m = lakeMat(); }
+    if (LAKES.parent !== F.patch && F.patch) F.patch.add(LAKES); while (LAKES.children.length) { const o = LAKES.children.pop(); o.geometry.dispose(); }
+    if (p < 0.5 || !lp || QL() < 1) return; const th0 = F.rockAt.th, cell = 55, sd = 23, ci = Math.round(th0 * b.R / cell), cols = colonyCenters(b.id);
+    for (let a = -8; a <= 8; a++) for (let j = -8; j <= 8; j++) { if (LAKES.children.length >= 40) break; const id = (ci + a) * 577 + j * 71; if (thash(id, sd) > 0.3 * cl01((p - 0.5) / 0.3 + 0.3)) continue;
+      const th = ((ci + a) + thash(id + 1, sd)) * cell / b.R, lat = (j + thash(id + 2, sd) - 0.5) * cell / b.R, h = terrain3(b, th, lat), e = 14 / b.R;
+      let hl = h; for (const [u, w] of [[e, 0], [-e, 0], [0, e], [0, -e]]) hl = Math.max(hl, terrain3(b, th + u, lat + w)); if (hl - h > 4) continue; if (cols.some(tc => Math.hypot((th - tc) * b.R, lat * b.R) < 75)) continue;
+      const r0 = (10 + 16 * thash(id + 3, sd)) * (0.45 + 0.55 * cl01((p - 0.5) / 0.5)), rr = b.R + hl + 0.35, c0 = Math.cos(lat), o = new T.Mesh(new T.CircleGeometry(r0, 28), LAKES.userData.m);
+      o.position.set(rr * c0 * Math.cos(th) - lp.ox, rr * c0 * Math.sin(th) - lp.oy, rr * Math.sin(lat)); o.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(c0 * Math.cos(th), c0 * Math.sin(th), Math.sin(lat))); o.scale.y = 0.6 + 0.4 * thash(id + 4, sd); o.receiveShadow = true; LAKES.add(o); } }
+  /* aperçu fantôme du chantier 3D */
+  let GHOST = null; const ghostMat = { ok: new T.MeshBasicMaterial({ color: 0x4fff9a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }), no: new T.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }), beam: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, blending: T.AdditiveBlending }) };
+  function ghost(g, k, lv, i, j, r, ok) { if (GHOST && GHOST.parent) GHOST.parent.remove(GHOST); if (!g || !k) { GHOST = null; return; } const hAt = g.userData.hAt || (() => 0);
+    const src = B40[k] ? tpl(k, lv) : null, gg = new T.Group(); if (src) { const cl = src.clone(); cl.traverse(o => { if (o.isMesh || o.isLine) { o.material = ok ? ghostMat.ok : ghostMat.no; o.castShadow = false; } }); gg.add(cl); } else { const bx = new T.Mesh(box(8, 3, 8), ok ? ghostMat.ok : ghostMat.no); bx.position.y = 1.5; gg.add(bx); }
+    const fr = new T.Mesh(new T.RingGeometry(4.6, 5.2, 4, 1, Math.PI / 4), ok ? ghostMat.ok : ghostMat.no); fr.rotation.x = -Math.PI / 2; fr.position.y = 0.25; gg.add(fr); const bm = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 60, 8, 1, true), ghostMat.beam); bm.position.y = 30; gg.add(bm); const mk = ok ? ghostMat.ok : ghostMat.no; for (let q = 0; q < 4; q++) { const a2 = q * Math.PI / 2 + Math.PI / 4, ar = new T.Mesh(new T.ConeGeometry(0.7, 1.6, 4), mk); ar.position.set(Math.cos(a2) * 6.6, 0.9, Math.sin(a2) * 6.6); gg.add(ar); }
+    gg.position.set(i * CELL, hAt(i * CELL) + 0.05, j * CELL); gg.rotation.y = (r || 0) * Math.PI / 2; gg.renderOrder = 8; g.add(gg); GHOST = gg; }
+  const prevX = GFX.extra; GFX.extra = function (F, act, b) { if (prevX) prevX.apply(this, arguments); try { if (F.rockAt && F.rockAt !== LAKES_AT) { LAKES_AT = F.rockAt; lakes(F, b); } } catch (e) { console.error(e); } }; let LAKES_AT = null;
+  GFX.v40 = { ROOTS, SC, tpl, B40, enhance, gradeNow, walkerModel, roverModel, landerModel, mats, put, ghost, resetLakes: () => { LAKES_AT = null; SC.at = null; }, lakesN: () => LAKES ? LAKES.children.length : -1 };
 })();
