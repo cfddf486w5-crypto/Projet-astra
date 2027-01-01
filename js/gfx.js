@@ -1476,7 +1476,7 @@ const GFX = { ready: false };
     const E = new T.Vector3(uy, -ux, 0), Z = new T.Vector3(0, 0, 1);
     const off = new T.Vector3().addScaledVector(E, Math.cos(F.pitch) * Math.sin(F.yaw)).addScaledVector(up, Math.sin(F.pitch)).addScaledVector(Z, Math.cos(F.pitch) * Math.cos(F.yaw)).multiplyScalar(base);
     F.lastBase = base; const fw = off.clone().negate().normalize(), rgt = new T.Vector3().crossVectors(fw, up).normalize(), cup = new T.Vector3().crossVectors(rgt, fw).normalize();
-    const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0)); if (F.focus41) panV.add(F.focus41);
+    const panV = rgt.multiplyScalar(F.panX || 0).add(cup.multiplyScalar(F.panY || 0)); if (F.focus41) panV.add(F.focus41); if (F.shake44) panV.add(F.shake44);
     F.cam.position.copy(off).add(panV); F.cam.up.copy(up); F.cam.lookAt(panV);
     if (agl < 3 * base && act.kind !== 'flag') { // éviter de passer sous le sol
       const cp = F.cam.position, pr = Math.hypot(act.x + cp.x, act.y + cp.y), sr = surfaceAt(b, Math.atan2(act.y + cp.y, act.x + cp.x), act.pl).r + 1.5;
@@ -1527,7 +1527,7 @@ const GFX = { ready: false };
     for (const v of loadedSet(act)) { const on = RT.engOn[v.id]; if (!on || !on.length || v.kind !== 'ship') continue; const gm = geom(v.parts), dx = Math.cos(v.a), dy = Math.sin(v.a);
       const s = stateAt(v, U().t), bx = s[0] - dx * gm.comB, by = s[1] - dy * gm.comB, n = rho > 0.02 ? Math.ceil(2 * Math.min(on.length, 3)) : 1;
       for (let i = 0; i < n; i++) { const sp = 30 + Math.random() * 30, spread = gm.wmax * 0.4;
-        const lag = 2 + gm.wmax * 3 * (1 - clamp(rho, 0, 1)); if (rho > 0.02) emit(F.smoke, { x: bx - dx * lag + (Math.random() - 0.5) * spread, y: by - dy * lag + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.2 - dx * sp + (Math.random() - 0.5) * 6, vy: s[3] * 0.2 - dy * sp + (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6, life: 4 + Math.random() * 3, max: 7, s: gm.wmax * 2.2, r: 0.86 * (F.smokeL || 1), g: 0.85 * (F.smokeL || 1), b: 0.84 * (F.smokeL || 1), a: 0.3 + 0.25 * clamp(rho, 0, 1), drag: 0.9, fade: true, grow: 5, fi: 0.5 });
+        const lag = 2 + gm.wmax * 3 * (1 - clamp(rho, 0, 1)), sh = 0.72 + Math.random() * 0.16; if (rho > 0.02) emit(F.smoke, { x: bx - dx * lag + (Math.random() - 0.5) * spread, y: by - dy * lag + (Math.random() - 0.5) * spread, z: (Math.random() - 0.5) * spread, vx: s[2] * 0.08 - dx * sp + (Math.random() - 0.5) * 22, vy: s[3] * 0.08 - dy * sp + (Math.random() - 0.5) * 22, vz: (Math.random() - 0.5) * 22, life: 5 + Math.random() * 5, max: 10, s: gm.wmax * (1.4 + Math.random() * 1.8), r: sh * (F.smokeL || 1), g: sh * 0.99 * (F.smokeL || 1), b: sh * 0.97 * (F.smokeL || 1), a: (0.22 + 0.22 * clamp(rho, 0, 1)) * (0.7 + Math.random() * 0.3), drag: 0.8, fade: true, grow: 7 + Math.random() * 5, fi: 0.6 });
  } }
     // v43 : les particules de chaleur sont gérées par render40 (repère de la fusée, nées au point d'attaque)
   }
