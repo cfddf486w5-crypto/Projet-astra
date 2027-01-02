@@ -27,7 +27,7 @@
       if (R) { R.visible = g; if (g) { const ready = resTotal(v, 'EC') >= GATE_EC; R.userData.vortex.visible = ready; R.userData.vortex.rotation.z = -t * 0.8; const s = 1 + 0.03 * Math.sin(t * 3); R.userData.vortex.scale.set(s, s, 1); } } } }
 
   /* ================= A2. Replay 3D ================= */
-  const RP = { on: false, s: [], vid: null, i: 0, sp: 1, play: true, last: 0 };
+  const RP = window.RP = { on: false, s: [], vid: null, i: 0, sp: 1, play: true, last: 0 };
   function rpRec() { const v = activeV(); if (RP.on || !v || v.kind !== 'ship' || v.dead || !inFlight()) return; if (RP.vid !== v.id) { RP.vid = v.id; RP.name = v.name; RP.s = []; }
     const t = U().t, L = RP.s[RP.s.length - 1]; if (L && t - L.t < (RT.warp > 3 ? 30 : 0.5)) return;
     RP.s.push({ t, body: v.body, pl: v.pl, x: v.x, y: v.y, vx: v.vx, vy: v.vy, a: v.a, na: v.na || 0, thr: v.throttle || 0, landed: v.landed, on: !!(RT.engOn[v.id] && RT.engOn[v.id].length) });

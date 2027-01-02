@@ -117,6 +117,19 @@ const GFX = { ready: false };
   }
   function glowTexture(inner, outer) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, inner); g.addColorStop(0.25, inner.replace(/[\d.]+\)$/, '0.5)')); g.addColorStop(1, outer); c.fillStyle = g; c.fillRect(0, 0, 128, 128); return new T.CanvasTexture(cv); }
   GFX.planetTexture = planetTexture;
+  /* Cache des planètes sur l'appareil (v49) : le calcul des 33 astres ne se fait qu'à la première ouverture.
+     Clé = empreinte de l'astre + taille + version du calcul : tout changement (terraformation, qualité) régénère l'image. */
+  const TEXV = 1, texKey = b => { const o = {}; for (const k of Object.keys(b).sort()) { const v = b[k]; if (v == null || typeof v === 'function' || (typeof v === 'object' && !Array.isArray(v))) continue; if (/^(x|y|z|vx|vy|name|desc|mass|xp)$/.test(k)) continue; o[k] = v; } const s = JSON.stringify(o); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return TEXV + ':' + b.id + ':' + texSize(b).join('x') + ':' + (h >>> 0).toString(36); };
+  const TXP = [['', 'c'], [':bump', 'b'], [':rough', 'r'], [':night', 'n']], txLoaded = {};
+  let txDB = null;
+  const txOpen = () => txDB || (txDB = new Promise(res => { let done = false; const end = v => { if (!done) { done = true; res(v); } }; setTimeout(() => end(null), 1800); try { const q = indexedDB.open('astra-tex', 1); q.onupgradeneeded = () => q.result.createObjectStore('t', { keyPath: 'id' }); q.onsuccess = () => end(q.result); q.onerror = q.onblocked = () => end(null); } catch (e) { end(null); } }));
+  const txImg = async buf => { const bl = new Blob([buf], { type: 'image/png' }); if (window.createImageBitmap) { try { return await createImageBitmap(bl); } catch (e) { } } const u = URL.createObjectURL(bl); try { const im = new Image(); im.src = u; await im.decode(); return im; } finally { URL.revokeObjectURL(u); } };
+  GFX.texPreload = async function (ids, onStep) { const db = await txOpen(); if (!db) return 0; let L = []; try { L = await new Promise((res, rej) => { const q = db.transaction('t').objectStore('t').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); setTimeout(() => rej(new Error('délai')), 4000); }); } catch (e) { return 0; }
+    const M = new Map(L.map(e => [e.id, e])); let n = 0; await Promise.all(ids.map(async id => { const b = BODIES[id], e = M.get(id); if (!b || !e || texCache[id] || e.key !== texKey(b)) return; try { const P = {}; for (const [sx, k] of TXP) if (e[k]) { const im = await txImg(e[k]), cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); if (im.close) im.close(); P[sx] = new T.CanvasTexture(cv); } if (!P['']) return; P[''].encoding = T.sRGBEncoding; P[''].anisotropy = 4; if (P[':night']) P[':night'].encoding = T.sRGBEncoding; for (const sx in P) texCache[id + sx] = P[sx]; if (e.hs) texCache[id + ':bumpS'] = e.hs; txLoaded[id] = e.key; n++; if (onStep) onStep(n); } catch (x) { } })); return n; };
+  GFX.texHas = id => !!texCache[id];
+  GFX.texStore = async function (ids) { const db = await txOpen(); if (!db) return 0; let n = 0; const png = cv => new Promise(r => { try { cv.toBlob(b => b ? b.arrayBuffer().then(r, () => r(null)) : r(null), 'image/png'); } catch (e) { r(null); } });
+    for (const id of ids) { const b = BODIES[id], t = texCache[id]; if (!b || !t) continue; const key = texKey(b); if (txLoaded[id] === key) continue; const e = { id, key, hs: texCache[id + ':bumpS'] || 0 }; for (const [sx, k] of TXP) { const q = texCache[id + sx]; if (q) { const buf = await png(q.image); if (buf) e[k] = buf; } } if (!e.c) continue;
+      const ok = await new Promise(r => { try { const tr = db.transaction('t', 'readwrite'); tr.objectStore('t').put(e); tr.oncomplete = () => r(true); tr.onerror = tr.onabort = () => r(false); } catch (x) { r(false); } }); if (!ok) return n; txLoaded[id] = key; n++; await new Promise(r => setTimeout(r, 60)); } return n; };
 
   /* ---------------- Matériaux ---------------- */
   const M = {};
@@ -232,7 +245,7 @@ const GFX = { ready: false };
   function bayPose(B) { for (const D of B.doors) { D.hg.rotation.x = -B.t * 1.55; } }
   function bayAnim(o) { o.traverse(q => { const B = q.userData.bay; if (!B || !B.inst || B.inst.open === undefined) return; const tg = B.inst.open ? 1 : 0; if (Math.abs(B.t - tg) < 1e-3) return; B.t += clamp(tg - B.t, -0.03, 0.03); bayPose(B); }); }
   function buildStackPart(d, inst) {
-    const g = new T.Group(), r = d.w / 2, h = d.h, hh = h / 2;
+    const g = new T.Group(), w = d.w, r = w / 2, h = d.h, hh = h / 2;
     switch (d.shape) {
       case 'capsule': {
         const yb = -hh + h * 0.1, yt = hh - h * 0.09, rb = r * 0.985, rt = r * 0.44, S = Math.atan2(rb - rt, yt - yb), rAt = y => rb + (rt - rb) * clamp((y - yb) / (yt - yb), 0, 1);
@@ -692,6 +705,9 @@ const GFX = { ready: false };
     if (g.userData.nozzle) g.userData.nozzle.x = (g.userData.nozzle.x || 0) + gap;
   }
   /* Modèle complet. Origine : sommet de la pile ; la pile descend vers -Y. */
+  // Libère la mémoire graphique d'un modèle retiré de la scène (les matériaux partagés restent en cache)
+  function freeTree(o) { if (!o) return; o.traverse(q => { const g = q.geometry; if (g && g.dispose && !(g.userData && g.userData.keep)) g.dispose(); }); }
+  GFX.freeTree = freeTree;
   function buildVessel(parts, opts) {
     opts = opts || {};
     const root = new T.Group(), inner = new T.Group(); root.add(inner);
@@ -1453,12 +1469,12 @@ const GFX = { ready: false };
       } else if (v.kind === 'eva') { const u = o.userData; animHuman(u, v, F.dt || 0.016); u.jet.visible = !!v.jet; if (v.jet) updateFlameLike(u.jet, F.t); const dp = v.eva && v.eva.dep || 0; u.chute.visible = dp > 0.02; if (dp > 0.02) { const s = 0.6 + dp * 2.4; u.chute.scale.set(s, 1 + dp * 1.6, s); u.chute.position.y = 1.9 + dp * 2.3; } }
       else if (v.kind === 'flag') { o.rotation.set(0, 0, v.a - Math.PI / 2); }
     }
-    for (const [id, e] of F.vmeshes) if (!seen.has(id)) { if (!vById(id)) { F.sc.remove(e.obj); F.vmeshes.delete(id); } else e.obj.visible = false; }
+    for (const [id, e] of F.vmeshes) if (!seen.has(id)) { if (!vById(id)) { F.sc.remove(e.obj); freeTree(e.obj); F.vmeshes.delete(id); } else e.obj.visible = false; }
     selUpdate();
     // débris
     const dseen = new Set();
     for (const d of RT.debris) { let o = F.dmeshes.get(d); if (!o) { o = buildVessel(d.parts, { noFx: true }); F.sc.add(o); F.dmeshes.set(d, o); } dseen.add(d); o.position.set(d.x - act.x, d.y - act.y, 0); o.rotation.set(0, 0, d.a - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; }
-    for (const [d, o] of F.dmeshes) if (!dseen.has(d)) { F.sc.remove(o); F.dmeshes.delete(d); }
+    for (const [d, o] of F.dmeshes) if (!dseen.has(d)) { F.sc.remove(o); freeTree(o); F.dmeshes.delete(d); }
     // parachute
     F.chute.visible = false;
     for (const [id, e] of F.vmeshes) { const v = vById(id), o = e.obj; if (!v || v.kind !== 'ship' || !o.visible || !o.userData.chutes) continue; chuteAnim(o, v); }
@@ -1628,7 +1644,7 @@ const GFX = { ready: false };
     GFX.HG3 = HG3;
   }
   GFX.hangarSetRocket = function (parts, selIdx, selRad) {
-    if (HG3.rocket) { HG3.sc.remove(HG3.rocket); }
+    if (HG3.rocket) { HG3.sc.remove(HG3.rocket); freeTree(HG3.rocket); }
     if (!parts.length) { HG3.rocket = null; HG3.sel.visible = false; return; }
     const o = buildVessel(parts, { noFx: true, ghost: true }), gm = o.userData.gm; o.userData.inner.position.y = 0;
     o.position.y = 0.6 + gm.bot; HG3.sc.add(o); HG3.rocket = o; HG3.gm = gm;
@@ -1753,7 +1769,7 @@ const GFX = { ready: false };
     f.uSharp.value = GFX.sharp != null ? GFX.sharp : (QL() > 0 && kind !== 'map' ? 0.32 : 0);
     // v38 : adaptation de l'œil — on mesure la luminosité moyenne de l'image et on corrige doucement l'exposition
     if (kind === 'flight' && GFX.autoExp !== false) { PP.fc = (PP.fc || 0) + 1;
-      if (PP.fc % 24 === 1) { try { if (!PP.lum) { PP.lum = new T.WebGLRenderTarget(16, 16, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }); PP.lumPx = new Uint8Array(16 * 16 * 4); }
+      if (PP.fc % 24 === 1 && !R.getContext().isContextLost()) { try { if (!PP.lum) { PP.lum = new T.WebGLRenderTarget(16, 16, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }); PP.lumPx = new Uint8Array(16 * 16 * 4); }
         const bu = PP.bright.uniforms; bu.tD.value = PP.main.texture; const th = bu.uTh.value; bu.uTh.value = -1; ppPass(PP.bright, PP.lum); bu.uTh.value = th;
         R.readRenderTargetPixels(PP.lum, 0, 0, 16, 16, PP.lumPx); let L = 0; for (let i = 0; i < 256; i++) L += (PP.lumPx[i * 4] * 0.2126 + PP.lumPx[i * 4 + 1] * 0.7152 + PP.lumPx[i * 4 + 2] * 0.0722) / 255; L /= 256;
         PP.lumL = L; PP.expT = Math.min(1.22, Math.max(0.86, Math.pow(0.3 / Math.max(L, 0.03), 0.22))); } catch (e) { PP.expT = 1; } }

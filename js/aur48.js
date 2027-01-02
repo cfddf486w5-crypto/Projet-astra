@@ -93,7 +93,7 @@
   const AN = { vid: null, done: {} };
   function announce(act, b) { if (AN.vid !== act.id) { AN.vid = act.id; AN.done = {}; } const id = b.id; if (AN.done[id] || filming()) return; const o = A[id], g = GLOW[id]; if (!o && !g || id === 'vespera') return; const alt = altOf(act), F = GFX.F, sh = F.sky.material.uniforms.uUp.value.dot(F.sky.material.uniforms.uSun.value), la = Math.abs(N48.lat);
     const see = g ? sh < -0.3 && alt < Math.max(60000, b.atmo) : o.steady ? alt < b.R * 3 && la > 25 || alt < b.R * 2 : sh < 0 && la > 48 && alt < 600000; if (!see) return; AN.done[id] = 1; const S = N48.sol, t = g ? 'Le ciel entier luit en vert : c\'est une aurore diffuse, sans champ magnétique pour la guider vers les pôles.' : o.steady ? 'Aurores aux pôles de ' + b.name + ' : ici, elles ne s\'éteignent jamais.' : 'Aurore en vue ! Activité solaire ' + S.txt + '.';
-    note('🌌 ' + t); G.aur48 = G.aur48 || {}; if (!G.aur48[id]) { G.aur48[id] = 1; logEvent('🌌 Première aurore observée : ' + b.name); } try { EV.emit('moment', { k: 'aurora', label: 'Aurore · ' + b.name }); } catch (e) { } }
+    note('🌌 ' + t); G.aur48 = G.aur48 || {}; if (!G.aur48[id]) { G.aur48[id] = 1; logEvent('🌌 Première aurore observée : ' + b.name); } try { EV46.emit('moment', { k: 'aurora', label: 'Aurore · ' + b.name }); } catch (e) { } }
 
   const prev = GFX.extra; let at = 0;
   GFX.extra = function (F, act, b, t, dt) { if (prev) prev.apply(this, arguments); try { aurStep(F, act, b, t); basesStep(F, act, b, t); floodStep(F, act, b); if (inFlight() && now() - at > 1) { at = now(); announce(act, b); } } catch (e) { if (!N48.e2) { N48.e2 = 1; console.error(e); } } };

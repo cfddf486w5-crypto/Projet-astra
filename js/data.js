@@ -456,7 +456,7 @@ const TEMPLATES = [
   { name: 'Séléné III', note: 'Aller-retour habité vers Séléné avec atterrissage.',
     parts: [S('chute'), S('capsule1', [{ id: 'expTemp', n: 1 }, { id: 'antEcho', n: 1 }]), S('shield'), S('decoupler'), S('tankL', [{ id: 'solar', n: 2 }]), S('tankM', [{ id: 'legs', n: 3 }]), S('eVac'), S('decoupler'), S('adapter'), S('tankXL'), S('tankXL'), S('eFalcon'), S('decouplerL'), S('tankXXL', [{ id: 'srbRadL', n: 2 }]), S('eTitan')] },
   { name: 'Navette Duo', note: 'Capsule biplace, boosters liquides latéraux et ailerons.',
-    parts: [S('chute'), S('capsule2', [{ id: 'antEcho', n: 1 }]), S('shield'), S('decoupler'), S('tankL', [{ id: 'solar', n: 2 }]), S('eVac'), S('decoupler'), S('tankL', [{ id: 'tankRad', n: 2 }]), S('tankL', [{ id: 'eColibri', n: 2 }]), S('eAero', [{ id: 'fin', n: 4 }])] },
+    parts: [S('chute'), S('capsule2', [{ id: 'antEcho', n: 1 }]), S('shield'), S('decoupler'), S('tankL', [{ id: 'solar', n: 2 }]), S('tankS'), S('eVac'), S('decoupler'), S('tankM'), S('tankL', [{ id: 'tankRad', n: 2 }]), S('tankL', [{ id: 'eColibri', n: 2 }]), S('eAero', [{ id: 'fin', n: 4 }])] },
   { name: 'Sonde ionique', note: 'Sonde légère à propulsion ionique pour l\'exploration lointaine.',
     parts: [S('fairing'), S('probe2', [{ id: 'antAigle', n: 1 }, { id: 'solarXL', n: 2 }, { id: 'battery', n: 2 }]), S('tankMini'), S('eIon'), S('decoupler'), S('tankL'), S('eVac'), S('decoupler'), S('tankXL', [{ id: 'srbRadL', n: 2 }]), S('tankXL'), S('eTitan', [{ id: 'finL', n: 4 }])] },
   { name: 'Cœur de station', note: 'Premier module de station : commandement, stockage, port d\'amarrage au sommet.',

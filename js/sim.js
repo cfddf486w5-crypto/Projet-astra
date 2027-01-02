@@ -26,7 +26,11 @@ function defaultState() {
 }
 function loadState() { try { const s = localStorage.getItem(SAVE_KEY); if (s) { const o = JSON.parse(s); if (o && o.v === 2) return Object.assign(defaultState(), migrateTerrain(o)); } } catch (e) { } return defaultState(); }
 let G = loadState();
-function save() { G.savedAt = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { } }
+function save() { G.savedAt = Date.now(); const put = () => { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); save.bad = 0; return true; };
+  try { return put(); } catch (e) { }
+  // stockage plein : on libère les copies automatiques, de la plus ancienne à la plus récente, puis on prévient
+  try { const at = i => { try { return JSON.parse(localStorage.getItem('astra_bk_' + i)).at || 0; } catch (e) { return 0; } }; for (const i of [0, 1, 2].filter(i => localStorage.getItem('astra_bk_' + i) != null).sort((a, b) => at(a) - at(b))) { localStorage.removeItem('astra_bk_' + i); try { return put(); } catch (e) { } } } catch (e) { }
+  save.bad = (save.bad || 0) + 1; if (save.bad === 1 || save.bad % 60 === 0) try { note('⚠ Sauvegarde impossible : le stockage de l\'appareil est plein. Copie ta partie depuis ⚙ Réglages → Sauvegarde.', true); } catch (e) { } return false; }
 const U = () => G.u;
 const sandbox = () => G.mode === 'sandbox', usesFunds = () => G.mode === 'career', usesScience = () => G.mode !== 'sandbox';
 const money = n => usesFunds() ? Math.round(n).toLocaleString('fr-CA') + ' $' : '—';
@@ -145,7 +149,6 @@ function situation(v) {
   return alt < (b.spaceHigh || b.R * 0.4) ? 'proche' : 'loin';
 }
 function legTol(v) { let l = 7; if (v.kind === 'ship' && !gearOn(v)) return l; forEachInst(v.parts, (p, d) => { if (d.legs) l = Math.max(l, d.legs === true ? 12 : d.legs); }); return l; }
-function hasLegs(v) { return legTol(v) > 7; }
 function wingArea(v) { let s = 0; forEachInst(v.parts, (p, d) => { if (d.wing) s += d.wing * p.n; }); return s; }
 function finPower(v) { let f = 0; forEachInst(v.parts, (p, d) => { if (d.fin) f += d.fin * p.n; }); return f; }
 function nChutes(v) { let n = 0; forEachInst(v.parts, (p, d) => { if (d.chute) n += d.chute * p.n; }); return n; }
@@ -1048,7 +1051,7 @@ function checkMissions(v) {
 
 /* ---------------- Lancement, récupération, annulation ---------------- */
 function launchVessel(design, name, crewIds, cost) {
-  G.revert = { snap: JSON.stringify({ u: G.u, funds: G.funds, science: G.science, subjects: G.subjects, crew: G.crew, contracts: G.contracts, rep: G.rep || 0 }), mis: [], name, design, t: U().t };
+  G.revert = { snap: JSON.stringify({ u: G.u, funds: G.funds, science: G.science, subjects: G.subjects, crew: G.crew, contracts: G.contracts, rep: G.rep || 0, recovQ: G.recovQ || [], flt49: G.flt49 || null }), mis: [], name, design, t: U().t };
   if (usesFunds()) G.funds -= cost;
   const parts = mkParts(design), gm = geom(parts); for (const p of parts) { if (PARTS[p.id].bay) bayFill(p); if (PARTS[p.id].bay || PARTS[p.id].doors) p.open = false; }
   const v = newVessel({ name, x: 0, y: BODIES.terra.R + PAD_H + gm.comB, a: PAD_TH, sasT: PAD_TH, parts, landed: true, throttle: 1, crew: crewIds.slice(), cost, design, o2: true });

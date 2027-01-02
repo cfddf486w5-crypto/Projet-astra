@@ -470,3 +470,32 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 .unlock39 .u-d{margin-top:12px;font-size:13px;color:var(--muted)}
 @keyframes u39in{from{opacity:0}to{opacity:1}}
 @keyframes u39pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+
+/* ===== v49 : audit — cibles tactiles, lisibilité, mise à jour ===== */
+#sasRow{grid-template-columns:repeat(3,42px);gap:4px}
+#sasRow button{padding:0;height:31px;font-size:10px;position:relative}
+#sasRow button::after{content:'';position:absolute;inset:-3px}
+#thrBtns button{padding:0;height:34px;font-size:12px}
+.seg button{min-height:36px;padding:8px 11px}
+#navInfo .ni span{font-size:9.5px;letter-spacing:0}
+#navInfo .nhint{font-size:10px}
+#upd49{position:fixed;z-index:70;left:50%;transform:translateX(-50%);bottom:calc(var(--sab,0px) + 84px);padding:12px 18px;border-radius:999px;background:var(--cyan);color:var(--cyan-ink);font-weight:700;border:none;box-shadow:0 8px 28px rgba(0,0,0,.5);white-space:nowrap}
+
+.trk-top{flex-wrap:wrap;row-gap:5px}
+.trk-top .warpbox{flex:1;justify-content:center}
+.trk-title{order:9;flex:1 0 100%;min-width:0;overflow:hidden;display:flex;gap:8px;align-items:baseline;justify-content:flex-start;text-align:left;padding-left:4px;text-shadow:0 1px 4px #000}
+.trk-title .b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-title .mono{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-top>button{flex:0 0 auto;min-width:36px;padding:8px 7px}
+.trk-top .warpbox button{padding:8px 7px}
+#scr-center .chips{grid-template-columns:.9fr .7fr .8fr 1.65fr}
+#scr-center .chip{padding:6px 8px}
+#scr-center .chip b{font-size:11px;letter-spacing:-.02em}
+#scr-center .chip .label{font-size:9.5px;letter-spacing:.02em}
+#hudTele .tl .k{font-size:9px}
+/* en vol, les messages se rangent sous les jauges, à gauche des boutons : la fusée reste visible */
+:root[data-scr=flight] #toasts{left:var(--gl);right:calc(var(--gr) + 48px);transform:none;width:auto;top:calc(var(--sat) + 158px);align-items:flex-start;gap:4px}
+:root[data-scr=flight] .toast{padding:6px 11px;font-size:12px;text-align:left;border-radius:10px;max-width:300px}
+:root[data-scr=flight] .toast.big{font-size:13px}
+@media (orientation:landscape) and (max-height:500px){:root[data-scr=flight] #toasts{top:calc(var(--sat) + 128px);right:42vw}}
+@media (max-width:350px){#scr-center .chips{gap:4px}#scr-center .chip{padding:5px 5px}#scr-center .chip b{font-size:9.5px}#scr-center .chip .label{font-size:9px;letter-spacing:-.02em}}

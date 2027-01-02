@@ -202,10 +202,10 @@ TEMPLATES.push(
   { name: 'Rover Vagabond', note: 'Rover d\'essai qui roule sur Terra dès la rampe : utilise ⟲ ⟳ pour avancer, et mène les expériences de chaque région.',
     parts: [S('roverBody', [{ id: 'wheelM', n: 4 }, { id: 'solarFixed', n: 2 }, { id: 'expPano', n: 1 }, { id: 'expMeteo', n: 1 }, { id: 'expAPXS', n: 1 }, { id: 'antPatch', n: 1 }])] },
   { name: 'Observatoire Lumen', note: 'Télescope infrarouge avec pare-soleil, à envoyer loin des planètes.',
-    parts: [S('fairingL'), S('expIRTele'), S('sunshield'), S('satBusL', [{ id: 'solarRoll', n: 2 }, { id: 'antHGA', n: 1 }]), S('tankXL'), S('eVac'), S('decouplerL'), S('tankXLL', [{ id: 'srbRadL', n: 4 }]), S('eTitan', [{ id: 'finL', n: 4 }])] },
+    parts: [S('fairingL'), S('expIRTele'), S('sunshield'), S('satBusL', [{ id: 'solarRoll', n: 2 }, { id: 'antHGA', n: 1 }]), S('tankXL'), S('eVac'), S('decouplerL'), S('tankXLL', [{ id: 'srbRadL', n: 4 }]), S('tankXL'), S('eTitan', [{ id: 'finL', n: 4 }])] },
   { name: 'Navette Albatros', note: 'Avion spatial à ailes delta et tuiles : plane pendant la rentrée (nez légèrement levé), puis parachutes.',
     parts: [S('cockpit', [{ id: 'tiles', n: 4 }, { id: 'chuteR', n: 4 }]), S('cargoBay', [{ id: 'wingL', n: 2 }, { id: 'tailFin', n: 1 }]), S('tankXL', [{ id: 'omsPod', n: 2 }, { id: 'gear', n: 3 }]), S('eTitan'), S('decouplerL'), S('tankXXL', [{ id: 'srbRadL', n: 4 }]), S('tankXXL'), S('eColosse', [{ id: 'finL', n: 4 }])] },
   { name: 'Station de recherche Ruche', note: 'Laboratoire orbital habité avec ses expériences de longue durée.',
-    parts: [S('dockPortL'), S('crewRackL', [{ id: 'solarL', n: 2 }, { id: 'radPanelM', n: 2 }, { id: 'expPhysio', n: 1 }]), S('stationCore', [{ id: 'solarL', n: 2 }, { id: 'antFalcon', n: 1 }]), S('tankXL'), S('eVac'), S('decouplerL'), S('tankXXL', [{ id: 'srbRadL', n: 4 }]), S('tankXXL'), S('eColosse', [{ id: 'finL', n: 4 }])] },
+    parts: [S('dockPortL'), S('crewRackL', [{ id: 'solarL', n: 2 }, { id: 'radPanelM', n: 2 }, { id: 'expPhysio', n: 1 }]), S('stationCore', [{ id: 'solarL', n: 2 }, { id: 'antFalcon', n: 1 }]), S('tankXXL'), S('eTitan'), S('decouplerL'), S('tankXXL', [{ id: 'srbRadL', n: 4 }]), S('tankXXL'), S('tankXXL'), S('eColosse', [{ id: 'finL', n: 4 }])] },
     
 );

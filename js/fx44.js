@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   if (typeof GFX === 'undefined' || typeof THREE === 'undefined') return;
-  const T = THREE, cl01 = x => Math.max(0, Math.min(1, x)), LV = typeof LOG_V !== 'undefined' ? LOG_V : '', LF = typeof LOG_F !== 'undefined' ? LOG_F : '';
+  const T = THREE, cl01 = x => Math.max(0, Math.min(1, x));
   const logV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', logF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
   const vHead = logV, fHead = logF;
 

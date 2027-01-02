@@ -17,6 +17,8 @@ const Snd = { ctx: null, g: null, f: null, unlock() { if (!G.sound) return; try 
 addEventListener('pointerdown', () => Snd.unlock(), { capture: true });
 
 /* ---------------- Utilitaires d'interface ---------------- */
+// Copie fiable : presse-papiers moderne, sinon ancienne méthode (iOS en page intégrée)
+async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { } try { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px'; document.body.appendChild(a); a.select(); a.setSelectionRange(0, t.length); const ok = document.execCommand('copy'); a.remove(); return ok; } catch (e) { return false; } }
 function toast(msg, big, ms) { const box = $('#toasts'); while (box.children.length >= 3) box.firstChild.remove(); const el = document.createElement('div'); el.className = 'toast' + (big ? ' big' : ''); el.innerHTML = msg; box.appendChild(el); setTimeout(() => el.remove(), ms || (big ? 4200 : 2600)); }
 function modal(html, btns, opts) {
   $('#modalBody').innerHTML = html; const b = $('#modalBtns'); b.innerHTML = '';
@@ -47,7 +49,7 @@ function avatar(k, size) { const c = SUITC[k.suit % SUITC.length], dead = k.stat
   <path d="M18 17c3-3 8-3 11-2" stroke="#fff" stroke-opacity=".6" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="26" cy="22" r="14" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`; }
 
 /* ---------------- Écrans ---------------- */
-function show(id) {
+function show(id) { document.documentElement.dataset.scr = id;
   for (const s of ['center', 'panel', 'hangar', 'flight', 'track']) $('#scr-' + s).classList.toggle('hidden', s !== id);
   screen = id; $('#mapLabels').classList.toggle('hidden', !((id === 'flight' && RT.map) || id === 'track')); closeSheet(); camPadShow(false);
   if (id === 'center') refreshHub();
@@ -58,12 +60,12 @@ function show(id) {
    CENTRE SPATIAL
    ====================================================================== */
 function refreshHub() {
-  $('#cFunds').textContent = usesFunds() ? money(G.funds) : (sandbox() ? 'Bac à sable' : 'Mode science');
+  $('#cFunds').textContent = usesFunds() ? money(G.funds) : (sandbox() ? 'Illimités' : 'Sans argent');
   $('#cSci').textContent = usesScience() ? G.science.toFixed(0) + ' 🔬' : '—';
   $('#cDate').textContent = fmtDate(U().t); $('#cRep').textContent = (G.rep || 0).toFixed(0) + ' ★';
   refreshOffers(); checkContracts(); ensureAsteroids();
   $('#facFac').textContent = G.mode === 'career' ? 'Niveaux ' + Object.keys(FACS).map(k => facLevel(k)).join('·') : 'Tout au maximum';
-  const vs = U().vessels.filter(v => !v.dead && v.kind !== 'flag');
+  const vs = U().vessels.filter(v => !v.dead && v.kind !== 'flag' && !isAst(v) && !v.comet && !v.friend);
   $('#facTrack').textContent = vs.length ? vs.length + ' vaisseau' + (vs.length > 1 ? 'x' : '') + ' en mission' : 'Aucun vaisseau en vol';
   const avail = TECH.filter(t => !G.tech[t.id] && t.req.every(r => G.tech[r]) && t.cost <= G.science).length;
   $('#facRd').textContent = sandbox() ? 'Tout est débloqué' : (TECH.filter(t => G.tech[t.id]).length + ' / ' + TECH.length + ' technologies' + (avail ? ' · ' + avail + ' disponible' + (avail > 1 ? 's' : '') : ''));
@@ -160,7 +162,7 @@ function tripsHtml() {
   return h + '</details>';
 }
 function wireContracts() {
-  $$('[data-trip]').forEach(b => b.onclick = () => { const t = TRIPS[+b.dataset.trip], tp = TEMPLATES.find(x => x.name === t.tpl); if (!tp) return; if (typeof closePanel === 'function') closePanel(); openHangar(); loadDesign(tp); hangarRefresh(); toast('🛠 Modèle « ' + esc(tp.name) + ' » chargé.'); });
+  $$('[data-trip]').forEach(b => b.onclick = () => { const t = TRIPS[+b.dataset.trip], tp = TEMPLATES.find(x => x.name === t.tpl); if (!tp) return; closeSheet(); openHangar(); loadDesign(tp); hangarRefresh(); toast('🛠 Modèle « ' + esc(tp.name) + ' » chargé.'); });
   const dt = $('details.trips'); if (dt) dt.ontoggle = () => { G.tripsOpen = dt.open; }; $$('[data-ac]').forEach(b => b.onclick = () => { const e = acceptContract(b.dataset.ac); if (e) toast(e); else { Snd.blip(); toast('📋 Contrat accepté.'); } panelMissions(); }); $$('[data-dc]').forEach(b => b.onclick = () => { declineContract(b.dataset.dc); panelMissions(); }); }
 function panelArchives() {
   $('#pTitle').textContent = 'Archives scientifiques';
@@ -197,7 +199,7 @@ function panelOptions() {
   const wire = (id, fn) => $$('#' + id + ' button').forEach(b => b.onclick = () => { fn(b.dataset.v); panelOptions(); });
   wire('oMode', v => { G.mode = v; save(); }); wire('oComm', v => { G.commReq = v === '1'; save(); }); wire('oSnd', v => { G.sound = v === '1'; save(); if (G.sound) Snd.unlock(); else Snd.engine(0); });
   wire('oTop', v => { UIP.topPad = v; uipSave(); applyInsets(); }); wire('oFps', v => { UIP.fps = v; uipSave(); }); wire('oDep', v => { UIP.autoDep = v === 'on'; uipSave(); }); wire('oQ', v => { if (G.quality !== v) { G.quality = v; save(); location.reload(); } });
-  $('#oCopy').onclick = () => { const t = $('#oSave'); t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Sauvegarde copiée.'), () => toast('Sélectionne le texte et copie-le.')); } catch (e) { toast('Sélectionne le texte et copie-le.'); } };
+  $('#oCopy').onclick = async () => { const t = $('#oSave'), ok = await copyText(t.value); if (!ok) t.select(); toast(ok ? '📋 Sauvegarde copiée.' : 'Sélectionne le texte et copie-le.'); };
   $('#oImport').onclick = () => { try { const o = JSON.parse($('#oSave').value); if (o.v !== 2) throw 0; G = Object.assign(defaultState(), migrateTerrain(o)); save(); toast('Partie importée.'); show('center'); } catch (e) { toast('Ce texte n\'est pas une sauvegarde valide.'); } };
   $('#oFile').onclick = () => exportFile(); $('#oOpen').onclick = () => importFile();
   if (CLOUD.db) { $('#oCUp').onclick = async () => { save(); $('#oCloudSt').textContent = 'Envoi…'; const ok = await cloudUpload(true); toast(ok ? '☁ Partie envoyée dans le nuage.' : '☁ Envoi impossible : ' + (CLOUD.err || 'réessaie plus tard')); if ($('#oCloudSt')) $('#oCloudSt').textContent = cloudStatus(); };
@@ -508,7 +510,7 @@ const UIP = (() => { try { return JSON.parse(localStorage.getItem('astra_ui') ||
 function uipSave() { try { localStorage.setItem('astra_ui', JSON.stringify(UIP)); } catch (e) { } }
 /* Dans l'app Claude, une barre floue recouvre le haut de la page : on descend l'interface (réglable dans Options). */
 const EMBED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })(), STANDALONE = !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches);
-function applyInsets() { const m = UIP.topPad || 'auto', on = m === 'on' || (m === 'auto' && (EMBED || STANDALONE)); document.documentElement.classList.toggle('emb', on); if (typeof onResize === 'function') try { onResize(); } catch (e) { } }
+function applyInsets() { const m = UIP.topPad || 'auto', on = m === 'on' || (m === 'auto' && (EMBED || STANDALONE)); document.documentElement.classList.toggle('emb', on); if (GFX.ready) try { GFX.resize(); } catch (e) { } }
 applyInsets();
 function hudLayout() { const t = $('#hudTele'), y0 = t.offsetTop + t.offsetHeight + 5, st = $('#hudStatus'); st.style.top = y0 + 'px';
   $('#hudStages').style.top = (y0 + (st.offsetHeight ? st.offsetHeight + 4 : 0)) + 'px'; $('#sideBtns').style.top = (y0 + 2) + 'px'; $('#heatWrap').style.top = (y0 + st.offsetHeight + 4) + 'px'; }
@@ -1123,7 +1125,8 @@ function trackFrame(dt) {
 (async function boot() {
   const bar = $('#bootBar'), txt = $('#bootTxt'), tick = () => new Promise(r => setTimeout(r, 16));
   try {
-    let i = 0; for (const id of BODY_ORDER) { txt.textContent = 'Génération de ' + BODIES[id].name + '…'; bar.style.width = (++i / (BODY_ORDER.length + 2) * 100) + '%'; await tick(); GFX.planetTexture(BODIES[id]); }
+    txt.textContent = 'Lecture des cartes planétaires…'; const NB = BODY_ORDER.length; await GFX.texPreload(BODY_ORDER, n => { bar.style.width = (n / (NB + 2) * 100) + '%'; });
+    let i = 0; for (const id of BODY_ORDER) { i++; if (GFX.texHas(id)) continue; txt.textContent = 'Génération de ' + BODIES[id].name + '… (première ouverture seulement)'; bar.style.width = (i / (NB + 2) * 100) + '%'; await tick(); GFX.planetTexture(BODIES[id]); }
     txt.textContent = 'Préparation du centre spatial…'; await tick();
     GFX.init($('#gl')); bar.style.width = '100%'; await tick();
   } catch (e) { txt.textContent = 'Impossible de démarrer le rendu 3D sur cet appareil : ' + e.message; console.error(e); return; }
@@ -1132,6 +1135,12 @@ function trackFrame(dt) {
   show('center'); requestAnimationFrame(frame);
   if (!G.log.length) logEvent('Fondation de l\'agence spatiale Astra');
   cloudInit();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }
+  setTimeout(() => { try { GFX.texStore(BODY_ORDER); } catch (e) { } }, 4000); // enregistre les cartes calculées, une fois le jeu affiché
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { } // demande à iOS de ne pas effacer les sauvegardes
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || window.SW_TEST)) { try { const SW = navigator.serviceWorker, had = !!SW.controller; let last = Date.now();
+      SW.register('sw.js').then(reg => { document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 36e5) { last = Date.now(); reg.update().catch(() => { }); } }); }).catch(() => { });
+      SW.addEventListener('controllerchange', () => { if (had) updateReady(); }); } catch (e) { } }
 })();
+// Nouvelle version installée en arrière-plan : on propose de recharger, jamais en plein vol
+function updateReady() { if ($('#upd49')) return; const b = document.createElement('button'); b.id = 'upd49'; b.textContent = '🆕 Nouvelle version prête · Recharger'; b.onclick = () => { save(); location.reload(); }; document.body.appendChild(b); const vis = () => { b.style.display = screen === 'center' ? '' : 'none'; }; vis(); setInterval(vis, 1000); }
 window.__astra = { G: () => G, RT, U, activeV, advance, setWarp, doStage, launchVessel, enterFlight, toggleMap, predFor, GFX, show, openPanel, openHangar, openTracking, setNode, startEVA, board, plantFlag, recoverVessel };
