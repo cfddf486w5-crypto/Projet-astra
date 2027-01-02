@@ -54,7 +54,7 @@ function geom(parts) {
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], d0 = PARTS[p.id], d = p.ast ? { h: p.h, w: p.w } : d0; tops.push(y);
     const m = stackMass(p); M += m; My += m * (y + d.h / 2);
-    let w = d.w; for (const g of p.rad || []) { const gd = PARTS[g.id]; if (gd.shape === 'srbRad') w = Math.max(w, d.w + 2 * gd.w); if (gd.legs) legBot = Math.max(legBot, y + d.h + gd.h * 0.62); }
+    let w = d.w; for (const g of p.rad || []) { const gd = PARTS[g.id]; if (gd.shape === 'srbRad' || gd.shape === 'sideCore') w = Math.max(w, d.w + 2 * gd.w); if (gd.legs) legBot = Math.max(legBot, y + d.h + gd.h * 0.62); }
     if (w > wmax) wmax = w; if (i === 0 && d0.aero) aero = d0.aero; y += d.h;
   }
   const comT = M > 0 ? My / M : y / 2; let I = 0;
@@ -156,7 +156,7 @@ function burnEngines(v, dt, pf, thr01, out) {
   const s0 = sectionsOf(v.parts)[0]; const pools = {}, tanks = {};
   for (const i of s0) { const p = v.parts[i]; for (const q of [p, ...(p.rad || [])]) for (const r of PROP_KEYS) if (q.r[r] !== undefined) { pools[r] = (pools[r] || 0) + q.r[r]; (tanks[r] = tanks[r] || []).push(q); } }
   let thr = 0; const need = {}, liq = {}, li = {};
-  for (const i of s0) { const p = v.parts[i]; for (const q of [p, ...(p.rad || [])]) { const d = PARTS[q.id]; if (!d.thrust) continue; const isp = d.ispV + (d.ispA - d.ispV) * pf, T = d.thrust * q.n;
+  for (const i of s0) { const p = v.parts[i]; for (const q of [p, ...(p.rad || [])]) { const d = PARTS[q.id]; if (!d.thrust) continue; const isp = d.ispV + (d.ispA - d.ispV) * pf, T = d.thrust * q.n * (q.tl || 1);
     const sg = p.flip ? -1 : 1;
     if (d.r.SF) { if (q.r.SF > 0) { const md = T / (d.ispV * G0), burn = Math.min(q.r.SF, md * dt); q.r.SF -= burn; thr += sg * T * isp / d.ispV * (burn / (md * dt)); out.push(q); } continue; }
     if (thr01 <= 0) continue;

@@ -90,7 +90,7 @@
 
   /* ======================= 2. Centre spatial en onglets ======================= */
   const TABS = [['mis', '🚀', 'Missions'], ['sci', '🔬', 'Science'], ['build', '🏗', 'Bâtir'], ['agency', '🏢', 'Agence']];
-  const RULES = [['sci', /Recherche|Archives|robotique|Chronologie/], ['build', /Colonies|Bases et|^Stations|Usines|Ceinture|Installations/], ['mis', /Contrôle de mission|Grandes missions|Tableau des missions|Fenêtres|Météo|^Défis|Campagne|^Atterrir/]];
+  const RULES = [['sci', /Recherche|Archives|robotique|Chronologie/], ['build', /Colonies|Bases et|^Stations|Usines|Ceinture|Installations/], ['mis', /Contrôle de mission|Grandes missions|Tableau des missions|Fenêtres|Météo|^Défis|Campagne|^Atterrir|^Journal/]];
   function setupHub() {
     const body = document.querySelector('#scr-center .hub-body'); if (!body || body.dataset.v39) return; body.dataset.v39 = '1';
     const grid = body.querySelector('.hub-grid'), log = body.querySelector('.hub-log');

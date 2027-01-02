@@ -239,23 +239,22 @@
   /* ======================================================================
      A. RETOUR DU PREMIER ÉTAGE
      ====================================================================== */
-  let BST = null;
+  let BST = null, BID = 0; const BL = []; // BL : tous les boosters en retour ; BST : celui que l'on suit à l'écran
   const PH_TXT = { flip: 'Bascule (gaz froids)', boost: 'Allumage de retour', coast: 'Vol balistique · ailerons en grille', entry: 'Allumage de rentrée', aero: 'Descente guidée par les ailerons', land: 'Allumage d\'atterrissage', down: 'Posé ✔', done: 'Posé ✔' };
   function engStats(parts) { let T0 = 0, ispA = 0, ispV = 0, n = 0, fuel = 0, legs = false, prop = 'LF'; forEachInst(parts, (p, d) => { if (d.thrust && !(d.r && d.r.SF) && !d.ion && !d.sail) { const k = p.n || 1; T0 += d.thrust * k; ispA += d.ispA * d.thrust * k; ispV += d.ispV * d.thrust * k; n += k; if (d.prop === 'LH') prop = 'LH'; } if (d.legs) legs = true; if (p.r) fuel += (p.r.LF || 0) + (p.r.LH || 0); });
     return { T: T0, ispA: T0 ? ispA / T0 : 280, ispV: T0 ? ispV / T0 : 310, n, fuel, legs, prop }; }
   function bLocal(B) { const b = BODIES.terra, r = Math.hypot(B.x, B.y), ux = B.x / r, uy = B.y / r, ex = -uy, ey = ux, th = Math.atan2(B.y, B.x);
     return { r, ux, uy, ex, ey, s: angDiff(th, B.th) * b.R, h: r - B.gR, vh: B.vx * ex + B.vy * ey, vv: B.vx * ux + B.vy * uy }; }
-  function bStart(d, v, how) { const b = BODIES.terra, st = engStats(d.parts), gm = geom(d.parts), sp = Math.hypot(v.vx, v.vy), r = Math.hypot(d.x, d.y), alt = r - b.R, th0 = Math.atan2(d.y, d.x);
+  function bStart(d, v, how, o) { o = o || {}; const b = BODIES.terra, st = engStats(d.parts), gm = geom(d.parts), sp = Math.hypot(v.vx, v.vy), r = Math.hypot(d.x, d.y), alt = r - b.R, th0 = Math.atan2(d.y, d.x);
     const ux = d.x / r, uy = d.y / r, vh = d.vx * -uy + d.vy * ux, vv = d.vx * ux + d.vy * uy, g = b.mu / (r * r), tf = (vv + Math.sqrt(Math.max(0, vv * vv + 2 * g * Math.max(0, alt)))) / g;
     const mdry = Math.max(0.05, gm.M - st.fuel), dvA = st.ispV * 9.81 * Math.log(gm.M / mdry), need = 2 * Math.abs(vh) + 900;
-    const barge = how === 'sur la barge' || how === 'dans le filet de la barge' ? true : (G.barge && dvA < need), mode = barge ? 'barge' : 'rtls';
-    let tth; if (mode === 'rtls') tth = PAD_TH + 1400 / b.R * Math.sign(angDiff(th0, PAD_TH) || 1); else tth = th0 + vh * tf * 0.62 / b.R;
-    const gR = (mode === 'barge' ? b.R + 4 : surfaceAt(b, tth, v.pl).r) + gm.comB; // les pieds au sol, pas le centre de masse
-    BST = { d, parts: d.parts, x: d.x, y: d.y, vx: d.vx, vy: d.vy, a: d.a, w: 0, t: 0, tp: 0, ph: 'flip', mode, th: tth, gR, m: gm.M, m0: gm.M, fuel0: st.fuel, fuel: st.fuel, T: Math.max(st.T, gm.M * 9.81 * 1.6), ispA: st.ispA, ispV: st.ispV, nE: st.n, prop: st.prop,
-      thr: 0, fins: 0, legs: 0, lastT: U().t, vid: v.id, name: v.name, H: gm.H, w0: gm.wmax, comT: gm.comT, comB: gm.comB, boom: false, sub: true, vEntry0: 0, heat: 0, rcs: 0, pl: v.pl, id: (BST && BST.id || 0) + 1, evs: {}, dir: null };
-    d.life = 1e9; d.w = 0; PIP.manual = null;
-    EV.emit('boosterSep', { mode }); }
-  function bEvent(B, k) { if (B.evs[k]) return; B.evs[k] = 1; EV.emit(k, { mode: B.mode, name: B.name }); }
+    const barge = how === 'sur la barge' || how === 'dans le filet de la barge' ? true : (G.barge && dvA < need), mode = o.mode || (barge ? 'barge' : 'rtls');
+    let tth; if (mode !== 'barge') tth = PAD_TH + 1400 / b.R * Math.sign(angDiff(th0, PAD_TH) || 1) + (o.px || 0) / b.R; else tth = th0 + vh * tf * 0.62 / b.R;
+    const gR = (mode === 'barge' ? b.R + 4 : surfaceAt(b, tth, v.pl).r) + gm.comB + (mode === 'tower' && window.CATCH48 ? CATCH48.hc(gm) : 0); // les pieds au sol, pas le centre de masse
+    const B = { d, parts: d.parts, x: d.x, y: d.y, vx: d.vx, vy: d.vy, a: d.a, w: 0, t: 0, tp: 0, ph: 'flip', mode, th: tth, gR, m: gm.M, m0: gm.M, fuel0: st.fuel, fuel: st.fuel, T: Math.max(st.T, gm.M * 9.81 * 1.6), ispA: st.ispA, ispV: st.ispV, nE: st.n, prop: st.prop,
+      thr: 0, fins: 0, legs: 0, lastT: U().t, vid: v.id, name: v.name, H: gm.H, w0: gm.wmax, comT: gm.comT, comB: gm.comB, boom: false, sub: true, vEntry0: 0, heat: 0, rcs: 0, pl: v.pl, id: ++BID, evs: {}, dir: null, px: o.px || 0, pz: o.pz || 0, lag: o.lag || 0, side: o.side || 0, twin: null, arm: 0, tag: o.tag || '' };
+    d.life = 1e9; d.w = 0; PIP.manual = null; BL.push(B); if (!o.quiet) { BST = B; EV.emit('boosterSep', { mode, side: B.side }); } return B; }
+  function bEvent(B, k) { if (B.evs[k]) return; B.evs[k] = 1; EV.emit(k, { mode: B.mode, name: B.name, side: B.side, B }); }
   // modèle commun : gravité + traînée (corps + ailerons) ; renvoie l'accélération de traînée
   function bDrag(B, x, y, vx, vy, fins) { const b = BODIES.terra, r = Math.hypot(x, y), alt = r - b.R; if (alt > b.atmo) return [0, 0]; const rho = b.rho0 * Math.exp(-Math.max(0, alt) / b.H), sp = Math.hypot(vx, vy); if (sp < 0.1) return [0, 0];
     const ad = 0.5 * rho * sp * sp * 0.9 * B.w0 * B.w0 * (1 + 0.5 * fins) / 1000 / Math.max(B.m, 0.05); return [-ad * vx / sp, -ad * vy / sp]; }
@@ -275,8 +274,8 @@
     const amax = B.T / B.m, aCap = Math.min(amax, 3.2 * 9.81), vhat = sp > 1 ? [B.vx / sp, B.vy / sp] : [L.ux, L.uy], D = bDrag(B, B.x, B.y, B.vx, B.vy, B.fins); ax += D[0]; ay += D[1];
     const retro = () => Math.atan2(-vhat[1], -vhat[0]);
     if (B.ph === 'flip') { B.rcs = 1; if (B.dir == null) { const pr = bPredict(B, true); B.dir = -Math.sign(pr.s) || -1; }
-      const c = Math.cos(0.26), s = Math.sin(0.26); tgtA = B.mode === 'rtls' ? Math.atan2(L.ey * B.dir * c + L.uy * s, L.ex * B.dir * c + L.ux * s) : retro();
-      if (B.tp > 2.2 && Math.abs(angDiff(B.a, tgtA)) < 0.12) { B.tp = 0; if (B.mode === 'rtls') { B.ph = 'boost'; bEvent(B, 'bBoost'); } else { B.ph = 'coast'; const pr = bPredict(B, true); B.th += pr.s / b.R; bEvent(B, 'bCoast'); } } }
+      const c = Math.cos(0.26), s = Math.sin(0.26); tgtA = B.mode !== 'barge' ? Math.atan2(L.ey * B.dir * c + L.uy * s, L.ex * B.dir * c + L.ux * s) : retro();
+      if (B.tp > 2.2 + B.lag && Math.abs(angDiff(B.a, tgtA)) < 0.12) { B.tp = 0; if (B.mode !== 'barge') { B.ph = 'boost'; bEvent(B, 'bBoost'); } else { B.ph = 'coast'; const pr = bPredict(B, true); B.th += pr.s / b.R; bEvent(B, 'bCoast'); } } }
     else if (B.ph === 'boost') { const c = Math.cos(0.26), s = Math.sin(0.26); tgtA = Math.atan2(L.ey * B.dir * c + L.uy * s, L.ex * B.dir * c + L.ux * s); thr = 0.65; B.rcs = 0;
       B.chk = (B.chk || 0) - dt; if (B.chk <= 0) { B.chk = 0.25; B.pred = bPredict(B, true); } if ((B.pred && B.pred.s * B.dir >= 0) || B.tp > 90) { B.ph = 'coast'; B.tp = 0; thr = 0; bEvent(B, 'bCoast'); } }
     else if (B.ph === 'coast') { tgtA = retro(); B.fins = Math.min(1, B.fins + dt / 3); B.rcs = B.tp < 6 ? 0.4 : 0;
@@ -293,7 +292,8 @@
       ah = Math.max(0.15 * g, ah); const tilt = Math.tan(0.6); as = cl(as, -tilt * ah, tilt * ah); let mag = Math.hypot(as, ah); if (mag > aCap) { as *= aCap / mag; ah *= aCap / mag; mag = aCap; }
       A = [L.ex * as + L.ux * ah, L.ey * as + L.uy * ah]; thr = cl01(mag / Math.max(amax, 1)); B.vis = cl01(0.35 + mag / (2.4 * 9.81)); tgtA = Math.atan2(A[1], A[0]);
       if (L.h < Math.max(300, -L.vv * 9)) B.legs = Math.min(1, B.legs + dt / 2.2);
-      if (L.h <= 0.3 || (B.tgo < -4 && L.h < 3)) { B.ph = 'down'; B.tp = 0; B.vx = 0; B.vy = 0; const k = B.gR / L.r; B.x *= k; B.y *= k; B.a = Math.atan2(L.uy, L.ux); B.legs = 1; B.thr = 0; B.touchV = Math.hypot(L.vh, L.vv); B.miss = L.s; bEvent(B, 'bDown'); touchFx(B); return; } }
+      if (B.mode === 'tower' && L.h < 16) B.arm = Math.min(1, B.arm + dt / 1.6); // les bras se referment dans les dernières secondes
+      if (L.h <= 0.3 || (B.tgo < -4 && L.h < 3)) { B.ph = 'down'; B.tp = 0; B.vx = 0; B.vy = 0; const k = B.gR / L.r; B.x *= k; B.y *= k; B.a = Math.atan2(L.uy, L.ux); B.legs = 1; B.arm = 1; B.thr = 0; B.touchV = Math.hypot(L.vh, L.vv); B.miss = L.s; bEvent(B, 'bDown'); touchFx(B); return; } }
     if (B.ph === 'down') { B.thr = 0; B.vx = 0; B.vy = 0; B.a = Math.atan2(L.uy, L.ux); B.legs = 1; return; }
     if (thr > 0 && !A) { const n = [Math.cos(B.a), Math.sin(B.a)]; A = [n[0] * amax * thr, n[1] * amax * thr]; }
     if (A) { ax += A[0]; ay += A[1]; const pf = cl01(rho / b.rho0), isp = B.ispV + (B.ispA - B.ispV) * pf, dm = Math.hypot(A[0], A[1]) * B.m * dt / (isp * 9.81); if (B.fuel > B.fuel0 * 0.03) { B.fuel -= dm; B.m -= dm; } }
@@ -304,15 +304,20 @@
     if (B.ph !== 'land' && bLocal(B).h < 0) { B.ph = 'land'; B.tgo = 0.5; }
   }
   function bFast(B) { // accélération du temps : on saute à l'atterrissage
-    const b = BODIES.terra, R = B.gR; B.x = Math.cos(B.th) * R; B.y = Math.sin(B.th) * R; B.vx = 0; B.vy = 0; B.a = B.th; B.ph = 'down'; B.tp = 0; B.legs = 1; B.fins = 1; B.thr = 0; for (const k of ['bBoost', 'bEntry', 'bLand']) B.evs[k] = 1; bEvent(B, 'bDown'); void b; }
+    const b = BODIES.terra, R = B.gR; B.x = Math.cos(B.th) * R; B.y = Math.sin(B.th) * R; B.vx = 0; B.vy = 0; B.a = B.th; B.ph = 'down'; B.tp = 0; B.legs = 1; B.arm = 1; B.fins = 1; B.thr = 0; for (const k of ['bBoost', 'bEntry', 'bLand']) B.evs[k] = 1; bEvent(B, 'bDown'); void b; }
   function boomAt(B) { if (!PIP.vis) return; const L = bLocal(B), cp = PIP.camP || [0, 0, 0], d = Math.hypot(L.s - cp[0], L.h - cp[1], cp[2]), dl = cl(d / 340, 0.2, 40); setTimeout(() => { if (!G.sound) return; burst(0.3, 1.2, 150); burst(0.28, 1.0, 170, 0.16); burst(0.3, 1.1, 150, 0.36); }, dl * 1000); }
   function touchFx(B) { if (PIP.vis) { burst(0.5, 0.7, 300); burst(2.5, 0.3, 700, 0.05); } PIP.dustBurst = 1; }
-  function bUpdate(dtReal) { const B = BST; if (!B) return; const a0 = activeV(); if (!a0 || a0.id !== B.vid || !inFlight()) { bEnd(); return; } const t = U().t; let gdt = t - B.lastT; B.lastT = t; if (gdt <= 0) return;
-    if (B.ph === 'done') { B.doneT = (B.doneT || 0) + dtReal; if (B.doneT > 6) { bEnd(); } return; }
+  function bUpdate(dtReal) { if (!BL.length) { BST = null; return; } for (const B of BL.slice()) bUpd1(B, dtReal); bFocus(); }
+  // quel booster montrer : celui qui fait quelque chose d'intéressant, sans changer pour un rien
+  const SCOREB = { land: 100, entry: 60, boost: 55, aero: 50, flip: 45, coast: 30, down: 12, done: 0 }, bScore = B => B.ph === 'down' && B.tp < 6 ? 95 : SCOREB[B.ph] || 0;
+  function bFocus() { const L = BL.filter(B => !(B.lead && BL.includes(B.lead) && B.lead.ph !== 'done')); if (!L.length) { BST = BL[0] || null; return; } const want = window.BP47 && BP47.BP.want; if (BST && want === BST.id && L.includes(BST)) return;
+    let best = L[0]; for (const B of L) if (bScore(B) > bScore(best)) best = B; if (!BST || !L.includes(BST) || bScore(best) > bScore(BST) + 15) { if (BST && BST !== best) PIP.manual = PIP.manual === 'off' ? 'off' : null; BST = best; } }
+  function bUpd1(B, dtReal) { const a0 = activeV(); if (!a0 || a0.id !== B.vid || !inFlight()) { bEnd(B); return; } const t = U().t; let gdt = t - B.lastT; B.lastT = t; if (gdt <= 0) return;
+    if (B.ph === 'done') { B.doneT = (B.doneT || 0) + dtReal; if (B.doneT > 6) { bEnd(B); } return; }
     if (gdt > 40 || RT.warp > PHYS_MAX || (B.t > 1200 && B.ph !== 'land')) bFast(B); else { while (gdt > 1e-6) { const h = Math.min(0.04, gdt); bStep(B, h); gdt -= h; if (B.ph === 'down') { B.tp += h; if (B.tp > 30) { B.ph = 'done'; break; } } } }
     const d = B.d; d.x = B.x; d.y = B.y; d.vx = B.vx; d.vy = B.vy; d.a = B.a; d.w = 0; d.life = 1e9;
     const act = activeV(); if (act && act.body === 'terra' && RT.warp <= PHYS_MAX && !RT.debris.includes(d)) RT.debris.push(d); }
-  function bEnd() { if (!BST) return; const i = RT.debris.indexOf(BST.d); if (i >= 0) RT.debris.splice(i, 1); BST = null; PIP.manual = null; }
+  function bEnd(B) { if (!B) { for (const q of BL.slice()) bEnd(q); return; } const i = RT.debris.indexOf(B.d), k = BL.indexOf(B); if (i >= 0) RT.debris.splice(i, 1); if (k >= 0) BL.splice(k, 1); if (BST === B) { BST = null; PIP.manual = null; } }
   // visuels dans la scène de vol (le maillage est celui des débris de gfx.js)
   function finGroup(w) { const g = new T.Group(), M = new T.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.7, roughness: 0.42 }), s = Math.max(0.22, w * 0.3);
     for (let k = 0; k < 4; k++) { const piv = new T.Group(), ph = k * Math.PI / 2; piv.rotation.y = -ph; const arm = new T.Group(); arm.position.x = w / 2; piv.add(arm); const fin = new T.Group();
@@ -320,11 +325,13 @@
       for (let i = 0; i < 3; i++) { const bar = new T.Mesh(new T.BoxGeometry(s, s, s * 0.03), M); bar.position.set(s / 2, 0, -s * 0.4 + s * 0.8 * (i + 0.5) / 3); fin.add(bar); }
       const edge = new T.Mesh(new T.BoxGeometry(s * 0.06, s, s * 0.8), M); edge.position.x = s; fin.add(edge); arm.add(fin); g.add(piv); g.userData['f' + k] = arm; }
     g.userData.set = f => { for (let k = 0; k < 4; k++) g.userData['f' + k].rotation.z = (1 - f) * -1.45; }; g.userData.set(0); return g; }
-  function dressMesh(o, B) { if (!o || o.userData.dressed46 === B.id) return; o.userData.dressed46 = B.id; const inner = o.userData.inner, fins = finGroup(B.w0 * 0.92); fins.position.y = -0.35 - (PARTS[B.parts[0].id].decoupler ? (B.parts[0].h || PARTS[B.parts[0].id].h) : 0); inner.add(fins); o.userData.fins46 = fins; }
+  const finY = parts => { const p = parts[0], d = PARTS[p.id]; return 0.35 + (d.decoupler || d.shape === 'nose' ? p.h || d.h : 0); }; // ailerons sous le découpleur ou la coiffe
+  function dressMesh(o, B) { if (!o || o.userData.dressed46 === B.id) return; o.userData.dressed46 = B.id; const inner = o.userData.inner, fins = finGroup(B.w0 * 0.92); fins.position.y = -finY(B.parts); inner.add(fins); o.userData.fins46 = fins; }
   // les vérins s'allongent pour que les pieds portent la fusée, tuyère au-dessus du sol (mesuré une fois par modèle)
   function legReach(o) { if (o.userData.leg47) return o.userData.leg47; const L = (o.userData.deps || []).filter(d => d.kind === 'leg'); if (!L.length) return o.userData.leg47 = { k: 1, up: 0 }; const gm = o.userData.gm, inv = new T.Matrix4(), box = new T.Box3(), v = new T.Vector3(); for (const d of L) { d.piv.rotation.z = 0; d.piv.scale.y = 1; } o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert(); let foot = 1e9, piv = 0; for (const d of L) { v.setFromMatrixPosition(d.piv.matrixWorld).applyMatrix4(inv); piv = v.y; d.piv.traverse(m => { if (!m.isMesh) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.copy(m.geometry.boundingBox).applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld)); foot = Math.min(foot, box.min.y); }); } return o.userData.leg47 = { k: cl((piv + gm.comB + 0.02) / Math.max(0.3, piv - foot), 1, 2.6) }; }
   function legRigs(o, f) { const R = legReach(o); for (const d of (o.userData.deps || [])) if (d.kind === 'leg') { d.piv.rotation.z = (1 - f) * 2.75; d.piv.scale.y = 1 + (R.k - 1) * cl01(f * 2 - 1); } }
-  function bScene(F, act, dt) { const B = BST; if (!B || B.ph === 'done') return; const o = F.dmeshes && F.dmeshes.get(B.d); if (!o) return; dressMesh(o, B); o.userData.fins46.userData.set(B.fins); legRigs(o, B.legs);
+  function bScene(F, act, dt) { for (const B of BL) bScene1(F, act, dt, B); }
+  function bScene1(F, act, dt, B) { if (B.ph === 'done') return; const o = F.dmeshes && F.dmeshes.get(B.d); if (!o) return; dressMesh(o, B); o.userData.fins46.userData.set(B.fins); legRigs(o, B.legs);
     const n = [Math.cos(B.a), Math.sin(B.a)], bot = [B.x - n[0] * B.comB, B.y - n[1] * B.comB], top = [B.x + n[0] * B.comT, B.y + n[1] * B.comT], alt = Math.hypot(B.x, B.y) - BODIES.terra.R, rho = alt < 70000 ? Math.exp(-Math.max(0, alt) / 5600) : 0, near = Math.hypot(B.x - act.x, B.y - act.y) < 60000;
     if (!near) return;
     if (B.thr > 0.02) { const k = B.thr * (B.ph === 'land' ? 1 : 1.8), wide = 1 + 3 * (1 - rho); for (let i = 0; i < Math.ceil(18 * k * dt * 60 / 10); i++) { const q = radial(n[0], n[1], rnd(0, TAU2)), sp = rnd(25, 70) * wide, spr = rnd(0, 0.35) * wide;
@@ -352,7 +359,11 @@
       const c = w / 2; x.strokeStyle = barge ? '#f2c230' : '#ecebe4'; x.lineWidth = w * 0.028; x.beginPath(); x.arc(c, c, w * 0.34, 0, TAU2); x.stroke(); x.lineWidth = w * 0.02; x.beginPath(); x.arc(c, c, w * 0.12, 0, TAU2); x.stroke();
       x.lineWidth = w * 0.03; x.beginPath(); x.moveTo(c - w * 0.2, c - w * 0.2); x.lineTo(c + w * 0.2, c + w * 0.2); x.moveTo(c + w * 0.2, c - w * 0.2); x.lineTo(c - w * 0.2, c + w * 0.2); x.stroke();
       if (barge) { x.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 12; i++) x.fillRect(0, i * w / 12, w, 2); } }, 512); }
-  function pipScene(mode) { if (PIP.sc && PIP.mode === mode) return PIP.sc; const sc = new T.Scene(); PIP.mode = mode; PIP.key = ''; PIP.model = null;
+  // une scène par décor (zone, barge, tour) : on passe de l'une à l'autre sans tout reconstruire
+  const PSC = {}, PKEYS = ['sc', 'cam', 'glow', 'heatS', 'core', 'pts', 'dust', 'ocean', 'model', 'key', 'tw48', 'gh48', 'arms48'], PAD2 = { px: 40, pz: 67 };
+  function pipScene(mode) { if (PIP.sc && PIP.mode === mode) return PIP.sc; if (PIP.sc) { const o = PSC[PIP.mode] = PSC[PIP.mode] || {}; for (const k of PKEYS) o[k] = PIP[k]; } PIP.P.length = 0; PIP.D.length = 0;
+    if (PSC[mode]) { Object.assign(PIP, PSC[mode]); PIP.mode = mode; return PIP.sc; }
+    const sc = new T.Scene(); PIP.mode = mode; PIP.key = ''; PIP.model = null; PIP.ocean = null; PIP.tw48 = null; PIP.gh48 = null; PIP.arms48 = null;
     const skyM = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { uZ: { value: new T.Color(0x1f5fc8) }, uH: { value: new T.Color(0xb9d8f2) }, uSun: { value: new T.Vector3(0.45, 0.55, 0.35).normalize() }, uDim: { value: 0 }, uHi: { value: 0 }, uN: { value: 0 }, uTw: { value: 0 } },
       vertexShader: LOGD + 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);\n#include <logdepthbuf_vertex>\n}',
       fragmentShader: LOGF + 'uniform vec3 uZ,uH,uSun; uniform float uDim,uHi,uN,uTw; varying vec3 vD; float hS(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); } void main(){ float e=clamp(vD.y,0.0,1.0); vec3 z=mix(uZ,vec3(0.01,0.02,0.06),uHi); vec3 c=mix(uH*(1.0-uHi*0.5),z,pow(e,0.42)); float s=max(dot(vD,uSun),0.0); c+=vec3(1.0,0.92,0.75)*pow(s,300.0)*3.0+vec3(1.0,0.82,0.6)*pow(s,7.0)*0.22; if(vD.y<0.0) c=uH*0.75; c=mix(c,vec3(0.52,0.55,0.6)*(0.55+0.45*e),uDim);\n if(uN>0.001){ vec3 nc=vec3(0.010,0.017,0.040)*(1.0+1.8*(1.0-e))+vec3(1.0,0.42,0.16)*exp(-e*7.0)*uTw*0.5; vec3 gq=floor(vD*170.0); float st=step(0.9972,hS(gq))*step(0.02,vD.y)*(1.0-uDim); vec3 fq=fract(vD*170.0)-0.5; nc+=vec3(0.9,0.95,1.0)*st*smoothstep(0.45,0.0,length(fq)); if(vD.y<0.0) nc=vec3(0.010,0.017,0.040); c=mix(c,nc,uN); } gl_FragColor=vec4(c,1.0);\n#include <logdepthbuf_fragment>\n}' });
@@ -360,10 +371,10 @@
     const hemi = new T.HemisphereLight(0xdfefff, 0x4d5640, 0.8); sc.add(hemi); const sun = new T.DirectionalLight(0xfff4e6, 2.3); sun.position.set(45, 55, 35); sc.add(sun); const amb = new T.AmbientLight(0xffffff, 0.12); sc.add(amb);
     const fireL = new T.PointLight(0xffa255, 0, 900, 1.6), padL = new T.PointLight(0xe6efff, 0, 190, 1.2); padL.position.set(-20, 48, 40); sc.add(fireL, padL); sc.userData.L = { hemi, sun, amb, fireL, padL };
     sc.fog = new T.Fog(0xb9d8f2, 9000, 90000);
-    if (mode === 'rtls') { const gM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); gM.onBeforeCompile = sh => { sh.vertexShader = 'varying vec3 vWp46;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp46=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    if (mode !== 'barge') { const gM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); gM.onBeforeCompile = sh => { sh.vertexShader = 'varying vec3 vWp46;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp46=(modelMatrix*vec4(transformed,1.0)).xyz;');
         sh.fragmentShader = 'varying vec3 vWp46;\n' + NOISE + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 w=vWp46.xz; float n=fbm46(w/1100.0), m=fbm46(w/130.0+7.0), f=fbm46(w/14.0); float dist=length(cameraPosition-vWp46); vec3 g=mix(vec3(0.085,0.135,0.040),vec3(0.165,0.205,0.065),m); g=mix(g,vec3(0.30,0.245,0.135),smoothstep(0.52,0.72,n)*0.75); g=mix(g,vec3(0.030,0.062,0.022),smoothstep(0.56,0.64,fbm46(w/420.0+3.0)+0.10*(m-0.5))*0.85); g*=0.78+0.44*mix(f,0.5,smoothstep(300.0,2500.0,dist)); float co=w.x-1500.0-900.0*(fbm46(vec2(w.y/2600.0,4.0))-0.5)-120.0*(m-0.5); g=mix(g,vec3(0.46,0.38,0.24),smoothstep(-90.0,-20.0,co)); g=mix(g,mix(vec3(0.03,0.16,0.19),vec3(0.008,0.045,0.095),smoothstep(0.0,900.0,co)),smoothstep(-6.0,6.0,co)); float rd=min(abs(w.x+60.0),abs(w.y+430.0+w.x*0.18)); if(co<-60.0) g=mix(g,vec3(0.13,0.125,0.12),(1.0-smoothstep(5.0,9.0,rd)));diffuseColor.rgb=g*0.82; }'); };
       gM.depthWrite = false; const gr = new T.Mesh(new T.PlaneGeometry(300000, 300000), gM); gr.renderOrder = -0.5; gr.rotation.x = -Math.PI / 2; sc.add(gr); // dessiné en premier : ce plan immense ne doit jamais masquer la dalle ni les pieds
-      const pad = new T.Mesh(new T.PlaneGeometry(110, 110), new T.MeshStandardMaterial({ map: padTex(false), color: 0x6e6e6a, roughness: 0.9 })); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.06; sc.add(pad);
+      const pad = new T.Mesh(new T.PlaneGeometry(110, 110), new T.MeshStandardMaterial({ map: padTex(false), color: 0x6e6e6a, roughness: 0.9 })); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.06; if (mode === 'rtls') { sc.add(pad); const p2 = pad.clone(); p2.position.set(PAD2.px, 0.06, PAD2.pz); p2.scale.setScalar(0.5); pad.scale.setScalar(PIP.pair ? 0.5 : 1); sc.userData.pads = [pad, p2]; }
       const road = new T.Mesh(new T.PlaneGeometry(9, 1600), new T.MeshStandardMaterial({ color: 0x4a4a48, roughness: 0.95 })); road.rotation.x = -Math.PI / 2; road.position.set(-60, 0.04, -800); sc.add(road);
       const BM = new T.MeshStandardMaterial({ color: 0x858580, roughness: 0.8 }), RM = new T.MeshStandardMaterial({ color: 0xb2452f, roughness: 0.7 });
       for (const [x, z, w, h, d] of [[-260, -380, 60, 28, 40], [-190, -420, 30, 14, 30], [420, -900, 40, 18, 60]]) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), BM); m.position.set(x, h / 2, z); sc.add(m); }
@@ -376,6 +387,7 @@
       for (const x of [-48, 48]) { const w = new T.Mesh(new T.BoxGeometry(5, 10, 52), HM); w.position.set(x, 6, 0); bg.add(w); }
       const foam = new T.Mesh(new T.RingGeometry(50, 75, 48), new T.MeshBasicMaterial({ color: 0xdfeef7, transparent: true, opacity: 0.18, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.2; bg.add(foam); sc.add(bg);
       const tug = new T.Mesh(new T.BoxGeometry(30, 8, 9), new T.MeshStandardMaterial({ color: 0xd8d6cf })); tug.position.set(-700, 3, -900); sc.add(tug); }
+    if (FX46.SCN[mode]) try { FX46.SCN[mode](sc, PIP); } catch (e) { console.error(e); }
     // panache, lueur, particules
     const gt = glowTex46(); PIP.glow = new T.Sprite(new T.SpriteMaterial({ map: gt, color: 0xffb070, blending: T.AdditiveBlending, depthWrite: false, transparent: true })); PIP.glow.renderOrder = 6; sc.add(PIP.glow);
     PIP.heatS = new T.Sprite(new T.SpriteMaterial({ map: gt, color: 0xff6a2a, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); PIP.heatS.renderOrder = 6; sc.add(PIP.heatS);
@@ -389,50 +401,62 @@
         vertexShader: LOGD + 'attribute vec4 color; attribute float size; uniform float uS; varying vec4 vC; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=clamp(size*uS/max(-mv.z,0.1),0.0,220.0); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
         fragmentShader: LOGF + 'varying vec4 vC; void main(){ vec2 q=gl_PointCoord-0.5; float d=dot(q,q); if(d>0.25) discard; float a=vC.a*(1.0-d*4.0); gl_FragColor=vec4(vC.rgb,a);\n#include <logdepthbuf_fragment>\n}' });
       const p = new T.Points(g, m); p.frustumCulled = false; return p; };
-    PIP.pts = mkPts(420, true); PIP.pts.renderOrder = 6; sc.add(PIP.pts); PIP.dust = mkPts(520, false); PIP.dust.renderOrder = 4; sc.add(PIP.dust); PIP.P = []; PIP.D = [];
+    PIP.pts = mkPts(420, true); PIP.pts.renderOrder = 6; sc.add(PIP.pts); PIP.dust = mkPts(520, false); PIP.dust.renderOrder = 4; sc.add(PIP.dust);
     PIP.cam = new T.PerspectiveCamera(30, 1, 0.5, 400000); PIP.sc = sc; return sc; }
-  function pipModel(S) { const key = S.key; if (PIP.model && PIP.key === key) return PIP.model; if (PIP.model) PIP.sc.remove(PIP.model); const o = GFX.buildVessel(S.parts, { noFx: true }); const fins = finGroup(S.w0 * 0.92);
-    fins.position.y = -0.35 - (PARTS[S.parts[0].id].decoupler ? (S.parts[0].h || PARTS[S.parts[0].id].h) : 0); o.userData.inner.add(fins); o.userData.fins46 = fins; PIP.sc.add(o); PIP.model = o; PIP.key = key; return o; }
+  function pipModel(S, K) { const key = S.key; if (K.model && K.key === key) return K.model; if (K.model) PIP.sc.remove(K.model); const o = GFX.buildVessel(S.parts, { noFx: true }); const fins = finGroup(S.w0 * 0.92);
+    fins.position.y = -finY(S.parts); o.userData.inner.add(fins); o.userData.fins46 = fins; if (K.ghost) { o.traverse(m => { if (m.isMesh) { m.material = K.ghost; m.castShadow = m.receiveShadow = false; m.renderOrder = 3; } }); } PIP.sc.add(o); K.model = o; K.key = key; return o; }
+  // un second booster (ou un fantôme) a son propre modèle et son propre panache
+  function slot48() { const q = { model: null, key: '', glow: PIP.glow.clone(), heatS: PIP.heatS.clone(), core: PIP.core.clone() }; for (const k of ['glow', 'heatS', 'core']) { q[k].material = PIP[k].material.clone(); PIP.sc.add(q[k]); } return q; }
+  function hide48(K) { if (!K) return; if (K.model) K.model.visible = false; for (const k of ['glow', 'heatS', 'core']) if (K[k]) K[k].visible = false; }
   // état à afficher : BST en direct, ou une source imposée (replay)
-  function liveState() { const B = BST; if (!B || B.ph === 'done' && (B.doneT || 0) > 5) return null; const L = bLocal(B), n = [Math.cos(B.a), Math.sin(B.a)];
-    return { key: 'b' + B.id, parts: B.parts, mode: B.mode, s: L.s, h: L.h + B.comB, vh: L.vh, vv: L.vv, nx: n[0] * L.ex + n[1] * L.ey, ny: n[0] * L.ux + n[1] * L.uy, thr: B.thr, fins: B.fins, legs: B.legs, heat: B.heat, ph: B.ph, comT: B.comT, comB: B.comB, H: B.H, w0: B.w0, prop: B.prop, tp: B.tp, rcs: B.rcs }; }
-  function pipEmit(S, dt, bot, ax) { const P = PIP.P, D = PIP.D, pf = Math.exp(-Math.max(0, S.h) / 5600), wide = 1 + 3.5 * (1 - pf), col = S.prop === 'LH' ? [0.75, 0.85, 1] : [1, 0.62, 0.3];
+  function liveState() { const B = BST; if (!B || B.ph === 'done' && (B.doneT || 0) > 5) return null; const s = stateOf(B), w = B.twin; if (w && BL.includes(w) && !w.crashed) s.twin = stateOf(w); return s; }
+  const hcT = (mode, H) => mode === 'tower' && window.CATCH48 ? CATCH48.hc({ H }) : 0; // à la tour, le booster finit suspendu aux bras, tuyères au-dessus du sol
+  function stateOf(B) { const L = bLocal(B), n = [Math.cos(B.a), Math.sin(B.a)];
+    return { key: 'b' + B.id, bid: B.id, px: B.px, pz: B.pz, side: B.side, arm: B.arm, parts: B.parts, mode: B.mode, s: L.s, h: L.h + B.comB + hcT(B.mode, B.H), vh: L.vh, vv: L.vv, nx: n[0] * L.ex + n[1] * L.ey, ny: n[0] * L.ux + n[1] * L.uy, thr: B.thr, fins: B.fins, legs: B.legs, heat: B.heat, ph: B.ph, comT: B.comT, comB: B.comB, H: B.H, w0: B.w0, prop: B.prop, tp: B.tp, rcs: B.rcs }; }
+  function pipEmit(S, dt, bot, ax) { const z0 = S.pz || 0, wet = PIP.mode !== 'rtls'; const P = PIP.P, D = PIP.D, pf = Math.exp(-Math.max(0, S.h) / 5600), wide = 1 + 3.5 * (1 - pf), col = S.prop === 'LH' ? [0.75, 0.85, 1] : [1, 0.62, 0.3];
     if (S.thr > 0.02) { const n = Math.ceil(S.thr * 90 * dt * 4); for (let i = 0; i < n && P.length < 420; i++) { const a = rnd(0, TAU2), sp = rnd(60, 160) * (0.6 + 0.4 * wide), spr = rnd(0, 0.18) * wide; const dx = -ax[0] * sp + Math.cos(a) * sp * spr * -ax[1], dy = -ax[1] * sp + Math.cos(a) * sp * spr * ax[0], dz = Math.sin(a) * sp * spr;
-        P.push({ x: bot[0], y: bot[1], z: 0, vx: S.vh + dx, vy: S.vv + dy, vz: dz, life: rnd(0.2, 0.45), max: 0.45, s: S.w0 * rnd(0.7, 1.2) * Math.min(wide, 3), c: col, a: 0.3 }); } }
-    if (S.rcs > 0 && Math.random() < S.rcs) { const top = [bot[0] + ax[0] * S.H, bot[1] + ax[1] * S.H], a = rnd(0, TAU2); for (let i = 0; i < 4; i++) D.push({ x: top[0], y: top[1], z: 0, vx: Math.cos(a) * 15, vy: rnd(-2, 2), vz: Math.sin(a) * 15, life: 0.9, max: 0.9, s: S.w0 * 0.8, c: [1, 1, 1], a: 0.6, g: 3 }); }
+        P.push({ x: bot[0], y: bot[1], z: z0, vx: S.vh + dx, vy: S.vv + dy, vz: dz, life: rnd(0.2, 0.45), max: 0.45, s: S.w0 * rnd(0.7, 1.2) * Math.min(wide, 3), c: col, a: 0.3 }); } }
+    if (S.rcs > 0 && Math.random() < S.rcs) { const top = [bot[0] + ax[0] * S.H, bot[1] + ax[1] * S.H], a = rnd(0, TAU2); for (let i = 0; i < 4; i++) D.push({ x: top[0], y: top[1], z: z0, vx: Math.cos(a) * 15, vy: rnd(-2, 2), vz: Math.sin(a) * 15, life: 0.9, max: 0.9, s: S.w0 * 0.8, c: [1, 1, 1], a: 0.6, g: 3 }); }
     // au ras du sol : le jet s'écrase et soulève poussière / vapeur
-    const gh = bot[1]; if (S.thr > 0.05 && gh < 60) { const k = (1 - gh / 60) * S.thr, n = Math.ceil(k * 14 * dt * 4); for (let i = 0; i < n && D.length < 520; i++) { const a = rnd(0, TAU2), sp = rnd(15, 55) * (0.5 + k); D.push({ x: bot[0] + Math.cos(a) * 2, y: PIP.mode === 'barge' ? 4.6 : 0.5, z: Math.sin(a) * 2, vx: Math.cos(a) * sp, vy: rnd(1, 7), vz: Math.sin(a) * sp, life: rnd(2, 4), max: 4, s: rnd(4, 9), c: PIP.mode === 'barge' ? [0.92, 0.94, 0.97] : [0.78, 0.72, 0.62], a: 0.17, g: 2.5 }); } }
-    if (PIP.dustBurst > 0) { for (let i = 0; i < 30 && D.length < 520; i++) { const a = rnd(0, TAU2), sp = rnd(5, 24); D.push({ x: bot[0], y: PIP.mode === 'barge' ? 4.6 : 0.5, z: 0, vx: Math.cos(a) * sp, vy: rnd(1, 5), vz: Math.sin(a) * sp, life: rnd(4, 8), max: 8, s: rnd(5, 11), c: PIP.mode === 'barge' ? [0.93, 0.95, 0.97] : [0.82, 0.78, 0.7], a: 0.22, g: 3.5 }); } PIP.dustBurst = 0; } }
+    const gh = bot[1]; if (S.thr > 0.05 && gh < 60) { const k = (1 - gh / 60) * S.thr, n = Math.ceil(k * 14 * dt * 4); for (let i = 0; i < n && D.length < 520; i++) { const a = rnd(0, TAU2), sp = rnd(15, 55) * (0.5 + k); D.push({ x: bot[0] + Math.cos(a) * 2, y: PIP.mode === 'barge' ? 4.6 : 0.5, z: z0 + Math.sin(a) * 2, vx: Math.cos(a) * sp, vy: rnd(1, 7), vz: Math.sin(a) * sp, life: rnd(2, 4), max: 4, s: rnd(4, 9), c: PIP.mode === 'tower' ? [0.56, 0.58, 0.62] : wet ? [0.92, 0.94, 0.97] : [0.78, 0.72, 0.62], a: PIP.mode === 'tower' ? 0.06 : 0.17, g: 2.5 }); } }
+    if (PIP.dustBurst > 0) { for (let i = 0; i < 30 && D.length < 520; i++) { const a = rnd(0, TAU2), sp = rnd(5, 24); D.push({ x: bot[0], y: PIP.mode === 'barge' ? 4.6 : 0.5, z: z0, vx: Math.cos(a) * sp, vy: rnd(1, 5), vz: Math.sin(a) * sp, life: rnd(4, 8), max: 8, s: rnd(5, 11), c: wet ? [0.93, 0.95, 0.97] : [0.82, 0.78, 0.7], a: 0.22, g: 3.5 }); } PIP.dustBurst = 0; } }
   function pipStep(list, dt, ps, add) { const g = ps.geometry, pos = g.attributes.position.array, col = g.attributes.color.array, sz = g.attributes.size.array; let n = 0;
     for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; p.life -= dt; if (p.life <= 0) { list.splice(i, 1); continue; } const k = Math.exp(-dt * (add ? 2.2 : 0.9)); p.vx *= k; p.vy *= k; p.vz *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!add && p.y < 0.3) { p.y = 0.3; p.vy = Math.abs(p.vy) * 0.2; } }
     for (const p of list) { const a = p.life / p.max; pos[n * 3] = p.x; pos[n * 3 + 1] = p.y; pos[n * 3 + 2] = p.z; col[n * 4] = p.c[0]; col[n * 4 + 1] = p.c[1]; col[n * 4 + 2] = p.c[2]; col[n * 4 + 3] = (p.a || 0.5) * (add ? a : Math.min(1, a * 2)); sz[n] = p.s * (1 + (1 - a) * (p.g || 1.2)); n++; }
     g.setDrawRange(0, n); g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.size.needsUpdate = true; }
+  const mix46 = (a, b, k) => a + (b - a) * k;
+  function drawB(S, K, o, dt, deck) { const bx = S.s + (S.px || 0), by = S.h + deck, z = S.pz || 0, ang = Math.atan2(S.ny, S.nx); o.position.set(bx, by, z); o.rotation.set(0, 0, ang - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; o.userData.fins46.userData.set(S.fins); legRigs(o, S.legs);
+    const ax = [S.nx, S.ny], bot = [bx - ax[0] * S.comB, by - ax[1] * S.comB], pf = Math.exp(-Math.max(0, by) / 5600), wide = 1 + 3.5 * (1 - pf);
+    const c = K.core; c.visible = S.thr > 0.02; if (c.visible) { c.position.set(bot[0], bot[1], z); c.rotation.set(0, 0, ang - Math.PI / 2); const L = S.w0 * (3 + 7 * (1 - pf)) * (0.5 + 0.5 * S.thr), Rw = S.w0 * 0.55 * wide; c.scale.set(Rw, L, Rw); c.material.uniforms.uA.value = 0.9 * S.thr; c.material.uniforms.uC.value.setRGB(S.prop === 'LH' ? 0.6 : 1, S.prop === 'LH' ? 0.75 : 0.62, S.prop === 'LH' ? 1 : 0.3); }
+    K.glow.visible = S.thr > 0.02; if (K.glow.visible) { K.glow.position.set(bot[0] - ax[0] * S.w0, bot[1] - ax[1] * S.w0, z); K.glow.scale.setScalar(S.w0 * (5 + 10 * (1 - pf)) * (0.6 + 0.4 * S.thr)); K.glow.material.opacity = 0.85 * S.thr; }
+    K.heatS.visible = S.heat > 0.001; K.heatS.material.opacity = cl01(S.heat) * 0.9; K.heatS.position.set(bot[0], bot[1], z); K.heatS.scale.setScalar(S.w0 * (3 + 4 * S.heat)); return { bx, by, ang, ax, bot, pf }; }
   function pipRender(dtReal) { const src = PIP.over ? PIP.over() : liveState(); const el = PIP.el && PIP.el.isConnected ? PIP.el : null;
     const want = !!src && !PIP.skip && (PIP.force || inFlight() && !RT.map) && (!!PIP.over || (UI.pip46 !== false && PIP.manual !== 'off'));
     if (!want) { if (el) el.style.display = 'none'; PIP.vis = false; return; }
     const d = pipEl(); d.style.display = ''; PIP.vis = true; const big = PIP.over ? true : PIP.manual === 'big' ? true : PIP.manual === 'small' ? false : (typeof FX45 !== 'undefined' && FX45.CAM && FX45.CAM.mode === 'auto' && (src.ph === 'land' || (src.ph === 'down' && src.tp < 5)));
     if (d.classList.contains('big') !== big) d.classList.toggle('big', big); PIP.big = big;
-    const sc = pipScene(src.mode), o = pipModel(src), dt = Math.min(0.05, dtReal); PIP.t += dt; if (PIP.ocean) PIP.ocean.userData.u.uT.value = PIP.t;
-    // booster
-    const deck = src.mode === 'barge' ? 4.06 : 0, bx = src.s, by = src.h + deck, ang = Math.atan2(src.ny, src.nx); o.position.set(bx, by, 0); o.rotation.set(0, 0, ang - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; o.userData.fins46.userData.set(src.fins); legRigs(o, src.legs);
-    const ax = [src.nx, src.ny], bot = [bx - ax[0] * src.comB, by - ax[1] * src.comB], pf = Math.exp(-Math.max(0, by) / 5600), wide = 1 + 3.5 * (1 - pf);
-    const c = PIP.core; c.visible = src.thr > 0.02; if (c.visible) { c.position.set(bot[0], bot[1], 0); c.rotation.set(0, 0, ang - Math.PI / 2); const L = src.w0 * (3 + 7 * (1 - pf)) * (0.5 + 0.5 * src.thr), Rw = src.w0 * 0.55 * wide; c.scale.set(Rw, L, Rw); c.material.uniforms.uA.value = 0.9 * src.thr; c.material.uniforms.uC.value.setRGB(src.prop === 'LH' ? 0.6 : 1, src.prop === 'LH' ? 0.75 : 0.62, src.prop === 'LH' ? 1 : 0.3); }
-    PIP.glow.visible = src.thr > 0.02; if (PIP.glow.visible) { PIP.glow.position.set(bot[0] - ax[0] * src.w0, bot[1] - ax[1] * src.w0, 0); PIP.glow.scale.setScalar(src.w0 * (5 + 10 * (1 - pf)) * (0.6 + 0.4 * src.thr)); PIP.glow.material.opacity = 0.85 * src.thr; }
-    PIP.heatS.material.opacity = cl01(src.heat) * 0.9; PIP.heatS.position.set(bot[0], bot[1], 0); PIP.heatS.scale.setScalar(src.w0 * (3 + 4 * src.heat));
-    pipEmit(src, dt, bot, ax); pipStep(PIP.P, dt, PIP.pts, true); pipStep(PIP.D, dt, PIP.dust, false);
-    // caméra : téléobjectif au sol (zone d'atterrissage) ou navire / pont de la barge
-    const drone = src.ph === 'down' || src.ph === 'done'; let cp; if (drone) cp = src.mode === 'rtls' ? [-52, 22, 40] : [-34, 15, 26]; else if (src.mode === 'rtls') cp = [-1500, 26, 900]; else cp = by > 1500 ? [-650, 16, 720] : [-46, 10, 24];
+    const sc = pipScene(src.mode), o = pipModel(src, PIP), dt = Math.min(0.05, dtReal); PIP.t += dt; if (PIP.ocean) PIP.ocean.userData.u.uT.value = PIP.t;
+    // booster, son jumeau et le fantôme d'une autre tentative
+    const deck = src.mode === 'barge' ? 4.06 : 0, D0 = drawB(src, PIP, o, dt, deck), { bx, by, ax, bot } = D0, oz = src.pz || 0, ang = D0.ang, pf = D0.pf; void ang; void pf; pipEmit(src, dt, bot, ax);
+    const tw = src.twin; let D1 = null; if (tw) { const K = PIP.tw48 || (PIP.tw48 = slot48()); const m = pipModel(tw, K); m.visible = true; D1 = drawB(tw, K, m, dt, deck); pipEmit(tw, dt, D1.bot, D1.ax); } else hide48(PIP.tw48);
+    const gh = PIP.ghostSrc ? PIP.ghostSrc() : null; if (gh) { const K = PIP.gh48 || (PIP.gh48 = Object.assign(slot48(), { ghost: new T.MeshBasicMaterial({ color: 0x3fb4ff, transparent: true, opacity: 0.42, depthWrite: true, fog: false }) })); const m = pipModel(gh, K); m.visible = true; drawB(gh, K, m, dt, deck); K.glow.visible = K.heatS.visible = false; if (K.core.visible) { K.core.material.uniforms.uA.value *= 0.3; K.core.material.uniforms.uC.value.setRGB(0.4, 0.8, 1); } } else hide48(PIP.gh48);
+    pipStep(PIP.P, dt, PIP.pts, true); pipStep(PIP.D, dt, PIP.dust, false); if (sc.userData.pads) sc.userData.pads[0].scale.setScalar(tw || src.px || oz || PIP.pair ? 0.5 : 1); if (PIP.arms48) PIP.arms48(src, PIP.t, dt);
+    // caméra : téléobjectif au sol (zone d'atterrissage), navire, pont de la barge, ou pied de la tour
+    const drone = src.ph === 'down' || src.ph === 'done', dist2 = D1 ? Math.hypot(D1.bx - bx, D1.by - by, (tw.pz || 0) - oz) : 0, pair = !!D1 && dist2 < 420 && !(drone && tw.ph === 'done'); let cp;
+    if (src.mode === 'tower') cp = by > 700 ? [820, 30, 1150] : [34, 9, 46]; else if (pair && (drone || by < 900)) cp = [-26, 7, -27]; else if (drone) cp = src.mode === 'rtls' ? [-52 + bx, 22, 40 + oz] : [-34, 15, 26]; else if (src.mode === 'rtls') cp = [-1500, 26, 900]; else cp = by > 1500 ? [-650, 16, 720] : [-46, 10, 24];
     const j = Math.sin(PIP.t * 1.7) * 0.12 + Math.sin(PIP.t * 4.3) * 0.04; PIP.camP = cp; const cam = PIP.cam; cam.position.set(cp[0] + j, cp[1] + j * 0.5, cp[2]);
-    const mid = [bx + ax[0] * (src.comT - src.comB) * 0.5, by + ax[1] * (src.comT - src.comB) * 0.5], dist = Math.hypot(mid[0] - cp[0], mid[1] - cp[1], cp[2]);
-    const frame = drone ? src.H * 2.6 : src.H * (src.thr > 0.05 && by > 300 ? 4.2 : 3.4) * (src.mode === 'barge' && by < 1500 ? 2.2 : 1), look = drone ? [mid[0], src.H * 0.42, 0] : [mid[0], Math.max(mid[1] - (src.thr > 0.05 && by > 60 ? src.H * 0.45 : 0), frame * 0.34), 0]; PIP.look = look;
-    cam.lookAt(PIP.look[0], PIP.look[1], PIP.look[2]); const fov = cl(2 * Math.atan(frame / 2 / dist) * 180 / Math.PI, 0.05, 62); PIP.fov += (fov - PIP.fov) * Math.min(1, dt * 3); if (PIP.fov > fov * 3 || fov > PIP.fov * 3 || PIP.wasDrone !== drone) PIP.fov = fov; PIP.wasDrone = drone; cam.fov = PIP.fov; if (PIP.camOver) PIP.camOver(cam, src, dt);
+    const mid = [bx + ax[0] * (src.comT - src.comB) * 0.5, by + ax[1] * (src.comT - src.comB) * 0.5, oz]; if (pair) { mid[0] = (mid[0] + D1.bx) / 2; mid[1] = (mid[1] + D1.by) / 2; mid[2] = (oz + (tw.pz || 0)) / 2; } const dist = Math.hypot(mid[0] - cp[0], mid[1] - cp[1], mid[2] - cp[2]), asp = (d.clientWidth || 128) / (d.clientHeight || 184);
+    let frame = drone ? src.H * 2.6 : src.H * (src.thr > 0.05 && by > 300 ? 4.2 : 3.4) * (src.mode === 'barge' && by < 1500 ? 2.2 : 1), look = drone ? [mid[0], src.H * 0.42, mid[2]] : [mid[0], Math.max(mid[1] - (src.thr > 0.05 && by > 60 ? src.H * 0.45 : 0), frame * 0.34), mid[2]];
+    if (src.mode === 'tower' && by < 700) { const lowH = Math.min(mid[1], 13); frame = Math.max(33, (mid[1] - 8) * 1.25); look = [-3, by < 90 ? mix46(lowH, mid[1], 0.55) : mid[1] * 0.62, 0]; }
+    if (pair) { if (by < 900 || drone) { frame = Math.max(44, by * 1.5) * Math.max(1, 0.72 / asp); look = [14, Math.max(6, by * 0.56), 30]; } else frame = Math.max(frame, dist2 * 1.45 / Math.min(1, asp)); } PIP.look = look;
+    cam.lookAt(PIP.look[0], PIP.look[1], PIP.look[2]); const fov = cl(2 * Math.atan(frame / 2 / dist) * 180 / Math.PI, 0.05, pair || src.mode === 'tower' ? 74 : 62); PIP.fov += (fov - PIP.fov) * Math.min(1, dt * 3); if (PIP.fov > fov * 3 || fov > PIP.fov * 3 || PIP.wasDrone !== drone && !pair && src.mode !== 'tower') PIP.fov = fov; PIP.wasDrone = drone; cam.fov = PIP.fov; if (PIP.camOver) PIP.camOver(cam, src, dt);
     PIP.pts.material.uniforms.uS.value = PIP.dust.material.uniforms.uS.value = (d.clientHeight || 184) * 0.6 / Math.tan(cam.fov * Math.PI / 360) * (window.devicePixelRatio || 1) * 0.5;
     const sk = sc.userData.sky.uniforms; sk.uHi.value = cl01((by - 20000) / 50000) * 0; const wk = wxKey(), W = wk && WXK[wk]; sk.uDim.value = W ? (W.dark || 0) * 0.9 : 0; sc.fog.color.set(W && W.dark > 0.3 ? 0x9aa2aa : 0xb9d8f2);
     // nuit : même heure que le vol (ou que le défi)
-    { const N = PIP.night != null ? { n: PIP.night, sunlit: 1 - PIP.night, sh: PIP.tw ? -0.13 : -0.8 } : window.FX47 ? FX47.N : { n: 0, sunlit: 1, sh: 1 }, n = cl01(N.n), L = sc.userData.L, su = cl01(1 - n + (by > 9000 ? n * cl01(N.sunlit) * 0.8 : 0)); sk.uN.value = n; sk.uTw.value = n * cl01(1 - Math.abs(N.sh + 0.1) / 0.2); L.hemi.intensity = 0.8 * (1 - 0.86 * n); L.amb.intensity = 0.12 * (1 - 0.5 * n); L.sun.intensity = 2.3 * su * (1 - 0.8 * sk.uDim.value); L.padL.intensity = 1.5 * n; L.fireL.position.set(bot[0] - ax[0] * 4, bot[1] - ax[1] * 4, 0); L.fireL.intensity = src.thr * (0.35 + 1.5 * n);
+    { const N = PIP.night != null ? { n: PIP.night, sunlit: 1 - PIP.night, sh: PIP.tw ? -0.13 : -0.8 } : window.FX47 ? FX47.N : { n: 0, sunlit: 1, sh: 1 }, n = cl01(N.n), L = sc.userData.L, su = cl01(1 - n + (by > 9000 ? n * cl01(N.sunlit) * 0.8 : 0)); sk.uN.value = n; sk.uTw.value = n * cl01(1 - Math.abs(N.sh + 0.1) / 0.2); L.hemi.intensity = 0.8 * (1 - 0.86 * n); L.amb.intensity = 0.12 * (1 - 0.5 * n); L.sun.intensity = (src.mode === 'tower' ? 1.45 : 2.3) * su * (1 - 0.8 * sk.uDim.value); L.padL.intensity = 1.5 * n; L.fireL.position.set(bot[0] - ax[0] * 4, bot[1] - ax[1] * 4, oz); L.fireL.intensity = src.thr * (0.35 + 1.5 * n);
       sc.fog.color.convertSRGBToLinear(); if (n > 0) { const tw = sk.uTw.value; sc.fog.color.multiplyScalar(1 - 0.97 * n); sc.fog.color.r += 0.30 * tw; sc.fog.color.g += 0.13 * tw; sc.fog.color.b += 0.07 * tw; } }
     // libellés
-    const txt = (src.mode === 'rtls' ? '1er étage · retour au site' : '1er étage · barge') + ' — ' + (PH_TXT[src.ph] || ''); const hb = Math.max(0, src.h - src.comB * Math.abs(src.ny)), ht = d.querySelector('.t'); if (ht.textContent !== txt) ht.textContent = txt;
+    const txt = (src.side ? (src.twin ? 'Boosters latéraux · retour au site' : 'Booster ' + (src.side < 0 ? 'gauche' : 'droit') + ' · retour au site') : src.mode === 'tower' ? '1er étage · tour d\'attrapage' : src.mode === 'rtls' ? '1er étage · retour au site' : '1er étage · barge') + ' — ' + (src.mode === 'tower' && src.ph === 'down' ? 'Attrapé ✔' : PH_TXT[src.ph] || ''); const hb = Math.max(0, src.h - src.comB * Math.abs(src.ny) - hcT(src.mode, src.H)), ht = d.querySelector('.t'); if (ht.textContent !== txt) ht.textContent = txt;
     const ft = d.querySelector('.f'), sp = Math.hypot(src.vh, src.vv), ftx = (hb > 1000 ? (hb / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(hb) + ' m') + ' · ' + Math.round(sp) + ' m/s' + (src.thr > 0.05 ? ' · 🔥' : ''); if (ft.textContent !== ftx) ft.textContent = ftx;
     // rendu dans le rectangle de la fenêtre (même contexte WebGL, après l'image principale)
     const R = GFX.R, cv = R.domElement, cr = cv.getBoundingClientRect(), rr = d.getBoundingClientRect(), x = rr.left - cr.left, y = cr.bottom - rr.bottom, w = rr.width, h = rr.height; if (w < 8 || h < 8) return;
@@ -445,8 +469,8 @@
      ====================================================================== */
   try { const _dc = decouple; decouple = function (v) { const n0 = RT.debris.length, q0 = (G.recovQ || []).length; const r = _dc.apply(this, arguments);
       try { if (v && v.body === 'terra' && RT.debris.length > n0 && (G.recovQ || []).length > q0) { const d = RT.debris[RT.debris.length - 1], q = G.recovQ[G.recovQ.length - 1], st = engStats(d.parts);
-          if (st.legs && st.T > 0 && (q.how === 'au moteur' || q.how === 'sur la barge')) bStart(d, v, q.how); } } catch (e) { console.error(e); } return r; }; } catch (e) { }
-  try { const _sd = stepDebris; stepDebris = function (dt) { const d = BST && BST.d, i = d ? RT.debris.indexOf(d) : -1; if (i >= 0) RT.debris.splice(i, 1); try { return _sd.apply(this, arguments); } finally { if (i >= 0 && BST && BST.d === d) RT.debris.push(d); } }; } catch (e) { }
+          if (q.how === 'dans les bras de la tour') bStart(d, v, q.how, { mode: 'tower' }); else if (st.legs && st.T > 0 && (q.how === 'au moteur' || q.how === 'sur la barge')) bStart(d, v, q.how); } } catch (e) { console.error(e); } return r; }; } catch (e) { }
+  try { const _sd = stepDebris; stepDebris = function (dt) { const K = BL.filter(B => RT.debris.includes(B.d)); for (const B of K) RT.debris.splice(RT.debris.indexOf(B.d), 1); try { return _sd.apply(this, arguments); } finally { for (const B of K) if (BL.includes(B)) RT.debris.push(B.d); } }; } catch (e) { }
   try { const _ff = flightFrame; flightFrame = function (dt) { const r = _ff.apply(this, arguments); try { bUpdate(dt); } catch (e) { console.error(e); } return r; }; } catch (e) { }
   try { const _rf = GFX.renderFlight; GFX.renderFlight = function (dt) { const r = _rf.apply(this, arguments); try { pipRender(dt || 0.016); } catch (e) { console.error(e); } return r; }; } catch (e) { }
   const prev = GFX.extra;
@@ -465,5 +489,5 @@
         row('o46p', 'Fenêtre du booster', 'Petite vue incrustée du premier étage qui revient se poser (touche pour l\'agrandir).', UI.pip46 !== false) + row('o46f', 'Givre des réservoirs', 'Givre, dégazage et plaques de glace sur les réservoirs cryogéniques.', UI.frost46 !== false);
       B.appendChild(d); d.querySelector('#o46w').onclick = () => wxSheet(); for (const [id, kk] of [['o46p', 'pip46'], ['o46f', 'frost46']]) d.querySelectorAll('#' + id + ' button').forEach(bt => bt.onclick = () => { UI[kk] = bt.dataset.v === '1'; uiSave(); panelOptions(); }); } catch (e) { } }; } catch (e) { }
 
-  window.FX46 = { get BST() { return BST; }, set BST(x) { BST = x; }, pipRender, pipEl, touchFx, engStats, bEvent, rnd, bUpdate, step: bStep, PIP, FR, WX, WXK, bLocal, bStart, bEnd, liveState, windAt, wxSheet, setOver(f) { PIP.over = f; }, PH_TXT };
+  window.FX46 = { BL, get BST() { return BST; }, set BST(x) { BST = x; if (x && !BL.includes(x)) BL.push(x); }, SCN: {}, stateOf, PAD2, finGroup, finY, pipRender, pipEl, touchFx, engStats, bEvent, rnd, bUpdate, step: bStep, PIP, FR, WX, WXK, bLocal, bStart, bEnd, liveState, windAt, wxSheet, setOver(f) { PIP.over = f; }, PH_TXT };
 })();

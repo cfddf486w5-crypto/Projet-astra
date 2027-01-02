@@ -92,7 +92,7 @@ function navExtra() { return ''; }
   const _decouple = decouple;
   decouple = function (v) {
     const n0 = RT.debris.length, sp = Math.hypot(v.vx, v.vy), th = Math.atan2(v.y, v.x), alt = altOf(v); _decouple(v);
-    if (v.body !== 'terra' || RT.debris.length <= n0) return; const d = RT.debris[RT.debris.length - 1];
+    if (v.body !== 'terra' || RT.debris.length <= n0 || v.noRet48) return; const d = RT.debris[RT.debris.length - 1];
     let ch = 0, legs = false, eng = false, fuel = 0, val = 0; forEachInst(d.parts, (p, dd) => { val += (dd.cost || 0) * (p.n || 1); if (dd.chute) ch++; if (dd.legs) legs = true; if (dd.thrust && !(dd.r && dd.r.SF)) eng = true; fuel += (p.r && p.r.LF) || 0; });
     if (!ch && !(legs && eng && fuel > 0.05)) return;
     let f = ch ? 0.72 : 0.88; if (sp > 2600 || alt > 160000) f *= 0.35; else if (sp > 1800) f *= 0.7;
@@ -316,7 +316,7 @@ function navExtra() { return ''; }
   function photoShot() { try { const cv = $('#gl'); GFX.renderFlight(0); const url = cv.toDataURL('image/png'), img = new Image(); Snd.clack(); Hap.tick(20);
       img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); if ('filter' in x) x.filter = FILTERS[RT.photoF][1] || 'none'; x.drawImage(img, 0, 0); x.filter = 'none';
         const s = Math.max(14, Math.round(c.width / 60)); x.font = '600 ' + s + 'px "Chakra Petch", sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)'; x.textAlign = 'right'; const v = activeV(); x.fillText('PROGRAMME ASTRA · ' + (v ? v.name + ' · ' + BODIES[v.body].name : '') + ' · ' + fmtDate(U().t).split(' · ').slice(0, 2).join(' · '), c.width - s, c.height - s);
-        const out = c.toDataURL('image/jpeg', 0.92); const nm = 'astra-' + Date.now() + '.jpg';
+        const out = c.toDataURL('image/jpeg', 0.92); const nm = 'astra-' + Date.now() + '.jpg'; if (window.ALB48) ALB48.addManual(out);
         modal(`<h2>📸 Photo</h2><img src="${out}" style="width:100%;border-radius:10px" alt="Capture"><p class="muted" style="font-size:12px">Sur iPhone : appui long sur l'image › « Ajouter à Photos ».</p>`, [{ label: 'Fermer' }, { label: 'Partager / enregistrer', cls: 'btn-accent', keep: true, fn: () => photoSave(out, nm) }]); };
       img.src = url; } catch (e) { toast('Capture impossible : ' + e.message); } }
   async function photoSave(dataUrl, nm) { try { const blob = await (await fetch(dataUrl)).blob(), f = new File([blob], nm, { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Programme Astra' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }

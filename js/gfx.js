@@ -680,10 +680,10 @@ const GFX = { ready: false };
     let tilt = 0; if (H.face) { const nn = H.face.normal.clone().transformDirection(H.object.matrixWorld), hz = nn.x * c + nn.z * sn; if (hz > 0.2) tilt = Math.atan2(nn.y, hz); }
     return { r, tilt };
   }
-  const NO_TILT = { leg: 1, wheel: 1, srbRad: 1, radTank: 1, wing: 1, fin: 1, solarRoll: 1, solarConc: 1, solar: 1, solarL: 1, dish: 1, dishL: 1, radiator: 1, drill: 1, xeRad: 1, radEngine: 1 };
+  const NO_TILT = { leg: 1, wheel: 1, sideCore: 1, srbRad: 1, radTank: 1, wing: 1, fin: 1, solarRoll: 1, solarConc: 1, solar: 1, solarL: 1, dish: 1, dishL: 1, radiator: 1, drill: 1, xeRad: 1, radEngine: 1 };
   const TILT_OK = gd => !NO_TILT[gd.shape] && gd.h < 1.3;
   // Boosters et réservoirs latéraux : écartés de la coque et tenus par deux pylônes à boulons pyrotechniques.
-  const PYLON = { srbRad: 1, radTank: 1, xeRad: 0 };
+  const PYLON = { sideCore: 1, srbRad: 1, radTank: 1, xeRad: 0 };
   function addPylons(g, gd) {
     const gap = 0.14, h = gd.h; for (const o of g.children) o.position.x += gap;
     for (const yy of [h * 0.3, -h * 0.28]) { const pl = box(gap + 0.06, 0.1, Math.min(0.3, gd.w * 0.35), 'dark', (gap + 0.06) / 2, yy, 0); g.add(pl);

@@ -252,12 +252,12 @@
   function myId() { if (!G.agencyId) G.agencyId = Math.random().toString(36).slice(2, 10); return G.agencyId; }
   function myStats() { const bodies = new Set(); for (const k in G.subjects) { const m = k.match(/@([a-z]+)\./); if (m) bodies.add(m[1]); }
     const alive = U().vessels.filter(v => !v.dead && !v.friend);
-    return { rec: G.rec || {}, mis: Object.keys(G.missions || {}).length, sub: Object.keys(G.subjects || {}).length, bod: bodies.size, fly: (G.stats && G.stats.flyby) || 0, col: Object.keys(G.col || {}).length, ves: alive.filter(v => v.kind === 'ship' && !isAst(v)).length, crew: (G.crew || []).filter(k => !k.dead).length, days: Math.floor(U().t / DAY) }; }
+    return { rec: G.rec || {}, mis: Object.keys(G.missions || {}).length, sub: Object.keys(G.subjects || {}).length, bod: bodies.size, fly: (G.stats && G.stats.flyby) || 0, col: Object.keys(G.col || {}).length, ves: alive.filter(v => v.kind === 'ship' && !isAst(v)).length, crew: (G.crew || []).filter(k => !k.dead).length, days: Math.floor(U().t / DAY), bpm: Math.max(0, ...Object.values((G.bp47 && G.bp47.best) || {})) }; }
   function myCode() { const alive = U().vessels.filter(v => !v.dead && !v.friend);
     const flags = alive.filter(v => v.kind === 'flag').slice(0, 25).map(v => ({ b: v.body, th: +Math.atan2(v.y, v.x).toFixed(4), n: v.name }));
     const st = alive.filter(v => v.kind === 'ship' && !isAst(v) && !v.landed && v.crew.length).slice(0, 12).map(v => { let A = 0; try { A = Math.round(orbitElems(v.x, v.y, v.vx, v.vy, BODIES[v.body].mu).a); } catch (e) { } return { b: v.body, n: v.name, c: v.crew.length, a: A }; });
     const bases = alive.filter(v => v.kind === 'ship' && v.landed && v.crew.length && v.body !== 'terra').slice(0, 12).map(v => ({ b: v.body, th: +Math.atan2(v.y, v.x).toFixed(4), n: v.name, c: v.crew.length }));
-    return enc({ id: myId(), name: G.agencyName || 'Programme Astra', s: myStats(), f: flags, st, ba: bases, t: Date.now() }); }
+    return enc({ id: myId(), name: G.agencyName || 'Programme Astra', s: myStats(), bp: window.RANK48 ? RANK48.scores() : undefined, f: flags, st, ba: bases, t: Date.now() }); }
   function plantFriend(F) { U().vessels = U().vessels.filter(v => v.friend !== F.id); const put = (o, pre) => { const b = BODIES[o.b]; if (!b || b.type === 'gas' || b.type === 'star') return; const s = surfaceAt(b, o.th, null);
       newVessel({ kind: 'flag', name: pre + ' ' + F.name + ' · ' + (o.n || b.name), body: o.b, x: s.r * Math.cos(o.th), y: s.r * Math.sin(o.th), a: o.th, landed: true, flew: true, crew: [], flagBy: F.name, friend: F.id, launchT: -1e15 }); };
     for (const o of F.f || []) put(o, '🚩'); for (const o of F.ba || []) put(o, '🏕');
@@ -267,7 +267,7 @@
     G.giftUsed[c.gid] = 1; const g = c.gift; if (g.funds) G.funds += g.funds; if (g.sci) G.science += g.sci; save(); return null; }
   window.openFriends = function () {
     const F = G.friends || {}, me = myStats(), ids = Object.keys(F);
-    const rows = [['Missions accomplies', 'mis'], ['Sujets scientifiques', 'sub'], ['Astres étudiés', 'bod'], ['Assistances gravitationnelles', 'fly'], ['Colonies', 'col'], ['Vaisseaux actifs', 'ves'], ['Astronautes', 'crew'], ['Jours de programme', 'days']];
+    const rows = [['Missions accomplies', 'mis'], ['Sujets scientifiques', 'sub'], ['Astres étudiés', 'bod'], ['Assistances gravitationnelles', 'fly'], ['Colonies', 'col'], ['Vaisseaux actifs', 'ves'], ['Astronautes', 'crew'], ['Jours de programme', 'days'], ['Meilleur atterrissage de booster', 'bpm']];
     let h = `<p class="muted" style="font-size:12px">Échange ton <b>code d'agence</b> avec des amis (texto, courriel…). Leurs drapeaux et bases apparaissent dans ta partie (tu peux t'y poser avec le pilote auto) et vos records sont comparés. Aucun serveur : tout passe par le code.</p>
       <div class="apg"><div class="grow"><b>Nom de ton agence</b><br><input id="frName" value="${esc(G.agencyName || 'Programme Astra')}" maxlength="28" style="width:100%;margin-top:4px"></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button id="frShare" class="btn-accent">📤 Partager mon code</button><button id="frAdd" class="btn-cyan">📥 Ajouter un code</button><button id="frGift">🎁 Envoyer un cadeau</button></div>
@@ -278,7 +278,7 @@
     sheet('👥 Agences amies', h, B => {
       B.querySelector('#frName').onchange = e => { G.agencyName = e.target.value.trim().slice(0, 28) || 'Programme Astra'; save(); };
       B.querySelector('#frShare').onclick = async () => { const c = myCode(); B.querySelector('#frBox').value = c; try { if (navigator.share) await navigator.share({ title: 'Mon agence spatiale', text: c }); else { await navigator.clipboard.writeText(c); toast('📋 Code copié.'); } } catch (e) { try { await navigator.clipboard.writeText(c); toast('📋 Code copié.'); } catch (e2) { toast('Copie le code dans la boîte.'); } } };
-      B.querySelector('#frAdd').onclick = () => { let c; try { c = dec(B.querySelector('#frBox').value); } catch (e) { toast('Code invalide.'); return; }
+      B.querySelector('#frAdd').onclick = () => { if (window.RANK48 && RANK48.parse(B.querySelector('#frBox').value)) { RANK48.accept(B.querySelector('#frBox').value); return; } let c; try { c = dec(B.querySelector('#frBox').value); } catch (e) { toast('Code invalide.'); return; }
         if (c.gift) { const err = redeem(c); toast(err || ('🎁 Cadeau reçu de ' + esc(c.name || 'une agence') + ' : ' + (c.gift.funds ? c.gift.funds.toLocaleString('fr-CA') + ' $' : '') + (c.gift.sci ? c.gift.sci + ' 🔬' : '') + ' !')); openFriends(); return; }
         if (!c.id || c.id === myId()) { toast('C\'est ton propre code !'); return; } G.friends = G.friends || {}; G.friends[c.id] = c; plantFriend(c); save(); toast('👥 ' + esc(c.name) + ' ajoutée : ' + ((c.f || []).length + (c.ba || []).length) + ' site(s) visibles.'); openFriends(); };
       B.querySelector('#frGift').onclick = () => { const fu = usesFunds(), amt = fu ? Math.min(Math.floor(G.funds * 0.25), 200000) : Math.min(Math.floor(G.science * 0.25), 500); if (amt < (fu ? 1000 : 5)) { toast('Pas assez de ' + (fu ? 'fonds' : 'science') + ' pour un cadeau.'); return; }
