@@ -519,7 +519,7 @@ function updateHud() {
   const v = activeV(); if (!v) return; const b = BODIES[v.body], r = Math.hypot(v.x, v.y), alt = r - b.R, agl = aglOf(v), sp = Math.hypot(v.vx, v.vy), vv = (v.x * v.vx + v.y * v.vy) / r, sit = situation(v);
   const bio = biomeOf(b, Math.atan2(v.y, v.x), v.pl);
   $('#hudBody').textContent = b.name + ' · ' + SITS[sit];
-  const incD = v.landed || v.kind === 'flag' ? 0 : inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) * 180 / Math.PI;
+  const incD = v.landed || v.kind === 'flag' || Math.abs(v.x * v.vy - v.y * v.vx) / r < 80 ? 0 : inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) * 180 / Math.PI;
   $('#hudTime').textContent = fmtDate(U().t) + (bio && (sit === 'sol' || sit === 'basse' || sit === 'eau') ? ' · ' + bio : '') + (incD > 0.5 ? ' · Inc ' + incD.toFixed(1) + '°' : '');
   const low = agl < 3000 && !v.landed && b.type !== 'gas'; $('#tAk').textContent = low ? 'Alt. sol' : 'Altitude'; $('#tAlt').textContent = fmtD(low ? agl : alt);
   $('#tVel').textContent = fmtV(sp); $('#tVv').textContent = (vv >= 0 ? '+' : '') + fmtV(vv);

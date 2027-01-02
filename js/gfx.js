@@ -1011,7 +1011,10 @@ const GFX = { ready: false };
           float mie=pow(max(cs,0.0),10.0)*0.14+pow(max(cs,0.0),140.0)*0.35;
           c+=mix(vec3(1.0,0.88,0.68),uSet,set)*mie*mix(0.1,1.0,day);
           c+=vec3(1.0,0.96,0.88)*smoothstep(0.99945,0.9997,cs)*2.2*smoothstep(-0.02,0.01,h);
-          float a=uA*max(day,0.08); if(h<-0.15) a*=0.6;
+          { float ng=1.0-day, hh=max(h,0.0), az=0.5+0.5*dot(normalize(d-uUp*h+vec3(1e-5)),normalize(uSun-uUp*sh+vec3(1e-5))), tw=smoothstep(-0.30,-0.06,sh)*ng; // nuit : bleu profond, et arche du crépuscule du côté du Soleil
+            c+=vec3(0.006,0.011,0.027)*(1.0+1.6*(1.0-smoothstep(0.0,0.5,hh)))*ng;
+            c+=(mix(uSet,uHor*vec3(0.35,0.5,0.95),smoothstep(0.03,0.30,hh))*exp(-hh*6.0)*(0.10+0.90*az*az)*0.75+uZen*0.16*(0.4+0.6*az))*tw; }
+          float a=uA*max(day,mix(0.08,0.55,smoothstep(-0.32,-0.10,sh))); if(h<-0.15) a*=0.6;
           if(uCl>0.0 && h>0.0){ vec2 q=vec2(dot(d,uE1),dot(d,uE2))/max(h,0.04)*1.6+vec2(uT*0.004,uT*0.0013);
             float n=fbm2(q*1.3); float dens=smoothstep(1.0-uCl,1.0-uCl+0.32,n)*smoothstep(0.0,0.18,h);
             float lit=0.5+0.32*clamp(n*1.6-0.5,0.0,1.0)+0.25*pow(max(cs,0.0),6.0);
@@ -1771,4 +1774,6 @@ const GFX = { ready: false };
     const orig = GFX[name]; GFX[name] = function () { if (!PP) return orig.apply(this, arguments); R.setRenderTarget(PP.main); let r; try { r = orig.apply(this, arguments); } finally { R.setRenderTarget(null); }
       if (kind === 'flight') ppFlightInfo(); ppEnd(kind); return r; }; }
   GFX.pp = () => PP;
+  /* v47 : n'importe quelle scène peut profiter du post-traitement (halos, netteté, étalonnage) */
+  GFX.ppWrap = function (kind, draw) { if (!PP) { draw(null); return; } R.setRenderTarget(PP.main); try { draw(PP.main); } finally { R.setRenderTarget(null); } ppEnd(kind); };
 })();

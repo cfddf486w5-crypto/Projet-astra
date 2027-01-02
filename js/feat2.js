@@ -73,7 +73,7 @@
   const _navInfo = navInfo;
   navInfo = function (v, T, mode) { _navInfo(v, T, mode); try { if (!v || v.landed) return; const el = $('#navInfo'); if (!el) return;
       const inc = inclOf(v.pl, [v.x, v.y, v.vx, v.vy]) * 180 / PI; let h = '';
-      if (inc > 0.05) { const now = U().t; if (nodeCache.v !== v.id || Math.abs(now - nodeCache.t) > 20) nodeCache = { t: now, v: v.id, r: nodesOf(v) }; const N = nodeCache.r;
+      if (inc > 0.05 && Math.abs(v.x * v.vy - v.y * v.vx) / Math.hypot(v.x, v.y) > 80) { const now = U().t; if (nodeCache.v !== v.id || Math.abs(now - nodeCache.t) > 20) nodeCache = { t: now, v: v.id, r: nodesOf(v) }; const N = nodeCache.r;
         h += `<div class="nsec">🌐 Plan orbital</div><div class="ni"><span>Inclinaison</span><b>${inc.toFixed(1)}°</b></div>`;
         if (N) { if (N.an) h += `<div class="ni"><span>AN dans</span><b>${fmtT(N.an - now)}</b></div>`; if (N.dn) h += `<div class="ni"><span>DN dans</span><b>${fmtT(N.dn - now)}</b></div>`;
           h += `<div class="ni"><button data-nd="an" style="flex:1">Nœud à l'AN</button><button data-nd="dn" style="flex:1">Nœud au DN</button></div>`; } }

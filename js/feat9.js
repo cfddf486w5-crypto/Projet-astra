@@ -9,6 +9,7 @@
   #dockCam{top:calc(env(safe-area-inset-top) + 172px);width:150px;height:150px;border-radius:50%;background:rgba(4,12,24,.72);border:1px solid #46d0ff}
   #wxTint,#seaTint{position:fixed;inset:0;pointer-events:none;z-index:2;transition:opacity 1.2s}
   #miniMap{position:absolute;left:calc(env(safe-area-inset-left) + 12px);bottom:calc(env(safe-area-inset-bottom) + 210px);width:200px;height:200px;border-radius:14px;background:rgba(4,10,20,.75);border:1px solid rgba(255,255,255,.15);z-index:5;pointer-events:none}
+  @media (orientation:landscape) and (max-height:500px){#miniMap{left:auto;right:calc(env(safe-area-inset-right) + 172px);bottom:auto;top:calc(env(safe-area-inset-top) + 54px);width:108px;height:108px}}
   #scr-center{position:relative;isolation:isolate} #scr-center>*:not(#homeGl){position:relative;z-index:1} #homeGl{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
   @media (min-width:820px){.hub-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}.sheet,#sheet .sheet-in{max-width:620px;margin-left:auto;margin-right:auto}#dockCam{width:190px;height:190px}}`;
   MISSIONS.push({ id: 'vents', name: 'Sources de vie', desc: 'Atteindre une source hydrothermale au fond d\'un océan extraterrestre.', funds: 300000, sci: 150 },

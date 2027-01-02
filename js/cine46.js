@@ -19,11 +19,11 @@
   function css() { if (document.querySelector('#css46c')) return; const s = document.createElement('style'); s.id = 'css46c';
     s.textContent = '#radio46{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sab,0px) + 276px);max-width:86%;z-index:40;pointer-events:none;padding:7px 12px 7px 10px;border-radius:12px;background:rgba(8,14,24,.72);border:1px solid rgba(120,190,255,.35);color:#eaf4ff;font:600 13px/1.3 system-ui;box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:0;transition:opacity .25s}' +
       '#radio46.on{opacity:1}#radio46 .w{display:block;font:800 9.5px/1 system-ui;letter-spacing:.12em;color:#8fd0ff;margin-bottom:3px}#radio46 .w i{display:inline-block;width:7px;height:7px;border-radius:4px;background:#5fe08f;margin-right:5px;vertical-align:0;animation:rec46 .8s infinite}' +
-      '#radio46.resp{border-color:rgba(255,200,120,.4)}#radio46.resp .w{color:#ffcf8f}body.film46 #radio46{bottom:12%}' +
+      '#radio46.resp{border-color:rgba(255,200,120,.4)}#radio46.resp .w{color:#ffcf8f}body.film46 #radio46{bottom:23%}' +
       '#cd46{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:41;pointer-events:none;text-align:center;color:#fff;font:800 64px/1 ui-monospace,monospace;text-shadow:0 2px 16px rgba(0,0,0,.7);display:none}#cd46 small{display:block;font:700 13px/1.4 system-ui;letter-spacing:.14em;color:#cfe6ff;margin-top:6px}' +
       '#film46{position:fixed;inset:0;z-index:60;pointer-events:auto;display:none}#film46 .fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .45s;pointer-events:none}#film46 .bar{position:absolute;left:0;right:0;height:9%;background:#000}#film46 .bar.t{top:0}#film46 .bar.b{bottom:0}' +
       '#film46 .lt{position:absolute;left:6%;bottom:13%;color:#fff;font:800 15px/1.2 system-ui;letter-spacing:.06em;text-shadow:0 2px 8px rgba(0,0,0,.8);opacity:0;transition:opacity .4s;border-left:3px solid #ff6a3a;padding-left:9px}#film46 .lt small{display:block;font:600 11px/1.3 ui-monospace,monospace;color:#ffd0b8;letter-spacing:.08em}#film46 .lt.on{opacity:1}' +
-      '#film46 .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;opacity:0;transition:opacity .6s;padding:0 8%;background:radial-gradient(ellipse at center,rgba(0,0,0,.35),rgba(0,0,0,.75))}#film46 .card.on{opacity:1}#film46 .card h1{font:900 30px/1.05 system-ui;letter-spacing:.2em;margin:0 0 10px}#film46 .card h2{font:700 15px/1.3 system-ui;letter-spacing:.1em;margin:0 0 8px;color:#ffd7b0}#film46 .card p{font:500 12.5px/1.5 system-ui;margin:2px 0;color:#d8e6f5}' +
+      '#film46 .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;opacity:0;transition:opacity .6s;padding:0 8%;background:radial-gradient(ellipse at center,rgba(0,0,0,.56),rgba(0,0,0,.8))}#film46 .card.on{opacity:1}#film46 .card h1{font:900 30px/1.05 system-ui;letter-spacing:.2em;margin:0 0 10px}#film46 .card h2{font:700 15px/1.3 system-ui;letter-spacing:.1em;margin:0 0 8px;color:#ffd7b0}#film46 .card p{font:500 12.5px/1.5 system-ui;margin:2px 0;color:#d8e6f5}' +
       '#film46 .x{position:absolute;right:12px;top:calc(var(--sat,0px) + 12px);width:34px;height:34px;border-radius:17px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:16px;z-index:3}#film46 .h46{position:absolute;left:0;right:0;bottom:3%;text-align:center;color:rgba(255,255,255,.5);font:600 10.5px system-ui;letter-spacing:.1em}' +
       'body.film46 > *:not(#gl):not(#film46):not(#pip46):not(#radio46){visibility:hidden !important}#pip46.full{left:0 !important;top:0 !important;width:100% !important;height:100% !important;border-radius:0 !important;border:0 !important;z-index:59 !important}';
     document.head.appendChild(s); }
@@ -46,12 +46,15 @@
     b.innerHTML = `<span class="w"><i></i>📻 ${esc2(who)}</span>${esc2(text)}`; b.classList.toggle('resp', !!resp); b.classList.add('on'); clearTimeout(VO.hideT); VO.hideT = setTimeout(() => b.classList.remove('on'), Math.max(2600, text.length * 75)); }
   // file d'attente : une annonce à la fois, encadrée par les tonalités Quindar
   function say(text, o) { o = o || {}; if (o.key) { const t = now(); if (VO.lastK[o.key] && t - VO.lastK[o.key] < (o.cool || 8000)) return; VO.lastK[o.key] = t; }
-    if (o.urgent) VO.q.length = 0; VO.q.push({ text, who: o.who || 'CONTRÔLE', resp: !!o.resp, sub: o.sub || text }); if (VO.q.length > 4) VO.q.splice(0, VO.q.length - 4); pump(); }
-  function pump() { if (VO.busy || !VO.q.length) return; const m = VO.q.shift(); VO.busy = true; showSub(m.who, m.sub, m.resp); EV.emit('radio', { text: m.sub, who: m.who });
+    if (o.urgent) VO.q.length = 0; VO.q.push({ text, who: o.who || 'CONTRÔLE', resp: !!o.resp, sub: o.sub || text, pitch: o.pitch, rate: o.rate, ut: simT(), rt: now() }); if (VO.q.length > 4) VO.q.splice(0, VO.q.length - 4); pump(); }
+  const simT = () => { try { return U().t; } catch (e) { return 0; } };
+  // une annonce dépassée par les événements est sautée, dès qu'une plus récente attend
+  const stale = m => now() - m.rt > 12000 || Math.abs(simT() - m.ut) > 25;
+  function pump() { if (VO.busy || !VO.q.length) return; while (VO.q.length > 1 && stale(VO.q[0])) VO.q.shift(); const m = VO.q.shift(); VO.busy = true; showSub(m.who, m.sub, m.resp); EV.emit('radio', { text: m.sub, who: m.who });
     const canSpeak = voiceOn() && G.sound && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined';
     tone(2525, 0, 0.25); staticBed(true); let done = false; const fin = () => { if (done) return; done = true; staticBed(false); tone(2475, 0, 0.25); setTimeout(() => { VO.busy = false; pump(); }, 420); };
     if (!canSpeak) { setTimeout(fin, 300 + Math.min(3200, m.sub.length * 55)); return; }
-    setTimeout(() => { try { const u = new SpeechSynthesisUtterance(m.text); u.lang = (m.resp ? VO.voice2 : VO.voice) ? (m.resp ? VO.voice2 : VO.voice).lang : 'fr-CA'; const vv = m.resp ? VO.voice2 : VO.voice; if (vv) u.voice = vv; u.rate = 1.06; u.pitch = m.resp ? 0.9 : 1; u.volume = 1;
+    setTimeout(() => { try { const u = new SpeechSynthesisUtterance(m.text); u.lang = (m.resp ? VO.voice2 : VO.voice) ? (m.resp ? VO.voice2 : VO.voice).lang : 'fr-CA'; const vv = m.resp ? VO.voice2 : VO.voice; if (vv) u.voice = vv; u.rate = m.rate || 1.06; u.pitch = m.pitch || (m.resp ? 0.9 : 1); u.volume = 1;
       u.onend = fin; u.onerror = fin; speechSynthesis.speak(u); setTimeout(fin, 900 + m.text.length * 95); } catch (e) { fin(); } }, 280); }
   window.VO46 = { say, VO, unlock };
 
@@ -120,7 +123,7 @@
      D. ENREGISTREUR
      ====================================================================== */
   const REC = { vid: null, s: [], parts: [], pkey: '', evs: [], bs: [], seps: [], t0: null, name: '', crew: [], max: { alt: 0, sp: 0 }, lastT: -1e9, lastB: -1e9, engKey: '', engIdx: [] };
-  REC.reset = function (v) { Object.assign(REC, { vid: v.id, s: [], parts: [], pkey: '', evs: [], bs: [], seps: [], t0: null, name: v.name, crew: (v.crew || []).map(id => { const k = (G.crew || []).find(c => c.id === id); return k ? k.name : ''; }).filter(Boolean), max: { alt: 0, sp: 0 }, lastT: -1e9, lastB: -1e9, engKey: '' }); };
+  REC.reset = function (v) { Object.assign(REC, { vid: v.id, s: [], parts: [], pkey: '', evs: [], bs: [], seps: [], t0: null, name: v.name, crew: (v.crew || []).map(id => { const k = (G.crew || []).find(c => c.id === id); return k ? k.name : ''; }).filter(Boolean), max: { alt: 0, sp: 0 }, lastT: -1e9, lastB: -1e9, engKey: '', bParts: null, man: null }); };
   REC.ev = function (k, label) { if (REC.vid == null) return; const t = U().t; if (REC.evs.some(e => e.k === k && Math.abs(e.t - t) < 5)) return; REC.evs.push({ k, label, t }); };
   REC.sep = function (v, d) { if (!d) return; REC.seps.push({ t: U().t, parts: JSON.parse(JSON.stringify(d.parts)), x: d.x, y: d.y, vx: d.vx, vy: d.vy, a: d.a, w: d.w || 0, body: d.body }); };
   function instList(parts) { const L = []; forEachInst(parts, p => L.push(p)); return L; }
@@ -144,12 +147,14 @@
     for (const e of REC.evs) { let c = CLIPK[e.k]; if (!c) continue; if (e.k === 'reentry' && has('blackout')) continue; if (e.k === 'bBoost' || e.k === 'bEntry') { if (!REC.bs.length) continue; }
       if (c[2] === 'pip' && !REC.bs.length) continue; let a = Math.max(t0, e.t + c[0]), b = Math.min(t1, e.t + c[1]); if (e.k === 'bLand') { const dn = REC.evs.find(q => q.k === 'bDown'); if (dn) b = Math.min(REC.bs[REC.bs.length - 1].t, dn.t + 4); }
       if (b - a < 1) continue; out.push({ a, b, cam: c[2], sp: c[3], lbl: c[4], k: e.k, et: e.t }); }
-    out.sort((p, q) => p.a - q.a); const m = []; for (const c of out) { const L = m[m.length - 1]; if (L && c.cam === L.cam && c.a < L.b + 0.5) { L.b = Math.max(L.b, c.b); L.sub = (L.sub || []).concat([{ t: c.et, lbl: c.lbl }]); } else m.push(c); }
+    // booster posé à la main : le clip a sa propre piste de temps (le vol attendait)
+    if (REC.man && REC.man.tr.length > 20) { const d = REC.man.tr[REC.man.tr.length - 1].t, st = Math.max(0, d - 19); out.push({ a: REC.man.t0, b: REC.man.t0 + d - st, cam: 'pip', sp: 1, lbl: 'BOOSTER POSÉ À LA MAIN', k: 'man', et: REC.man.t0, man: st }); }
+    out.sort((p, q) => p.a - q.a); const m = []; for (const c of out) { const L = m[m.length - 1]; if (L && c.man == null && L.man == null && c.cam === L.cam && c.a < L.b + 0.5) { L.b = Math.max(L.b, c.b); L.sub = (L.sub || []).concat([{ t: c.et, lbl: c.lbl }]); } else m.push(c); }
     if (!m.length) { m.push({ a: t0, b: Math.min(t1, t0 + 12), cam: 'chase', sp: 1, lbl: 'EN VOL', et: t0 }); }
     let tot = 0; const lim = []; for (const c of m) { const d = (c.b - c.a) / c.sp; if (tot + d > 95 && lim.length >= 3) break; tot += d; lim.push(c); } return lim; }
   function sampleAt(t) { const S = REC.s; let lo = 0, hi = S.length - 1; if (t <= S[0].t) return [S[0], S[0], 0]; if (t >= S[hi].t) return [S[hi], S[hi], 0]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].t <= t) lo = m; else hi = m; } const A = S[lo], B = S[hi]; return [A, B, (t - A.t) / Math.max(1e-6, B.t - A.t)]; }
-  function bAt(t) { const S = REC.bs; if (!S.length) return null; let i = 0; while (i < S.length - 1 && S[i + 1].t <= t) i++; const A = S[i], B = S[Math.min(S.length - 1, i + 1)], f = B.t > A.t ? cl01((t - A.t) / (B.t - A.t)) : 0, L = (k) => A[k] + (B[k] - A[k]) * f;
-    return Object.assign({}, A, { parts: REC.bParts, key: 'film' + A.key, s: L('s'), h: L('h'), vh: L('vh'), vv: L('vv'), nx: L('nx'), ny: L('ny'), thr: L('thr'), fins: L('fins'), legs: L('legs'), heat: L('heat'), tp: A.tp }); }
+  function bAt(t, tr) { const S = tr || REC.bs; if (!S.length) return null; let i = 0; while (i < S.length - 1 && S[i + 1].t <= t) i++; const A = S[i], B = S[Math.min(S.length - 1, i + 1)], f = B.t > A.t ? cl01((t - A.t) / (B.t - A.t)) : 0, L = (k) => A[k] + (B[k] - A[k]) * f;
+    return Object.assign({}, A, { parts: tr ? REC.man.parts : REC.bParts, key: 'film' + A.key, s: L('s'), h: L('h'), vh: L('vh'), vv: L('vv'), nx: L('nx'), ny: L('ny'), thr: L('thr'), fins: L('fins'), legs: L('legs'), heat: L('heat'), tp: A.tp }); }
   function filmEl() { css(); if (FILM.el && FILM.el.isConnected) return FILM.el; const d = document.createElement('div'); d.id = 'film46';
     d.innerHTML = '<div class="bar t"></div><div class="bar b"></div><div class="lt"><small></small><span></span></div><div class="card"></div><div class="fade"></div><button class="x" aria-label="Quitter">✕</button><div class="h46">TOUCHE POUR PASSER · ✕ POUR QUITTER</div>';
     d.onclick = e => { if (e.target.classList.contains('x')) { filmStop(); return; } filmNext(); }; document.body.appendChild(d); FILM.el = d; return d; }
@@ -157,16 +162,17 @@
   function card(html, ms) { const c = FILM.el.querySelector('.card'); c.innerHTML = html; c.classList.add('on'); FILM.card = now() + ms; }
   function fade(on) { FILM.el.querySelector('.fade').style.opacity = on ? 1 : 0; }
   function filmStart() { const clips = buildClips(); if (!clips.length) { toast('🎬 Pas encore assez de vol enregistré : décolle d\'abord !'); return; } const v = activeV(); if (!v) return; try { closeSheet(); } catch (e) { }
+    for (const e of REC.evs) e.said = 0; VO.q.length = 0; if (VO.box) VO.box.classList.remove('on');
     FILM.on = true; FILM.clips = clips; FILM.ci = -1; FILM.vid = v.id; FILM.saved = { parts: v.parts, engOn: RT.engOn[v.id], warp: RT.warp }; FILM.mode0 = typeof FX45 !== 'undefined' && FX45.CAM ? FX45.CAM.mode : null; RT.warp = 0;
     document.body.classList.add('film46'); const d = filmEl(); d.style.display = 'block'; if (window.FX46) FX46.setOver(() => null);
     const crew = REC.crew.length ? REC.crew.join(' · ') : 'Vol automatique', dd = (() => { try { return fmtDate ? fmtDate(REC.s[0].t) : ''; } catch (e) { return ''; } })();
     FILM.ft = clips[0].a; FILM.titleT = now() + 3200; card(`<h2>PROGRAMME ASTRA</h2><h1>${esc2(REC.name || 'MISSION')}</h1><p>${esc2(crew)}</p>${dd ? `<p>${esc2(dd)}</p>` : ''}`, 3000); setTimeout(() => { if (FILM.on) FILM.el.querySelector('.card').classList.remove('on'); }, 3000);
     filmNext(true); }
   function filmNext(first) { if (!FILM.on) return; FILM.ci++; if (FILM.ci >= FILM.clips.length) { endCard(); return; } const c = FILM.clips[FILM.ci]; fade(true);
-    setTimeout(() => { if (!FILM.on) return; FILM.ft = c.a; FILM.cur = c; FILM.sub = (c.sub || []).slice(); FILM.lblDone = false; const pipOn = c.cam === 'pip'; const pe = document.querySelector('#pip46'); if (window.FX46) FX46.setOver(pipOn ? () => bAt(FILM.ft) : () => null);
+    setTimeout(() => { if (!FILM.on) return; FILM.ft = c.a; FILM.cur = c; FILM.sub = (c.sub || []).slice(); FILM.lblDone = false; const pipOn = c.cam === 'pip'; const pe = document.querySelector('#pip46'); if (window.FX46) FX46.setOver(!pipOn ? () => null : c.man != null ? () => bAt(FILM.ft - c.a + c.man, REC.man.tr) : () => bAt(FILM.ft));
       if (pe) pe.classList.toggle('full', pipOn); if (!pipOn && typeof FX45 !== 'undefined' && FX45.setMode) { if (c.cam === 'sol') FX45.CAM.anchor = null; FX45.setMode(c.cam); }
       fade(false); }, first ? 50 : 420); }
-  function endCard() { FILM.cur = null; const pe = document.querySelector('#pip46'); if (pe) pe.classList.remove('full'); if (window.FX46) FX46.setOver(() => null);
+  function endCard() { FILM.cur = null; if (typeof FX45 !== 'undefined' && FX45.setMode) FX45.setMode('chase'); const pe = document.querySelector('#pip46'); if (pe) pe.classList.remove('full'); if (window.FX46) FX46.setOver(() => null);
     const S = REC.s, dur = S.length ? S[S.length - 1].t - (REC.t0 || S[0].t) : 0, bd = REC.evs.find(e => e.k === 'bDown'), orb = REC.evs.some(e => e.k === 'orbit');
     const fmtA = a => a > 1000 ? (a / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(a) + ' m';
     card(`<h2>FIN DE LA MISSION</h2><h1>${esc2(REC.name || '')}</h1><p>Altitude max : <b>${fmtA(REC.max.alt)}</b> · Vitesse max : <b>${Math.round(REC.max.sp)} m/s</b></p><p>Durée filmée : <b>${clockTxt(dur).slice(2)}</b>${orb ? ' · <b>orbite atteinte</b>' : ''}${bd ? ' · <b>1er étage récupéré</b>' : ''}</p><p style="margin-top:14px;opacity:.7">Centre de contrôle Astra · ${esc2(REC.crew.join(', ') || 'équipe au sol')}</p>`, 6000);
@@ -180,19 +186,19 @@
   try { const _sv = save; save = function () { if (FILM.on) return; return _sv.apply(this, arguments); }; } catch (e) { }
   try { const _rf = GFX.renderFlight; GFX.renderFlight = function (dt) {
       if (!FILM.on) return _rf.apply(this, arguments); const v = activeV(); if (!v || v.id !== FILM.vid) { filmStop(); return _rf.apply(this, arguments); }
-      const c = FILM.cur; if (c && now() > FILM.titleT - 200) { FILM.ft += Math.min(0.05, dt || 0.016) * c.sp; if (!FILM.lblDone) { FILM.lblDone = true; lower(clockTxt(c.et - (REC.t0 || REC.s[0].t)), c.lbl); }
+      const c = FILM.cur; if (c && now() > FILM.titleT - 200) { FILM.ft += Math.min(0.12, FILM.lastN ? (now() - FILM.lastN) / 1000 : 0.016) * c.sp; if (!FILM.lblDone) { FILM.lblDone = true; lower(clockTxt(c.et - (REC.t0 || REC.s[0].t)), c.lbl); }
         if (FILM.sub.length && FILM.ft >= FILM.sub[0].t) { const s = FILM.sub.shift(); lower(clockTxt(s.t - (REC.t0 || REC.s[0].t)), s.lbl); }
-        const rv = REC.evs.find(e => !e.said && Math.abs(e.t - FILM.ft) < 0.15 && RADIO[e.k]); if (rv) { rv.said = 1; say(RADIO[rv.k], { key: 'film' + rv.k, cool: 3000 }); }
-        if (FILM.ft >= c.b) { FILM.cur = null; filmNext(); } }
-      const [A, B, f] = sampleAt(FILM.ft), same = A.body === B.body, L = (p, q) => p + (q - p) * f, keys = ['body', 'pl', 'x', 'y', 'vx', 'vy', 'a', 'throttle', 'landed', 'water', 'chuteDep', 'chute'], sv = {}; for (const k of keys) sv[k] = v[k];
-      const P = REC.parts[A.pi]; if (P && v.parts !== P) v.parts = P; const ins = instList(v.parts), eo = RT.engOn[v.id], keep = { tn: RT.thrNow, pf: RT.pf, fv: RT.fluxV };
-      Object.assign(v, { body: A.body, pl: A.pl, x: same ? L(A.x, B.x) : A.x, y: same ? L(A.y, B.y) : A.y, vx: A.vx, vy: A.vy, a: A.a + angDiff(B.a, A.a) * f, throttle: A.thr, landed: A.landed, water: A.water, chuteDep: A.cd, chute: A.ch });
+        const rv = REC.evs.find(e => !e.said && RADIO[e.k] && Math.abs(e.t + (c.man != null && e.k === 'bDown' ? c.b - c.a - 3 : 0) - FILM.ft) < 0.15); if (rv) { rv.said = 1; say(RADIO[rv.k], { key: 'film' + rv.k, cool: 3000 }); }
+        if (FILM.ft >= c.b) { FILM.cur = null; filmNext(); } } FILM.lastN = now(); // temps réel, même si l'appareil ralentit
+      const [A, B, f] = sampleAt(FILM.ft), same = A.body === B.body, L = (p, q) => p + (q - p) * f, keys = ['body', 'pl', 'x', 'y', 'vx', 'vy', 'a', 'throttle', 'landed', 'water', 'chuteDep', 'chute', 't0'], sv = {}; for (const k of keys) sv[k] = v[k];
+      const P = REC.parts[A.pi]; if (P && v.parts !== P) v.parts = P; const ins = instList(v.parts), eo = RT.engOn[v.id], keep = { tn: RT.thrNow, pf: RT.pf, fv: RT.fluxV, t: U().t }; U().t = FILM.ft; // astres et heure locale du moment filmé
+      Object.assign(v, { t0: FILM.ft, body: A.body, pl: A.pl, x: same ? L(A.x, B.x) : A.x, y: same ? L(A.y, B.y) : A.y, vx: A.vx, vy: A.vy, a: A.a + angDiff(B.a, A.a) * f, throttle: A.thr, landed: A.landed, water: A.water, chuteDep: A.cd, chute: A.ch });
       RT.engOn[v.id] = A.e.map(i => ins[i]).filter(Boolean); RT.thrNow = A.tn; RT.pf = A.pf; RT.fluxV = A.fv;
       // étage largué : fantôme qui tombe pendant quelques secondes
       const sp = REC.seps.find(s => FILM.ft >= s.t && FILM.ft < s.t + 8 && s.body === A.body); if (sp) { if (!FILM.ghost || FILM.ghost.src !== sp) { const gi = FILM.ghost ? RT.debris.indexOf(FILM.ghost) : -1; if (gi >= 0) RT.debris.splice(gi, 1); FILM.ghost = { src: sp, parts: sp.parts, body: sp.body, life: 1e9, x: sp.x, y: sp.y, vx: sp.vx, vy: sp.vy, a: sp.a, w: 0 }; }
         const g = FILM.ghost, dtg = FILM.ft - sp.t, r = Math.hypot(sp.x, sp.y), gg = BODIES[sp.body].mu / (r * r); g.x = sp.x + sp.vx * dtg - sp.x / r * gg * dtg * dtg / 2; g.y = sp.y + sp.vy * dtg - sp.y / r * gg * dtg * dtg / 2; g.a = sp.a + sp.w * dtg; if (!RT.debris.includes(g)) RT.debris.push(g); }
       else if (FILM.ghost) { const gi = RT.debris.indexOf(FILM.ghost); if (gi >= 0) RT.debris.splice(gi, 1); FILM.ghost = null; }
-      try { return _rf.apply(this, arguments); } finally { Object.assign(v, sv); RT.engOn[v.id] = eo; RT.thrNow = keep.tn; RT.pf = keep.pf; RT.fluxV = keep.fv; } }; } catch (e) { }
+      try { return _rf.apply(this, arguments); } finally { Object.assign(v, sv); RT.engOn[v.id] = eo; RT.thrNow = keep.tn; RT.pf = keep.pf; RT.fluxV = keep.fv; U().t = keep.t; } }; } catch (e) { }
   const RADIO = { liftoff: 'Décollage !', maxq: 'Max Q.', sep1: 'Séparation confirmée.', fairing: 'Largage de la coiffe.', bLand: 'Allumage d\'atterrissage.', bDown: 'Le premier étage s\'est posé !', orbit: 'Orbite nominale.', aos: 'Acquisition du signal !', chute: 'Parachutes déployés.', touch: 'Contact !', splash: 'Amerrissage confirmé.' };
 
   /* ---------- branchements ---------- */
