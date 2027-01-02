@@ -119,7 +119,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:
 #hSel button{padding:8px 10px}
 #hCats{display:flex;gap:6px;overflow-x:auto;padding:4px var(--gr) 4px var(--gl);scrollbar-width:none}
 #hCats::-webkit-scrollbar,#hPal::-webkit-scrollbar{display:none}
-#hCats button{flex:none;padding:6px 12px;border-radius:99px;font-size:12px}
+#hCats button{flex:none;padding:6px 12px;border-radius:99px;font-size:12px;min-height:34px}
 #hCats button.on{background:var(--cyan);color:var(--cyan-ink);border-color:var(--cyan);font-weight:600}
 #hCats .engb.warn{background:rgba(255,211,77,.18);border-color:rgba(255,211,77,.6);color:#ffe7a0}
 #hCats .sym{margin-left:auto;background:rgba(255,138,61,.15);border-color:rgba(255,138,61,.5)}
@@ -260,7 +260,7 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
   #hudStages .st:not(.cur){display:none}
   #camPad{top:auto;bottom:calc(var(--sab) + 12px);left:calc(var(--gl) + 150px);grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,32px) 28px;gap:3px}
   #camPad.hg{top:calc(var(--sat) + 60px);bottom:auto;left:auto;right:var(--gr)}
-  #hStats{grid-template-columns:repeat(4,minmax(0,150px))} #hHint{display:none}
+  #hStats{grid-template-columns:repeat(4,minmax(0,150px))} #hHint{display:none} #hStages{max-height:calc(100% - 196px);top:calc(var(--sat) + 108px)}
   #hSel{min-height:40px;padding-top:4px} .pcard{width:76px} .pcard img{width:42px;height:42px} .pcard .nm{font-size:10px}
   .hub-top{padding-top:calc(var(--sat) + 12px)}
 }
@@ -505,3 +505,6 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 :root:not([data-scr=flight]) body:not(.bp47) #radio46{display:none}
 /* v49 : la vue du booster ne déborde jamais sur un autre écran ni sur l'album */
 :root:not([data-scr=flight]) body:not(.bp47) #pip46, body.alb48 #pip46{display:none !important}
+/* v49 : cibles tactiles assez hautes dans les fiches, et pas de zoom d'iOS sur les champs */
+#sheetB button{min-height:34px}
+#sheetB input[type=text], #sheetB input:not([type]), #sheetB textarea{font-size:16px;min-height:38px}

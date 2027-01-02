@@ -1650,7 +1650,7 @@ const GFX = { ready: false };
     if (!parts.length) { HG3.rocket = null; HG3.sel.visible = false; return; }
     const o = buildVessel(parts, { noFx: true, ghost: true }), gm = o.userData.gm; o.userData.inner.position.y = 0;
     o.position.y = 0.6 + gm.bot; HG3.sc.add(o); HG3.rocket = o; HG3.gm = gm;
-    if (HG3.autoFit) { HG3.target.set(0, 0.6 + gm.bot / 2, 0); HG3.dist = Math.max(8, gm.bot * 1.35 + gm.wmax * 2.5 + 4); }
+    if (HG3.autoFit) { /* la fusée tient entre les chiffres du haut et la barre du bas */ const k = 2 * Math.tan(HG3.cam.fov * Math.PI / 360), q = s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.height ? r : null; }, a = q('#hStats > *'), b = q('#hBottom'), y0 = a ? a.bottom / H : 0.16, y1 = Math.max(b ? b.top / H : 0.86, y0 + 0.3), fr = (y1 - y0) * 0.9; const vh = Math.max(gm.bot / fr, gm.wmax / 0.62 * H / W); HG3.dist = Math.max(8, vh / k + gm.wmax * 0.6); HG3.target.set(0, 0.6 + gm.bot / 2 + HG3.dist * k * ((y0 + y1) / 2 - 0.5), 0); }
     HG3.key.target = o; HG3.sel.visible = false;
     if (selIdx >= 0) { for (const m of o.userData.meshes) if (m.userData.idx === selIdx && m.userData.rad === selRad) { HG3.sel.setFromObject(m); HG3.sel.visible = true; break; } }
   };
