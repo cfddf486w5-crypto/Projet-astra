@@ -426,8 +426,8 @@ function physStep(v, dt, isActive) {
   let flux = 0, fluxV = 0;
   if (rho > 0) depAero(v, 0.5 * rho * sp * sp, isActive);
   if (rho > 0 && sp > 0.01) {
-    const cda = 0.3 * gm.wmax * gm.wmax * gm.aero + nc * v.chuteDep * 650, ad = 0.5 * rho * sp * sp * cda / 1000 / m;
-    ax -= ad * v.vx / sp; ay -= ad * v.vy / sp;
+    const cda = 0.3 * gm.wmax * gm.wmax * gm.aero + nc * v.chuteDep * 650, W46 = !v.landed && typeof WIND46 === 'function' ? WIND46(v, alt) : null, rvx = W46 ? v.vx - W46[0] : v.vx, rvy = W46 ? v.vy - W46[1] : v.vy, rsp = Math.max(0.01, Math.hypot(rvx, rvy)), ad = 0.5 * rho * rsp * rsp * cda / 1000 / m;
+    ax -= ad * rvx / rsp; ay -= ad * rvy / rsp;
     const S = wingArea(v); if (S > 0 && sp > 2) { const aoa = angDiff(v.a, Math.atan2(v.vy, v.vx)), cl = 1.1 * Math.sin(2 * clamp(aoa, -0.7, 0.7)), L = 0.5 * rho * sp * sp * S * cl / 1000 / m, di = Math.abs(L) * 0.25;
       ax += -v.vy / sp * L - v.vx / sp * di; ay += v.vx / sp * L - v.vy / sp * di; if (isActive) RT.lift = L; }
     flux = rho * sp * sp * sp * 1.6e-10; fluxV = flux; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
