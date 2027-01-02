@@ -63,6 +63,7 @@ function apEstimate(v, steps) {
       dv += Math.sqrt(vi * vi + 2 * P.mu / r0) - Math.sqrt(P.mu / r0) + Math.sqrt(vi2 * vi2 + 2 * Q.mu / rq) - Math.sqrt(Q.mu / rq) + 150; cur = s.to; }
     else if (s.k === 'descent') dv += vc(b, lowAlt(b)) * 1.12;
     else if (s.k === 'deorbit') dv += s.atmo ? 120 : 40;
+    else if (s.k === 's49dep') dv += window.SHIP49 && SHIP49.site(cur) ? SHIP49.site(cur).dv : 420;
     else if (s.k === 'rdv') dv += 400;
     else if (s.k === 'matchPlane') { const o = vById(s.vid); if (o && !o.landed) { const ci = cur === v.body && !v.landed ? planeGap(v, o) : plAngle(o.pl, null); dv += vc(b, lowAlt(b)) * ci; } }
     else if (s.k === 'setAlt') dv += 300;
@@ -203,6 +204,12 @@ const STEP = {
   },
   capture(v, st) {
     const b = BODIES[v.body], el = apEl(v), t = U().t, peT = lowAlt(b);
+    // une lune croisée en chemin dévie l'arrivée : on la survole moteurs coupés, puis tout est recalculé (v50)
+    if (!st.bd) st.bd = v.body;
+    if (v.body !== st.bd && BODIES[v.body].parent === st.bd) { v.throttle = 0; if (!st.moon) { st.moon = 1; v.node = null; note('🧭 Survol de ' + b.name + ' en chemin : la capture sera recalculée ensuite.'); }
+      if (v.node) { apExec(v); return false; } const fl = b.hmax + 6000 + (b.atmo || 0), vr = v.x * v.vx + v.y * v.vy; if (vr < 0 && el.rp - b.R < fl && (st.mfix || 0) < 3) { st.mfix = (st.mfix || 0) + 1; const s1 = kepler(...stateAt(v, t), 60, b.mu), pr = proRad(s1); for (let rad = 2; rad <= 600; rad += 2) for (const sg of [1, -1]) { const e2 = orbitElems(s1[0], s1[1], s1[2] + pr.rx * rad * sg, s1[3] + pr.ry * rad * sg, b.mu); if (e2.rp - b.R >= fl + 4000) { setNode(v, t + 60, 0, rad * sg); return false; } } }
+      apWarpTo(t + 1e9); return false; }
+    if (st.moon && v.body === st.bd) { st.moon = 0; st.made = false; st.fix = 0; st.tries = 0; setWarp(0, true); v.node = null; return false; }
     if (v.node) { apExec(v); return false; }
     const floorA = b.atmo ? b.atmo + 5000 : b.hmax + 4000;
     // ne jamais laisser le périapside dans l'atmosphère (freinage long autour des géantes) : on corrige avant de rendre la main
@@ -417,9 +424,12 @@ function midCourse(v, to, peT) {
   const score = (sg) => { const q = sg.find(x => x.body === to); if (!q && sg[0] && sg[0].impact) return 1e14; return q ? Math.abs(q.el.rp - Q.R - peT) + (q.impact ? 1e7 : 0) : 1e9 + ((sg.find(x => x.closest) || {}).closest || { d: 1e13 }).d; };
   const evalP = (p, r) => { const s2 = [s1[0], s1[1], s1[2] + pr.px * p + pr.rx * r, s1[3] + pr.py * p + pr.ry * r]; return score(predictChain(s2, b.id, tn, { maxSeg: 3, target: to })) + Math.hypot(p, r) * 300; };
   const base = evalP(0, 0); let best = { sc: base, p: 0, r: 0 };
+  // rencontre déjà prévue : une petite retouche suffit, cherchée du plus gros pas au plus fin (v50)
+  const fine = (c, S) => { for (const d of S) for (let k = 0; k < 3; k++) { let m = c; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const p = c.p + i * d, r = c.r + j * d, sc = evalP(p, r); if (sc < m.sc) m = { sc, p, r }; } if (m === c) break; c = m; } return c; };
+  if (base < 1e9) { const q = fine(best, [8, 2, 0.5, 0.12, 0.03]); if (q.sc - Math.hypot(q.p, q.r) * 300 < Math.max(25000, peT * 0.25) && Math.hypot(q.p, q.r) < 60) { if (base > Math.max(30000, peT * 0.35) && Math.hypot(q.p, q.r) > 0.02) setNode(v, tn, q.p, q.r); return; } }
   for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) { const p = i * 40, r = j * 40, sc = evalP(p, r); if (sc < best.sc) best = { sc, p, r }; }
   const c = { p: best.p, r: best.r }; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) { const p = c.p + i * 6, r = c.r + j * 6, sc = evalP(p, r); if (sc < best.sc) best = { sc, p, r }; }
-  const has = best.sc - Math.hypot(best.p, best.r) * 300 < 1e9, hadB = base < 1e9;
+  best = fine(best, [2.5, 0.6, 0.15, 0.04]); const has = best.sc - Math.hypot(best.p, best.r) * 300 < 1e9, hadB = base < 1e9;
   if ((best.p || best.r) && (has || best.sc < base - 3e6) && (!hadB || best.sc < base * 0.7)) setNode(v, tn, best.p, best.r);
 }
 function apStep(v) {

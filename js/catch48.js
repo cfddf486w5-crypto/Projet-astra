@@ -45,11 +45,11 @@
     const red = new T.Mesh(new T.SphereGeometry(0.24, 10, 8), new T.MeshBasicMaterial({ color: 0xff3a2a })); red.position.set(AX - 1.3, TH + 5.2, 1.2); root.add(red);
     const FLM = new T.MeshBasicMaterial({ color: 0xf4f8ff }), fl = []; for (const [x, y, z] of [[AX + 1.8, 9, 1.9], [AX + 1.8, 9, -1.9], [AX + 1.8, 20, 1.9], [AX + 1.8, 20, -1.9]]) { const m = new T.Mesh(new T.BoxGeometry(0.2, 0.4, 0.5), FLM); m.position.set(x, y, z); root.add(m); fl.push(m); }
     const gl = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; })()), color: 0xff4434, blending: T.AdditiveBlending, depthWrite: false, transparent: true })); gl.position.copy(red.position); root.add(gl);
-    root.userData = { car, arms, red, gl, fl, FLM }; sc.add(root); return root; }
+    root.userData = { car, arms, red, gl, fl, FLM, slab }; sc.add(root); return root; }
 
   let TW = null;
-  FX46.SCN.tower = (sc, P) => { TW = buildTower(sc); let sw = 0;
-    P.arms48 = (S, t, dt) => { const u = TW.userData, a = cl01(S.arm || 0), e = a * a * (3 - 2 * a), yA = armY(S.H); u.car.position.y = yA; TW.scale.y = 1; const half = (S.w0 || 1.25) / 2 + 0.28; for (const { piv, s } of u.arms) { piv.rotation.y = -s * ((1 - e) * 0.52) + s * e * Math.asin(cl((1.35 - half) / 7.5, -0.3, 0.3)); }
+  const sceneTower = FX46.SCN.tower = (sc, P) => { const TW0 = buildTower(sc); TW = TW0; let sw = 0;
+    P.arms48 = (S, t, dt) => { TW = TW0; const u = TW.userData, a = cl01(S.arm || 0), e = a * a * (3 - 2 * a), yA = armY(S.H); u.car.position.y = yA; TW.scale.y = 1; const half = (S.w0 || 1.25) / 2 + 0.28; for (const { piv, s } of u.arms) { piv.rotation.y = -s * ((1 - e) * 0.52) + s * e * Math.asin(cl((1.35 - half) / 7.5, -0.3, 0.3)); }
       const on = Math.sin(t * 3) > 0.2; u.red.visible = on; u.gl.visible = on; const n = PIP.sc.userData.sky.uniforms.uN.value; u.gl.scale.setScalar(1.6 + 3 * n); u.FLM.color.setScalar(0.55 + 0.6 * n); if (PIP.sc.userData.L) { const pl = PIP.sc.userData.L.padL; pl.position.set(6, 30, 26); pl.distance = 130; }
       const o = P.model; if (!o) return; if (!o.userData.pins48) { o.userData.pins48 = 1; const M = new T.MeshStandardMaterial({ color: 0x30353b, metalness: 0.6, roughness: 0.5 }), g = new T.Mesh(boxes([-1, 1].map(s => [0, 0, s * ((S.w0 || 1.25) / 2 + 0.14), 0.3, 0.22, 0.34])), M); g.position.y = -PIN; o.userData.inner.add(g); }
       // après la prise : léger balancement amorti, purge des réservoirs
@@ -80,5 +80,5 @@
   // la tour est aussi visible en vol, derrière le pas de tir
   setInterval(() => { try { if (!ready() || typeof GFX === 'undefined' || !GFX.F || !GFX.F.pad || GFX.F.pad.userData.tw48) return; const P = GFX.F.pad, r = buildTower(P); P.userData.tw48 = r; r.position.set(-150, GY, -95); r.userData.car.position.y = 16; for (const { piv, s } of r.userData.arms) piv.rotation.y = -s * 0.5; r.traverse(o => { o.castShadow = false; }); } catch (e) { } }, 1500);
 
-  window.CATCH48 = { hc, armY, ready, wxGo, PIN, boxes, barXY, barZY, get TW() { return TW; } };
+  window.CATCH48 = { buildTower, sceneTower, hc, armY, ready, wxGo, PIN, boxes, barXY, barZY, get TW() { return TW; } };
 })();

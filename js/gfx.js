@@ -1278,7 +1278,9 @@ const GFX = { ready: false };
     // cratères (astres sans atmosphère) : cuvette et rebord surélevé, instanciés
     const cp = []; for (let i = 0; i <= 14; i++) { const x = i / 14 * 1.35, y = x < 1 ? -0.22 * (1 - x * x) + 0.1 * x ** 6 : 0.1 * Math.exp(-(((x - 1) / 0.16) ** 2)) - 0.01; cp.push(new T.Vector2(Math.max(0.0001, x), y)); }
     const cg = new T.LatheGeometry(cp, QL() > 0 ? 28 : 16); const cm = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ roughness: 1, metalness: 0, side: T.DoubleSide }), 90); cm.instanceMatrix.setUsage(T.DynamicDrawUsage); cm.setColorAt(0, new T.Color(1, 1, 1)); cm.count = 0; cm.receiveShadow = true; cm.frustumCulled = false; r.add(cm); r.userData.cr = cm;
-    const dm = new T.InstancedMesh(new T.SphereGeometry(1, QL() > 0 ? 20 : 12, 8, 0, TAU, 0, Math.PI / 2), new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 120); dm.instanceMatrix.setUsage(T.DynamicDrawUsage); dm.setColorAt(0, new T.Color(1, 1, 1)); dm.count = 0; dm.receiveShadow = true; dm.castShadow = true; dm.frustumCulled = false; r.add(dm); r.userData.du = dm; return r; }
+    // dune : pente douce au vent, crête décalée, pied qui se fond dans le sol (v50)
+    const dg = (() => { const nr = QL() > 0 ? 10 : 6, na = QL() > 0 ? 28 : 16, P = [], U = [], I = []; for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) { const r = i / nr, a = j / na * TAU, c = Math.cos(a), s2 = Math.sin(a), k = Math.cos(r * Math.PI / 2), y = k * k * (1 + 0.25 * Math.sin(r * 9) * (1 - r) * Math.cos(a * 2)); P.push(r * c * (1 + 0.14 * Math.sin(a * 3 + 1)), y, r * s2 + 0.34 * y * (1 - 0.5 * c * c)); U.push(r * c * 7, r * s2 * 2.4); } for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const q = i * (na + 1) + j; I.push(q, q + 1, q + na + 1, q + 1, q + na + 2, q + na + 1); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g; })();
+    const dm = new T.InstancedMesh(dg, new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 120); dm.instanceMatrix.setUsage(T.DynamicDrawUsage); dm.setColorAt(0, new T.Color(1, 1, 1)); dm.count = 0; dm.receiveShadow = true; dm.castShadow = true; dm.frustumCulled = false; r.add(dm); r.userData.du = dm; return r; }
   let F_ROCKS = null; const ROCKD = { selene: 1, minara: 0.9, keron: 1, cendre: 1, eolys: 0.9, nevee: 0.5, nyx: 0.9, erebe: 1, rubra: 1, vespera: 0.6, glacia: 0.55, terra: 0.3, thalassa: 0.25 };
   const _m4 = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _v = new T.Vector3(), _s = new T.Vector3(), _c = new T.Color();
   function rebuildRocks(b, thC) {
@@ -1292,7 +1294,7 @@ const GFX = { ready: false };
         const th = ((ci + a) + thash(id + 2 + u * 5, s)) * cell / b.R, lat = (j + thash(id + 3 + u * 5, s) - 0.5) * cell / b.R;
         if (Math.abs(lat) * b.R < 9) continue;
         let h = terrain3(b, th, lat); if (b.sea && h < 2) continue;
-        if (b.id === 'terra' && (Math.abs(angDiff(th, PAD_TH)) * b.R < 1600 || h < 250)) continue;
+        if (b.id === 'terra' && (Math.abs(angDiff(th, PAD_TH)) * b.R < 1600 || h < 250)) continue; if (b.id === 'rubra' && rubDist(th, lat) < 140) continue;
         const z0 = thash(id + 4 + u * 5, s), sz = 0.25 + 3.2 * z0 * z0 * z0 * (b.id === 'terra' ? 0.6 : 1), rr = b.R + h + sz * 0.25, cl = Math.cos(lat);
         _v.set(rr * cl * Math.cos(th) - lp.ox, rr * cl * Math.sin(th) - lp.oy, rr * Math.sin(lat));
         _e.set(z0 * 7, thash(id + 6 + u, s) * 7, thash(id + 7 + u, s) * 7); _q.setFromEuler(_e);
@@ -1308,10 +1310,10 @@ const GFX = { ready: false };
         _v.set(rr * cl * Math.cos(th) - lp.ox, rr * cl * Math.sin(th) - lp.oy, rr * Math.sin(lat)); _q.setFromUnitVectors(new T.Vector3(0, 1, 0), up); _s.set(rad, rad * (0.8 + 0.4 * thash(id + 4, s)), rad); _m4.compose(_v, _q, _s); C.setMatrixAt(m, _m4);
         const c = surfColor(b, h, thash(id + 5, s), lat), dk = 0.8 + 0.15 * thash(id + 6, s); _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); C.setColorAt(m, _c); m++; } }
       C.count = m; C.instanceMatrix.needsUpdate = true; if (C.instanceColor) C.instanceColor.needsUpdate = true; }
-    const D = R.userData.du; if (D) { let m = 0; const DUN = { rubra: 1, vespera: 0.8, eolys: 0.6 }; if (DUN[b.id]) { const ds = 120, DW = 8, dj = Math.round(thC * b.R / ds), wind = 0.6;
+    const D = R.userData.du; if (D) { let m = 0; const DUN = { rubra: 1, vespera: 0.8, eolys: 0.6 }; { const pm = F.patch.material, dm = D.material; if (dm.map !== pm.map) { dm.map = pm.map; dm.bumpMap = pm.map; dm.bumpScale = 0.2; dm.needsUpdate = true; } } if (DUN[b.id]) { const ds = 120, DW = 8, dj = Math.round(thC * b.R / ds), wind = 0.6;
       for (let a = -DW; a <= DW && m < 120; a++) for (let j = -DW; j <= DW && m < 120; j++) { const id = (dj + a) * 541 + j * 263 + 29, h0 = thash(id, s + 13); if (h0 > 0.55 * DUN[b.id]) continue;
         const th = ((dj + a) + thash(id + 1, s)) * ds / b.R, lat = (j + thash(id + 2, s) - 0.5) * ds / b.R; if (Math.abs(lat) * b.R < 25 && Math.abs(angDiff(th, thC)) * b.R < 25) continue;
-        const h = terrain3(b, th, lat); if (b.sea && h < 2) continue; const len = 30 + 50 * thash(id + 3, s), hgt = 2 + 5 * thash(id + 4, s), rr = b.R + h - hgt * 0.25, cl = Math.cos(lat), up = new T.Vector3(cl * Math.cos(th), cl * Math.sin(th), Math.sin(lat));
+        if (b.id === 'rubra' && rubDist(th, lat) < 200) continue; const h = terrain3(b, th, lat); if (b.sea && h < 2) continue; const len = 30 + 50 * thash(id + 3, s), hgt = 2 + 5 * thash(id + 4, s), rr = b.R + h - hgt * 0.05, cl = Math.cos(lat), up = new T.Vector3(cl * Math.cos(th), cl * Math.sin(th), Math.sin(lat));
         _v.set(rr * cl * Math.cos(th) - lp.ox, rr * cl * Math.sin(th) - lp.oy, rr * Math.sin(lat)); _q.setFromUnitVectors(new T.Vector3(0, 1, 0), up); const qy = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), wind + 0.3 * thash(id + 5, s)); _q.multiply(qy);
         _s.set(len, hgt, len * 0.32); _m4.compose(_v, _q, _s); D.setMatrixAt(m, _m4); const c = surfColor(b, h, thash(id + 6, s), lat), dk = 0.95 + 0.12 * thash(id + 7, s); _c.setRGB((c[0] / 255 * dk) ** 2.2, (c[1] / 255 * dk) ** 2.2, (c[2] / 255 * dk) ** 2.2); D.setColorAt(m, _c); m++; } }
       D.count = m; D.instanceMatrix.needsUpdate = true; if (D.instanceColor) D.instanceColor.needsUpdate = true; } }

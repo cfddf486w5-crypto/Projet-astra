@@ -169,6 +169,10 @@ function terrainDetail(b, th, lat) {
 // relief d'origine : un monde terraformé garde ses cratères même quand une atmosphère apparaît
 function airless(b) { return !(b.atmo0 != null ? b.atmo0 : b.atmo); }
 function padBlend(th) { const d = Math.abs(angDiff(th, PAD_TH)), w = clamp(1 - (d - 0.004) / 0.01, 0, 1); return w * w * (3 - 2 * w); }
+// v50 : la plaine du port de Rubra est aplanie sur 500 m (raccord doux jusqu'à 1 800 m)
+const RUB_TH = 1.445, RUB_H = 846; let RUB_FLAT = true;
+function rubDist(th, lat) { return Math.hypot(angDiff(th, RUB_TH), lat || 0) * 320000; }
+function rubBlend(b, th, lat) { if (b.id !== 'rubra' || !RUB_FLAT) return 0; const w = clamp((1800 - rubDist(th, lat)) / 1300, 0, 1); return w * w * (3 - 2 * w); }
 function terrainOld(b, th) {
   const L = TERR[b.id]; if (!L) return 0;
   let h = TERR[b.id + 'Base'] || 0;
@@ -178,10 +182,10 @@ function terrainOld(b, th) {
     const c = Math.sin(29 * th + 0.4 + b.seed); if (c > 0.85) h -= (c - 0.85) / 0.15 * 350;
     const c2 = Math.sin(113 * th + 1.3 + b.seed); if (c2 > 0.9) h -= (c2 - 0.9) / 0.1 * 120;
   }
-  return h;
+  return b.id === 'rubra' ? lerp(h, RUB_H, rubBlend(b, th, 0)) : h;
 }
 // écart ajouté par le relief fin (sert aussi à recaler les vaisseaux posés des anciennes sauvegardes)
-function terrainDelta(b, th) { if (!TERR[b.id]) return 0; const d = terrainDetail(b, th, 0); return b.id === 'terra' ? d * (1 - padBlend(th)) : d; }
+function terrainDelta(b, th) { if (!TERR[b.id]) return 0; const d = terrainDetail(b, th, 0); return b.id === 'terra' ? d * (1 - padBlend(th)) : b.id === 'rubra' ? d * (1 - rubBlend(b, th, 0)) : d; }
 function terrainRaw(b, th) { return terrainOld(b, th) + terrainDelta(b, th); }
 // relief étendu hors du plan, pour le rendu 3D (identique au relief physique à lat = 0)
 function terrain3(b, th, lat) {
@@ -190,6 +194,7 @@ function terrain3(b, th, lat) {
   const ex = 420 * Math.sin(lat * 17 + s) * Math.cos(th * 9 + s * 2) + 260 * Math.sin(lat * 41 + s * 3) * Math.sin(th * 31 + s)
     + 110 * Math.sin(lat * 97 + s) * Math.cos(th * 83 + s * 5) + 50 * Math.sin(lat * 211) * Math.sin(th * 197 + s);
   const k = Math.sin(lat * 3), det = terrainDetail(b, th, lat);
+  if (b.id === 'rubra') { const q = 1 - rubBlend(b, th, lat); return h0 + (ex * Math.min(1, Math.abs(k) * 25) + det) * q; }
   return h0 + ex * Math.min(1, Math.abs(k) * 25) * (b.id === 'terra' ? 1.4 : 1) + (b.id === 'terra' ? det * (1 - padBlend(th)) : det);
 }
 /* ---- Globe réel (v24) : relief continu sur toute la sphère, pôles compris ----
@@ -208,6 +213,7 @@ function plGeo(pl, th, latp) { const c = Math.cos(latp), x = c * Math.cos(th), y
 function hPl(b, th, latp, pl) { if (!pl || !pl[0]) return latp ? terrain3(b, th, latp) : terrainRaw(b, th); const g = plGeo(pl, th, latp); return globeH(b, g.lon, g.lat); }
 /* Anciennes sauvegardes : recale les vaisseaux posés sur le nouveau relief. */
 function migrateTerrain(o) {
+  if (o && !o.rubV) { const fx = u => { for (const v of (u && u.vessels) || []) { if (!v.landed || v.dead || v.body !== 'rubra') continue; const th = Math.atan2(v.y, v.x); if (rubDist(th, 0) > 1800) continue; const b = BODIES.rubra, r = Math.hypot(v.x, v.y), h1 = terrainRaw(b, th); RUB_FLAT = false; const h0 = terrainRaw(b, th); RUB_FLAT = true; const k = (r + h1 - h0) / r; v.x *= k; v.y *= k; } }; try { fx(o.u); if (o.revert && o.revert.snap) { const r = JSON.parse(o.revert.snap); fx(r.u); o.revert.snap = JSON.stringify(r); } } catch (e) { } o.rubV = 1; } // v50 : terrain aplani du port de Rubra
   if (!o || o.terrV === 2) return o;
   const fix = u => { for (const v of (u && u.vessels) || []) { if (!v.landed || v.dead) continue; const b = BODIES[v.body]; if (!b || !TERR[b.id]) continue;
     const th = Math.atan2(v.y, v.x), r = Math.hypot(v.x, v.y), hO = terrainOld(b, th), hN = terrainRaw(b, th);
