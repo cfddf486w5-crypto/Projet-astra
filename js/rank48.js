@@ -26,8 +26,9 @@
 
   /* ---------- l'ordinateur de bord : un pilote simulé, avec un temps de réaction ---------- */
   const CPU = {};
-  function cpu(key) { if (CPU[key]) return CPU[key]; const q = keyOk(key); if (!q) return null; const inp = { dir: 0, thr: 0 }, parts = mkParts(JSON.parse(JSON.stringify(q.m === 'tower' ? BP47.BOOST_T : BP47.BOOST))), L = LV[q.l];
-    const S = BP47.mkState({ lvl: q.l, mode: q.m, parts, s: 430, h: 4300, vx: -430 / 30, vy: -225, a: 0, wind: q.w, gust: q.w * 0.35, sim: 1, inp }); const tr = [], Q = []; let lit = false, cut = false, tn = 0, th = 0, di = 0;
+  function cpu(key) { if (CPU[key]) return CPU[key]; const q = keyOk(key); if (!q) return null; return CPU[key] = pilot({ l: q.l, m: q.m, w: q.w, s: 430, h: 4300, vx: -430 / 30, vy: -225, f: 1 }); }
+  function pilot(q) { const inp = { dir: 0, thr: 0 }, parts = mkParts(JSON.parse(JSON.stringify(q.m === 'tower' ? BP47.BOOST_T : BP47.BOOST))), L = LV[q.l];
+    const S = BP47.mkState({ lvl: q.l, mode: q.m, parts, s: q.s, h: q.h, vx: q.vx, vy: q.vy, a: 0, wind: q.w, gust: q.w * 0.35, sim: 1, inp }); S.fuel *= q.f || 1; const tr = [], Q = []; let lit = false, cut = false, tn = 0, th = 0, di = 0;
     // volontairement imparfait : il touche un peu vite et un peu à côté, pour rester battable
     const aim = L.ign ? 0 : SITE[q.m].half * 0.11, soft = L.ign ? 0 : q.m === 'tower' ? 1.1 : 1.7;
     const snap = () => tr.push({ t: S.t, s: S.s, h: S.h + S.hc + S.gm.comB * Math.abs(Math.cos(S.a)), nx: Math.sin(S.a), ny: Math.cos(S.a), thr: S.thr, legs: S.legs, arm: S.arm });
@@ -39,7 +40,7 @@
           if (L.stab) d = e > 0.7 ? 1 : e < -0.7 ? -1 : 0; else { const lk = BP47.latK(S), lim = S.h < 15 ? 0.09 : 0.32, tb = S.thr < 0.08 ? Math.max(0, (S.h - 2000) / -S.vy) + 10 : Math.max(2.6, 1.8 * S.h / Math.max(3, -S.vy)), dw = BP47.accel(S, S.thr, 0, S.vx, S.vy, S.h)[0], u = cl(-(6 * ex / tb / tb + 4 * S.vx / tb + dw) / (Math.max(3, Math.abs(lk)) * (lk >= 0 ? 1 : -1)), -lim, lim) - S.a - S.w * 0.35; d = u > 0.03 ? 1 : u < -0.03 ? -1 : 0; } }
         Q.push([S.t, c, d]); while (Q.length && Q[0][0] <= S.t - 0.22) { const e = Q.shift(); th = e[1]; di = e[2]; } if (!L.stab && S.h < 400) S.legCmd = true; }
       inp.thr = th; inp.dir = di; if (S.t >= tn) { snap(); tn += 0.1; } BP47.step(S, 1 / 120); } snap();
-    const R = S.res || { score: 0, ok: false }; return CPU[key] = { n: 'Ordi de bord', ic: '🤖', sc: R.ok ? R.score : 0, tr: unpack(pack(tr)), R }; }
+    const R = S.res || { score: 0, ok: false }; return { n: 'Ordi de bord', ic: '🤖', sc: R.ok ? R.score : 0, tr: unpack(pack(tr)), R }; }
 
   /* ---------- liste des concurrents d'un parcours ---------- */
   function rivals(key) { const D = st(), L = [], me = D.b[key]; if (me) L.push({ id: 'moi', n: 'Toi', ic: '⭐', sc: me.sc, me: 1, tr: () => unpack(me.tr), d: me }); for (const i in D.fr) { const r = D.fr[i].b && D.fr[i].b[key]; if (r) L.push({ id: i, n: D.fr[i].n, ic: '👤', sc: r.sc, tr: () => r.tr ? unpack(r.tr) : null, hasTr: !!r.tr, d: r }); }
@@ -48,7 +49,7 @@
     const c = cpu(key); if (c && c.sc) L.push({ id: 'cpu', n: c.n, ic: c.ic, sc: c.sc, tr: () => c.tr, hasTr: true }); return L.sort((a, b) => b.sc - a.sc || (a.me ? -1 : 1)); }
   function ghostFor(key) { if (UI.gh48 === 'non') return null; const L = rivals(key), pick = L.find(x => x.id === BP.gh48 && (x.me || x.hasTr)) || L.find(x => x.me) || L.find(x => x.id === 'cpu'); if (!pick) return null; const tr = pick.tr(); return tr ? { n: pick.me ? 'Ta meilleure' : pick.n, sc: pick.sc, tr, id: pick.id } : null; }
 
-  HK.start.push((S, o) => { S.key48 = o.rank || null; S.gh = null; PIP.ghostSrc = null; if (!o.rank) return; const g = ghostFor(o.rank); if (!g) return; S.gh = g; const gm = S.gm, id = BP.id;
+  HK.start.push((S, o) => { S.key48 = o.rank || null; S.gh = null; PIP.ghostSrc = null; if (!o.rank && !o.gh49) return; const g = o.gh49 ? o.gh49() : ghostFor(o.rank); if (!g) return; S.gh = g; const gm = S.gm, id = BP.id;
     PIP.ghostSrc = () => { const S1 = BP.S; if (!S1 || S1 !== S) return null; const end = g.tr[g.tr.length - 1]; if (S.t > (g.tr.length - 1) * DT + 2.5) return null; const q = at(g.tr, S.t); void end; if (S.ph === 'end') return null; return { key: 'gh' + id, parts: S.parts, mode: S.mode, s: q.s, h: q.h, pz: -2.6, vh: 0, vv: 0, nx: Math.sin(q.a), ny: Math.cos(q.a), thr: q.thr, fins: 1, legs: q.legs, heat: 0, ph: 'land', comT: gm.comT, comB: gm.comB, H: gm.H, w0: gm.wmax, prop: 'LF', tp: 0, rcs: 0 }; }; });
   // repère du fantôme dans le bandeau : sa position latérale et l'écart de temps à la même altitude
   HK.hud.push((x, S, K) => { const g = S.gh; if (!g || S.ph === 'end') return; const q = at(g.tr, S.t), alive = S.t < (g.tr.length - 1) * DT; if (alive) { const gx = K.X(q.s); x.strokeStyle = 'rgba(105,210,255,.95)'; x.lineWidth = 2; x.beginPath(); x.moveTo(gx, K.y - 8); x.lineTo(gx - 6, K.y - 19); x.lineTo(gx + 6, K.y - 19); x.closePath(); x.stroke(); }
@@ -85,5 +86,5 @@
   function fromHash() { if (!/[#&]defi=/.test(location.hash)) return; const h = location.hash; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } let n = 0; const go = setInterval(() => { try { if (++n > 120) { clearInterval(go); return; } if (document.querySelector('#boot') || typeof G === 'undefined' || !G || screen !== 'center') return; clearInterval(go); accept(h); } catch (e) { clearInterval(go); } }, 500); }
   addEventListener('hashchange', fromHash); fromHash();
   const scores = () => { const o = {}, b = st().b; for (const k in b) o[k] = b[k].sc; return o; };
-  window.RANK48 = { pack, unpack, at, cpu, rivals, ghostFor, code, parse, add, accept, share, scores, keyTxt, keyOk, st };
+  window.RANK48 = { pilot, myId, pack, unpack, at, cpu, rivals, ghostFor, code, parse, add, accept, share, scores, keyTxt, keyOk, st };
 })();
