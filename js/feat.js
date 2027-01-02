@@ -98,7 +98,7 @@ function navExtra() { return ''; }
     let f = ch ? 0.72 : 0.88; if (sp > 2600 || alt > 160000) f *= 0.35; else if (sp > 1800) f *= 0.7;
     f *= 1 - Math.min(0.3, Math.abs(angDiff(th, PAD_TH)) * BODIES.terra.R / 2e6); const ret = Math.round(val * f);
     if (ret < 50) return; G.recovQ = G.recovQ || []; G.recovQ.push({ t: U().t + 480, val: ret, name: v.name, how: ch ? 'sous parachutes' : 'au moteur' });
-    note('♻ Étage ' + (ch ? 'sous parachutes' : 'propulsé') + ' : il redescend seul, ~' + money(ret) + ' récupérés dans 8 min.'); };
+    note('♻ Étage ' + (ch ? 'sous parachutes' : 'propulsé') + ' : il redescend seul, ' + (window.FLT49 ? FLT49.txt(ret, '8 min') : '~' + money(ret) + ' récupérés dans 8 min') + '.'); };
 
   /* ================= 2. EXPLORATION ================= */
   function anomFix() { for (const a of ANOMS) { const b = BODIES[a.body]; if (!b.sea) continue; let th = a.th; for (let i = 0; i < 400 && surfaceAt(b, th).water; i++) th += 0.004; a.th = th; } }
@@ -467,7 +467,7 @@ function navExtra() { return ''; }
   // missions de station permanente et primes d'ère
   function eraTick() { G.eras = G.eras || {}; for (const E of ERAS) if (!G.eras[E.id] && E.ms.every(id => G.missions[id])) { G.eras[E.id] = U().t; if (usesFunds()) G.funds += E.bonus; if (usesScience()) G.science += E.sci; addRep(15); note('📜 Ère accomplie : <b>' + E.name + '</b> ' + E.ic + (usesFunds() ? ' · +' + money(E.bonus) : '') + ' · +' + E.sci + ' 🔬', true); logEvent('Ère accomplie : ' + E.name); save(); } }
   function stationTick(dtDays) { for (const v of shipsAll()) { if (v.landed || !v.crew.length || !stationLike(v)) { continue; } v.stDays = (v.stDays || 0) + dtDays; if (v.stDays >= 30) completeMission('permStation'); } }
-  function recovTick() { if (!G.recovQ || !G.recovQ.length) return; const t = U().t; for (let i = G.recovQ.length - 1; i >= 0; i--) { const q = G.recovQ[i]; if (t < q.t) continue; G.recovQ.splice(i, 1); if (usesFunds()) G.funds += q.val; note('♻ Étage de ' + q.name + ' récupéré ' + q.how + ' : +' + money(q.val), true); logEvent('Étage récupéré (' + q.name + ') : ' + money(q.val)); completeMission('stageRecov'); } }
+  function recovTick() { if (!G.recovQ || !G.recovQ.length) return; const t = U().t; for (let i = G.recovQ.length - 1; i >= 0; i--) { const q = G.recovQ[i]; if (t < q.t) continue; G.recovQ.splice(i, 1); if (window.FLT49 && FLT49.land(q)) { save(); continue; } if (usesFunds()) G.funds += q.val; note('♻ Étage de ' + q.name + ' récupéré ' + q.how + ' : +' + money(q.val), true); logEvent('Étage récupéré (' + q.name + ') : ' + money(q.val)); completeMission('stageRecov'); } }
 
   /* ================= boucle v20 ================= */
   let lastT = null, uiT = 0, slowT = 0;

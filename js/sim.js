@@ -433,7 +433,8 @@ function physStep(v, dt, isActive) {
     ax -= ad * rvx / rsp; ay -= ad * rvy / rsp;
     const S = wingArea(v); if (S > 0 && sp > 2) { const aoa = angDiff(v.a, Math.atan2(v.vy, v.vx)), cl = 1.1 * Math.sin(2 * clamp(aoa, -0.7, 0.7)), L = 0.5 * rho * sp * sp * S * cl / 1000 / m, di = Math.abs(L) * 0.25;
       ax += -v.vy / sp * L - v.vx / sp * di; ay += v.vx / sp * L - v.vy / sp * di; if (isActive) RT.lift = L; }
-    flux = rho * sp * sp * sp * 1.6e-10; fluxV = flux; if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
+    const S49 = window.SHIP49 ? SHIP49.force(v, gm, rho, sp, m) : null; if (S49) { ax += S49[0]; ay += S49[1]; }
+    flux = rho * sp * sp * sp * 1.6e-10; fluxV = flux; if (S49) flux *= S49[2]; else if (partFlag(v, 'tiles')) flux *= 0.55; const last = v.parts[v.parts.length - 1];
     if (last && PARTS[last.id].shield && (dx * v.vx + dy * v.vy) / sp < -0.6) { // bouclier ablatif : il s'use à chaque rentrée
       const w = last.wear || 0, raw = flux; flux *= w >= 1 ? 0.7 : 0.12; last.wear = Math.min(1, w + raw * dt / (SH_CAP * (PARTS[last.id].w || 1.3) / 1.3 * (PARTS[last.id].abl || 1)));
       if (isActive && w < 0.5 && last.wear >= 0.5) note('🛡 Bouclier thermique usé à 50 %.'); if (isActive && w < 0.9 && last.wear >= 0.9) note('🔥 Bouclier presque épuisé (90 %) : la protection va chuter !', true); }
@@ -1064,7 +1065,7 @@ function revertFlight() {
   // Contrats : on reprend ceux d'avant le lancement (y compris ceux remplis ou échoués pendant le vol annulé),
   // et on garde ceux acceptés pendant le vol.
   const cur = G.contracts || { offers: [], active: [], done: 0 }, mid = (cur.active || []).filter(c => o.contracts && !o.contracts.active.some(x => x.id === c.id));
-  G.u = o.u; G.funds = o.funds; G.science = o.science; G.subjects = o.subjects; G.crew = o.crew; G.revert = null;
+  G.u = o.u; G.funds = o.funds; G.science = o.science; G.subjects = o.subjects; G.crew = o.crew; G.revert = null; if (o.recovQ) G.recovQ = o.recovQ; if (o.flt49 !== undefined) G.flt49 = o.flt49 || undefined;
   if (o.contracts) { G.contracts = o.contracts; G.rep = o.rep; const t = U().t;
     for (const c of mid) { c.accT = Math.min(c.accT, t); G.contracts.offers = G.contracts.offers.filter(x => x.id !== c.id); G.contracts.active.push(c); G.funds += c.adv || 0;
       if (c.type === 'rescue') spawnRescue(c); else if (typeof infraBaseline === 'function') infraBaseline(c); } }

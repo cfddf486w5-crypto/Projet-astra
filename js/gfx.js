@@ -741,6 +741,7 @@ const GFX = { ready: false };
     if (!opts.noFx) for (const e of engines) { const f = makeFlame(e.d, e.nozzle); f.visible = false; e.obj.add(f); if (e.radial) f.position.x = e.nozzle.x || 0; e.flame = f; }
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     for (const e of engines) if (e.flame) e.flame.traverse(o => { o.castShadow = false; o.receiveShadow = false; }); // le panache ne fait pas d'ombre
+    if (GFX.wear49 && parts.some(p => p.sn || (p.rad && p.rad.some(g => g.so)))) try { GFX.wear49(root, parts); } catch (e) { console.error('usure', e); }
     return root;
   }
   GFX.buildVessel = buildVessel;

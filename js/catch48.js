@@ -67,7 +67,7 @@
         if (dv < 2 * vh + 500) { note('🗼 Pas assez de carburant pour revenir à la tour (' + Math.round(dv) + ' m/s, il en faut ' + Math.round(2 * vh + 500) + ').'); return r; }
         let f = 0.94; if (sp > 2600 || alt > 160000) f *= 0.35; else if (sp > 1800) f *= 0.7; f *= 1 - Math.min(0.3, Math.abs(angDiff(th, PAD_TH)) * BODIES.terra.R / 2e6); const ret = Math.round(I.val * f); if (ret < 50) return r;
         if (e) { e.val = ret; e.how = 'dans les bras de la tour'; e.t = U().t + 480; } else Q.push({ t: U().t + 480, val: ret, name: v.name, how: 'dans les bras de la tour' });
-        note('🗼 La tour est Go : elle attrapera le premier étage, ~' + money(ret) + ' récupérés dans 8 min.'); FX46.bStart(d, v, 'dans les bras de la tour', { mode: 'tower' }); } catch (er) { console.error(er); } return r; }; } catch (e) { }
+        note('🗼 La tour est Go : elle attrapera le premier étage, ' + (window.FLT49 ? FLT49.txt(ret, '8 min') : '~' + money(ret) + ' récupérés dans 8 min') + '.'); FX46.bStart(d, v, 'dans les bras de la tour', { mode: 'tower' }); } catch (er) { console.error(er); } return r; }; } catch (e) { }
 
   /* ---------- achat de la tour, modèle de fusée, option ---------- */
   const PRICE = 650000;

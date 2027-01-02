@@ -474,7 +474,7 @@ $('#hLaunch').onclick = () => {
   const parts = hParts(), st = seats({ parts }), probe = probeLevel({ parts }) > 0;
   if (!st && !probe) { toast('Il faut une capsule ou une sonde pour piloter.'); return; }
   { const gmL = geom(parts); if (gmL.M > lim('mass')) { toast('🏗 ' + gmL.M.toFixed(1) + ' t : le pas de tir accepte ' + lim('mass') + ' t au maximum. Améliore-le dans Installations.'); return; } if (partCount(D) > lim('parts')) { toast('🏗 ' + partCount(D) + ' pièces : le hangar en accepte ' + lim('parts') + '. Améliore-le dans Installations.'); return; } }
-  const cost = designCost(D); if (usesFunds() && G.funds < cost) { toast('Fonds insuffisants : il faut ' + cost.toLocaleString('fr-CA') + ' $.'); return; }
+  const cost = window.FLT49 ? FLT49.netCost(D) : designCost(D); if (usesFunds() && G.funds < cost) { toast('Fonds insuffisants : il faut ' + cost.toLocaleString('fr-CA') + ' $.'); return; }
   const occ = U().vessels.find(v => v.body === 'terra' && v.landed && v.kind !== 'flag' && Math.abs(angDiff(Math.atan2(v.y, v.x), PAD_TH)) * BODIES.terra.R < 150);
   if (occ) { modal(`<h2>Rampe occupée</h2><p>« ${esc(occ.name)} » est encore sur la rampe de lancement.</p>`, [{ label: 'Annuler' }, { label: 'Récupérer et lancer', cls: 'btn-accent', fn: () => { recoverVessel(occ); $('#hLaunch').onclick(); } }]); return; }
   const name = $('#hName').value.trim() || 'Fusée';

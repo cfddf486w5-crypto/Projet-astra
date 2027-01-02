@@ -259,7 +259,7 @@
   const _dc = decouple; decouple = function (v) { const q0 = (G.recovQ || []).length, n0 = RT.debris.length; _dc(v); try { if (!G.barge || v.body !== 'terra') return; const Q = G.recovQ || [];
       if (Q.length > q0) { const e = Q[Q.length - 1]; if (e.how === 'au moteur') { e.val = Math.round(e.val * 1.08); e.how = 'sur la barge'; } return; }
       if (RT.debris.length <= n0) return; const d = RT.debris[RT.debris.length - 1]; let val = 0, eng = false, fuel = 0; forEachInst(d.parts, (p, dd) => { val += (dd.cost || 0) * (p.n || 1); if (dd.thrust && !(dd.r && dd.r.SF)) eng = true; fuel += (p.r && p.r.LF) || 0; });
-      if (!eng) return; const ret = Math.round(val * 0.55); if (ret < 50) return; (G.recovQ = G.recovQ || []).push({ t: U().t + 600, val: ret, name: v.name, how: 'dans le filet de la barge' }); note('🚢 La barge rattrapera l\'étage au filet : ~' + money(ret) + ' récupérés dans 10 min.'); } catch (e) { } };
+      if (!eng) return; const ret = Math.round(val * 0.55); if (ret < 50) return; (G.recovQ = G.recovQ || []).push({ t: U().t + 600, val: ret, name: v.name, how: 'dans le filet de la barge' }); note('🚢 La barge rattrapera l\'étage au filet : ' + (window.FLT49 ? FLT49.txt(ret, '10 min') : '~' + money(ret) + ' récupérés dans 10 min') + '.'); } catch (e) { } };
 
   /* ---------- Boutons ---------- */
   const grid = document.querySelector('.hub-grid'), opt = grid && grid.querySelector('[data-go="options"]');

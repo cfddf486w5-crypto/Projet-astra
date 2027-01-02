@@ -111,7 +111,7 @@
   // bandes cinéma + étiquette
   const BAR = { el: null, on: false };
   function bars(on, why) { try { if (!BAR.el) { const d = document.createElement('div'); d.id = 'cine45'; d.innerHTML = '<div class="b45 t"></div><div class="b45 b"></div><div class="l45"></div>'; document.body.appendChild(d);
-        const s = document.createElement('style'); s.textContent = '#cine45{position:fixed;inset:0;pointer-events:none;z-index:40}#cine45 .b45{position:absolute;left:0;right:0;height:0;background:#000;transition:height .45s ease}#cine45 .t{top:0}#cine45 .b{bottom:0}#cine45.on .b45{height:9vh}#cine45 .l45{position:absolute;left:50%;bottom:calc(9vh + 10px);transform:translateX(-50%);font:600 12px/1.2 system-ui;letter-spacing:.18em;color:#ffd9a8;opacity:0;transition:opacity .4s;text-transform:uppercase;text-shadow:0 1px 4px #000}#cine45.on .l45{opacity:.95}';
+        const s = document.createElement('style'); s.textContent = ':root:not([data-scr=flight]) #cine45{display:none}#cine45{position:fixed;inset:0;pointer-events:none;z-index:40}#cine45 .b45{position:absolute;left:0;right:0;height:0;background:#000;transition:height .45s ease}#cine45 .t{top:0}#cine45 .b{bottom:0}#cine45.on .b45{height:9vh}#cine45 .l45{position:absolute;left:50%;bottom:calc(9vh + 10px);transform:translateX(-50%);font:600 12px/1.2 system-ui;letter-spacing:.18em;color:#ffd9a8;opacity:0;transition:opacity .4s;text-transform:uppercase;text-shadow:0 1px 4px #000}#cine45.on .l45{opacity:.95}';
         document.head.appendChild(s); BAR.el = d; }
       BAR.on = on; BAR.el.classList.toggle('on', on); if (why) BAR.el.querySelector('.l45').textContent = '● ralenti · ' + why; } catch (e) { } }
   GFX.cineCam = function (F, act, up, gm, base) {

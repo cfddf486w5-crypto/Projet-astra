@@ -403,7 +403,7 @@
       const p = new T.Points(g, m); p.frustumCulled = false; return p; };
     PIP.pts = mkPts(420, true); PIP.pts.renderOrder = 6; sc.add(PIP.pts); PIP.dust = mkPts(520, false); PIP.dust.renderOrder = 4; sc.add(PIP.dust);
     PIP.cam = new T.PerspectiveCamera(30, 1, 0.5, 400000); PIP.sc = sc; return sc; }
-  function pipModel(S, K) { const key = S.key; if (K.model && K.key === key) return K.model; if (K.model) PIP.sc.remove(K.model); const o = GFX.buildVessel(S.parts, { noFx: true }); const fins = finGroup(S.w0 * 0.92);
+  function pipModel(S, K) { const key = S.key; if (K.model && K.key === key) return K.model; if (K.model) PIP.sc.remove(K.model); const o = GFX.buildVessel(S.parts, { noFx: true }); let fins; if (S.noFin) { fins = new T.Group(); fins.userData.set = () => { }; o.userData.pins48 = 1; } else fins = finGroup(S.w0 * 0.92);
     fins.position.y = -finY(S.parts); o.userData.inner.add(fins); o.userData.fins46 = fins; if (K.ghost) { o.traverse(m => { if (m.isMesh) { m.material = K.ghost; m.castShadow = m.receiveShadow = false; m.renderOrder = 3; } }); } PIP.sc.add(o); K.model = o; K.key = key; return o; }
   // un second booster (ou un fantôme) a son propre modèle et son propre panache
   function slot48() { const q = { model: null, key: '', glow: PIP.glow.clone(), heatS: PIP.heatS.clone(), core: PIP.core.clone() }; for (const k of ['glow', 'heatS', 'core']) { q[k].material = PIP[k].material.clone(); PIP.sc.add(q[k]); } return q; }
@@ -425,12 +425,12 @@
     for (const p of list) { const a = p.life / p.max; pos[n * 3] = p.x; pos[n * 3 + 1] = p.y; pos[n * 3 + 2] = p.z; col[n * 4] = p.c[0]; col[n * 4 + 1] = p.c[1]; col[n * 4 + 2] = p.c[2]; col[n * 4 + 3] = (p.a || 0.5) * (add ? a : Math.min(1, a * 2)); sz[n] = p.s * (1 + (1 - a) * (p.g || 1.2)); n++; }
     g.setDrawRange(0, n); g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.size.needsUpdate = true; }
   const mix46 = (a, b, k) => a + (b - a) * k;
-  function drawB(S, K, o, dt, deck) { const bx = S.s + (S.px || 0), by = S.h + deck, z = S.pz || 0, ang = Math.atan2(S.ny, S.nx); o.position.set(bx, by, z); o.rotation.set(0, 0, ang - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; o.userData.fins46.userData.set(S.fins); legRigs(o, S.legs);
+  function drawB(S, K, o, dt, deck) { const bx = S.s + (S.px || 0), by = S.h + deck, z = S.pz || 0, ang = Math.atan2(S.ny, S.nx); o.position.set(bx, by, z); o.rotation.set(0, 0, ang - Math.PI / 2); o.userData.inner.position.y = o.userData.gm.comT; o.userData.fins46.userData.set(S.fins); legRigs(o, S.legs); if (S.set) S.set(o);
     const ax = [S.nx, S.ny], bot = [bx - ax[0] * S.comB, by - ax[1] * S.comB], pf = Math.exp(-Math.max(0, by) / 5600), wide = 1 + 3.5 * (1 - pf);
     const c = K.core; c.visible = S.thr > 0.02; if (c.visible) { c.position.set(bot[0], bot[1], z); c.rotation.set(0, 0, ang - Math.PI / 2); const L = S.w0 * (3 + 7 * (1 - pf)) * (0.5 + 0.5 * S.thr), Rw = S.w0 * 0.55 * wide; c.scale.set(Rw, L, Rw); c.material.uniforms.uA.value = 0.9 * S.thr; c.material.uniforms.uC.value.setRGB(S.prop === 'LH' ? 0.6 : 1, S.prop === 'LH' ? 0.75 : 0.62, S.prop === 'LH' ? 1 : 0.3); }
     K.glow.visible = S.thr > 0.02; if (K.glow.visible) { K.glow.position.set(bot[0] - ax[0] * S.w0, bot[1] - ax[1] * S.w0, z); K.glow.scale.setScalar(S.w0 * (5 + 10 * (1 - pf)) * (0.6 + 0.4 * S.thr)); K.glow.material.opacity = 0.85 * S.thr; }
     K.heatS.visible = S.heat > 0.001; K.heatS.material.opacity = cl01(S.heat) * 0.9; K.heatS.position.set(bot[0], bot[1], z); K.heatS.scale.setScalar(S.w0 * (3 + 4 * S.heat)); return { bx, by, ang, ax, bot, pf }; }
-  function pipRender(dtReal) { const src = PIP.over ? PIP.over() : liveState(); const el = PIP.el && PIP.el.isConnected ? PIP.el : null;
+  function pipRender(dtReal) { const src = PIP.over ? PIP.over() : (PIP.ext && PIP.ext()) || liveState(); const el = PIP.el && PIP.el.isConnected ? PIP.el : null;
     const want = !!src && !PIP.skip && (PIP.force || inFlight() && !RT.map) && (!!PIP.over || (UI.pip46 !== false && PIP.manual !== 'off'));
     if (!want) { if (el) el.style.display = 'none'; PIP.vis = false; return; }
     const d = pipEl(); d.style.display = ''; PIP.vis = true; const big = PIP.over ? true : PIP.manual === 'big' ? true : PIP.manual === 'small' ? false : (typeof FX45 !== 'undefined' && FX45.CAM && FX45.CAM.mode === 'auto' && (src.ph === 'land' || (src.ph === 'down' && src.tp < 5)));
