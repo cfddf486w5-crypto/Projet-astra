@@ -503,3 +503,5 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 /* la radio passe sous les fiches et se tait hors du vol */
 #sheet:not(.hidden)~#radio46{z-index:14}
 :root:not([data-scr=flight]) body:not(.bp47) #radio46{display:none}
+/* v49 : la vue du booster ne déborde jamais sur un autre écran ni sur l'album */
+:root:not([data-scr=flight]) body:not(.bp47) #pip46, body.alb48 #pip46{display:none !important}
