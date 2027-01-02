@@ -60,7 +60,7 @@
     if (want && !b) { b = document.createElement('button'); b.dataset.x6 = 'build'; b.textContent = '🔧 Construire'; b.onclick = () => openEvaBuild(activeV()); box.appendChild(b); } else if (!want && b) b.remove(); } catch (e) { } };
   // bouton ⛽ dans la colonne latérale
   { const side = document.querySelector('#sideBtns'); if (side) { const b = document.createElement('button'); b.id = 'bFuel'; b.className = 'hidden'; b.setAttribute('aria-label', 'Faire le plein'); b.textContent = '⛽'; b.onclick = () => openRefuel(activeV()); side.appendChild(b);
-    setInterval(() => { try { const v = activeV(); b.classList.toggle('hidden', !(v && v.kind === 'ship' && inFlightScr() && donors(v).length)); } catch (e) { } }, 1500); } }
+    setInterval(() => { try { const v = activeV(); b.classList.toggle('hidden', !(v && v.kind === 'ship' && inFlightScr() && (donors(v).length || window.TANK49 && TANK49.can(v)))); } catch (e) { } }, 1500); } }
 
   /* ---------- 8. Équipage : âge, retraite, légendes, histoire de l'agence ---------- */
   function ageOf(k) { if (k.age0 == null) { let h = 0; for (const c of String(k.name || k.id)) h = (h * 33 + c.charCodeAt(0)) % 1000; k.age0 = 26 + Math.floor(h / 1000 * 13); k.t0age = U().t; } return k.age0 + (U().t - (k.t0age || 0)) / YEAR; }

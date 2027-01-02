@@ -66,7 +66,7 @@
   /* ---------- suivi : perdu ou encore en vol, travaux terminés ---------- */
   function step() { if (!G || !G.flt49 || !G.u) return; const S = F(), t = U().t; let fly = null;
     for (const u of S.S) { if (u.st === 'job' && t >= u.t) { const J = JOBS[u.job]; u.c = Math.max(u.c, Math.min(ceil(u), u.c + J.up)); u.so *= J.so; u.st = 'ok'; u.job = null; note('🔧 ' + u.id + ' : ' + J.n.toLowerCase() + ' terminée, état ' + pc(u.c) + '. Prêt à voler.', true); save(); }
-      if (u.st === 'fly') { if (!fly) { fly = new Set(); for (const v of U().vessels) if (v.parts) for (const p of v.parts) { if (p.sn) fly.add(p.sn); for (const g of p.rad || []) for (const s of g.sns || []) fly.add(s); } for (const q of G.recovQ || []) if (q.u49 && q.u49.sn) fly.add(q.u49.sn); }
+      if (u.st === 'fly') { if (!fly) { fly = new Set(); for (const v of U().vessels) if (v.parts) for (const p of v.parts) { if (p.sn) fly.add(p.sn); for (const g of p.rad || []) for (const s of g.sns || []) fly.add(s); } for (const q of G.recovQ || []) if (q.u49 && q.u49.sn) fly.add(q.u49.sn); for (const s of G.tk49 && G.tk49.air || []) fly.add(s); }
         if (!fly.has(u.id)) { u.st = 'out'; u.why = 'perdu'; u.t = t; note('🕯 ' + u.id + ' n\'est pas rentré : ' + ord(u.fl + 1) + ', le dernier.'); logEvent('🕯 ' + u.id + ' perdu après ' + u.fl + ' retour' + (u.fl > 1 ? 's' : '')); save(); } } } }
   setInterval(() => { try { step(); } catch (e) { } }, 1000);
 

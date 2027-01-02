@@ -499,3 +499,7 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 :root[data-scr=flight] .toast.big{font-size:13px}
 @media (orientation:landscape) and (max-height:500px){:root[data-scr=flight] #toasts{top:calc(var(--sat) + 128px);right:42vw}}
 @media (max-width:350px){#scr-center .chips{gap:4px}#scr-center .chip{padding:5px 5px}#scr-center .chip b{font-size:9.5px}#scr-center .chip .label{font-size:9px;letter-spacing:-.02em}}
+
+/* la radio passe sous les fiches et se tait hors du vol */
+#sheet:not(.hidden)~#radio46{z-index:14}
+:root:not([data-scr=flight]) body:not(.bp47) #radio46{display:none}

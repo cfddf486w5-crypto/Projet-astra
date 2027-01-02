@@ -1487,6 +1487,7 @@ const GFX = { ready: false };
     else { F.plasma.visible = false; if (GFX.plasmaTrail) GFX.plasmaTrail(F, null); }
     // lumière de la flamme
     F.plume.intensity = totalThr > 0 && RT.warp <= PHYS_MAX ? (3 + totalThr * 2) * (PP ? 0.55 : 1) : 0; if (act.kind === 'ship') { const gm = geom(act.parts); F.plume.position.set(-Math.cos(act.a) * (gm.comB + 3), -Math.sin(act.a) * (gm.comB + 3), 0); }
+    if (GFX.late) GFX.late(F, act);
     // particules
     flightParticles(act, dt, b, rho);
     updateParticles(F.smoke, Math.min(dt * Math.min(WARPS[RT.warp], 4), 0.2), act.x, act.y); updateParticles(F.fire, Math.min(dt * Math.min(WARPS[RT.warp], 4), 0.2), act.x, act.y);
