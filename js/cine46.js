@@ -17,7 +17,7 @@
   const esc2 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function css() { if (document.querySelector('#css46c')) return; const s = document.createElement('style'); s.id = 'css46c';
-    s.textContent = '#radio46{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sab,0px) + 276px);max-width:86%;z-index:40;pointer-events:none;padding:7px 12px 7px 10px;border-radius:12px;background:rgba(8,14,24,.72);border:1px solid rgba(120,190,255,.35);color:#eaf4ff;font:600 13px/1.3 system-ui;box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:0;transition:opacity .25s}' +
+    s.textContent = '#radio46{position:fixed;left:50%;transform:translateX(-50%);bottom:max(calc(var(--sab,0px) + 276px),var(--rb49,0px));max-width:86%;z-index:40;pointer-events:none;padding:7px 12px 7px 10px;border-radius:12px;background:rgba(8,14,24,.72);border:1px solid rgba(120,190,255,.35);color:#eaf4ff;font:600 13px/1.3 system-ui;box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:0;transition:opacity .25s}' +
       '#radio46.on{opacity:1}#radio46 .w{display:block;font:800 9.5px/1 system-ui;letter-spacing:.12em;color:#8fd0ff;margin-bottom:3px}#radio46 .w i{display:inline-block;width:7px;height:7px;border-radius:4px;background:#5fe08f;margin-right:5px;vertical-align:0;animation:rec46 .8s infinite}' +
       '#radio46.resp{border-color:rgba(255,200,120,.4)}#radio46.resp .w{color:#ffcf8f}body.film46 #radio46{bottom:23%}' +
       '#cd46{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:41;pointer-events:none;text-align:center;color:#fff;font:800 64px/1 ui-monospace,monospace;text-shadow:0 2px 16px rgba(0,0,0,.7);display:none}#cd46 small{display:block;font:700 13px/1.4 system-ui;letter-spacing:.14em;color:#cfe6ff;margin-top:6px}' +
@@ -43,6 +43,7 @@
   function staticBed(on) { try { if (!Snd.ctx || !Snd.buf) return; const c = Snd.ctx; if (!VO.static) { const s = c.createBufferSource(); s.buffer = Snd.buf; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8; const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(c.destination); s.start(); VO.static = g; }
       VO.static.gain.setTargetAtTime(on && G.sound ? 0.018 : 0, c.currentTime, 0.05); } catch (e) { } }
   function showSub(who, text, resp) { if (!subsOn()) return; css(); let b = VO.box; if (!b || !b.isConnected) { b = document.createElement('div'); b.id = 'radio46'; document.body.appendChild(b); VO.box = b; }
+    { const n = document.querySelector('#navInfo'), r = n && n.getBoundingClientRect(); document.documentElement.style.setProperty('--rb49', r && r.height && innerHeight > innerWidth ? Math.round(innerHeight - r.top + 8) + 'px' : '0px'); } // jamais par-dessus les instruments
     b.innerHTML = `<span class="w"><i></i>📻 ${esc2(who)}</span>${esc2(text)}`; b.classList.toggle('resp', !!resp); b.classList.add('on'); clearTimeout(VO.hideT); VO.hideT = setTimeout(() => b.classList.remove('on'), Math.max(2600, text.length * 75)); }
   // file d'attente : une annonce à la fois, encadrée par les tonalités Quindar
   function say(text, o) { o = o || {}; if (o.key) { const t = now(); if (VO.lastK[o.key] && t - VO.lastK[o.key] < (o.cool || 8000)) return; VO.lastK[o.key] = t; }

@@ -508,3 +508,5 @@ textarea{width:100%;min-height:120px;font-family:var(--f-mono);font-size:11px;ba
 /* v49 : cibles tactiles assez hautes dans les fiches, et pas de zoom d'iOS sur les champs */
 #sheetB button{min-height:34px}
 #sheetB input[type=text], #sheetB input:not([type]), #sheetB textarea{font-size:16px;min-height:38px}
+/* v49 : une boîte de dialogue passe devant la radio et la vue du booster */
+#modal:not(.hidden)~#radio46, #modal:not(.hidden)~#pip46, #sheet:not(.hidden):not(.pl)~#pip46{visibility:hidden}
